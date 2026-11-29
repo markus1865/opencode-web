@@ -736,7 +736,7 @@ async function searchSessions(query) {
   const token = ++state.searchToken
   try {
     const body = await api(
-      `/api/session?limit=60&order=desc&parentID=null&archived=false&search=${encodeURIComponent(query)}`,
+      `/api/session?limit=100&order=desc&archived=false&search=${encodeURIComponent(query)}`,
     )
     if (token !== state.searchToken || state.query !== query) return
     state.searchResults = body.data || []
@@ -753,6 +753,34 @@ function clearSearch() {
   input.focus()
 }
 
+function sortByUpdated(a, b) {
+  return (b.time?.updated || 0) - (a.time?.updated || 0)
+}
+
+function sessionRow(session) {
+  const waiting = state.questions.has(session.id)
+  const running = state.active.has(session.id)
+  const dot = waiting ? "waiting" : running ? "running" : ""
+  const title = session.title?.trim() || "untitled"
+  const directory = session.location?.directory || ""
+  const short = directory ? directory.split("/").filter(Boolean).pop() : ""
+  const sub = Boolean(session.parentID)
+  return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
+    <button class="session ${session.id === state.currentId ? "current" : ""} ${
+      sub ? "sub" : ""
+    }" data-session="${esc(session.id)}">
+      <span class="s-dot ${dot}"></span>
+      <span class="s-body">
+        <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
+        <span class="s-meta">${ago(session.time?.updated || session.time?.created)}${
+          short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
+        }</span>
+      </span>
+    </button>
+    <button class="session-more" data-more="${esc(session.id)}" title="Session actions">⋯</button>
+  </div>`
+}
+
 function renderSessions() {
   const list = $("#session-list")
   const sessions = visibleSessions()
@@ -760,35 +788,35 @@ function renderSessions() {
     list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
     return
   }
-  list.innerHTML = sessions
-    .map((session) => {
-      const waiting = state.questions.has(session.id)
-      const running = state.active.has(session.id)
-      const dot = waiting ? "waiting" : running ? "running" : ""
-      const title = session.title?.trim() || "untitled"
-      const directory = session.location?.directory || ""
-      const short = directory ? directory.split("/").filter(Boolean).pop() : ""
-      return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
-        <button class="session ${session.id === state.currentId ? "current" : ""}" data-session="${esc(
-          session.id,
-        )}">
-          <span class="s-dot ${dot}"></span>
-          <span class="s-body">
-            <span class="s-title">${esc(title)}</span>
-            <span class="s-meta">${ago(session.time?.updated || session.time?.created)}${
-            short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
-          }</span>
-          </span>
-        </button>
-        <button class="session-more" data-more="${esc(session.id)}" title="Session actions">⋯</button>
-      </div>`
-    })
-    .join("")
+  const scroll = list.scrollTop
+  const roots = sessions.filter((session) => !session.parentID).sort(sortByUpdated)
+  const rootIds = new Set(roots.map((session) => session.id))
+  const groups = new Map()
+  const orphans = []
+  for (const session of sessions) {
+    if (!session.parentID) continue
+    if (!rootIds.has(session.parentID)) {
+      orphans.push(session)
+      continue
+    }
+    const group = groups.get(session.parentID) || []
+    group.push(session)
+    groups.set(session.parentID, group)
+  }
+  const rows = []
+  for (const root of roots) {
+    rows.push(root)
+    rows.push(...(groups.get(root.id) || []).sort(sortByUpdated))
+  }
+  rows.push(...orphans.sort(sortByUpdated))
+  list.innerHTML = rows.map(sessionRow).join("")
+  list.scrollTop = scroll
 }
 
 function updateHeader() {
   const session = state.sessions.find((item) => item.id === state.currentId)
-  $("#session-title").textContent = session?.title || (state.currentId ? "session" : "no session")
+  const title = session?.title || (state.currentId ? "session" : "no session")
+  $("#session-title").textContent = session?.parentID ? `↳ ${title}` : title
   $("#session-dir").textContent = session?.location?.directory || ""
   const model = currentModel()
   const pill = $("#model-pill")
@@ -892,7 +920,7 @@ function setConnected(value) {
 
 async function loadSessions(select = true) {
   try {
-    const body = await api("/api/session?limit=60&order=desc&parentID=null&archived=false")
+    const body = await api("/api/session?limit=100&order=desc&archived=false")
     state.sessions = body.data || []
     seedRecentDirs(state.sessions)
     if (state.currentId && !state.sessions.some((session) => session.id === state.currentId)) {
@@ -1068,6 +1096,9 @@ async function selectSession(sessionID) {
   state.busy = state.active.has(sessionID)
   state.stick = true
   renderSessions()
+  if (window.innerWidth > 820) {
+    document.querySelector(".session.current")?.scrollIntoView({ block: "center" })
+  }
   renderTimeline(true)
   updateHeader()
   updateStatus()

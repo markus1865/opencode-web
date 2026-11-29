@@ -276,6 +276,22 @@ button {
   box-shadow: inset -2px 0 0 var(--primary);
 }
 
+.session.sub {
+  padding-left: 18px;
+}
+
+.session.sub .s-title {
+  color: var(--muted);
+}
+
+.session.sub.current .s-title {
+  color: var(--text);
+}
+
+.s-arrow {
+  color: var(--faint);
+}
+
 .s-dot {
   flex: none;
   width: 6px;

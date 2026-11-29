@@ -28,7 +28,7 @@ Set the variables below to change the default behavior:
 
 ## What it does
 
-1. It lists root sessions and shows the full timeline of the selected session.
+1. It lists sessions, including subagent sessions, and shows the full timeline of the selected session.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
@@ -54,5 +54,4 @@ image into the composer to attach it.
 ## Limits
 
 1. The client loads the newest 200 messages of a session.
-2. It shows root sessions only. It does not show subagent sessions.
-3. The media routes are experimental OpenCode routes. They can change.
+2. The media routes are experimental OpenCode routes. They can change.
