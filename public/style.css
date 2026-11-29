@@ -280,6 +280,32 @@ button {
   padding-left: 18px;
 }
 
+.session.has-subs {
+  padding-right: 48px;
+}
+
+.session-fold {
+  position: absolute;
+  top: 4px;
+  right: 24px;
+  width: 18px;
+  height: 18px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.session-fold:hover {
+  color: var(--text);
+  background: #2a2a2a;
+}
+
 .session.sub .s-title {
   color: var(--muted);
 }

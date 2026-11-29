@@ -36,6 +36,7 @@ const state = {
   searchResults: null,
   recentDirs: [],
   lastModel: null,
+  collapsedSessions: new Set(),
   connected: false,
   stick: true,
 }
@@ -757,26 +758,35 @@ function sortByUpdated(a, b) {
   return (b.time?.updated || 0) - (a.time?.updated || 0)
 }
 
-function sessionRow(session) {
-  const waiting = state.questions.has(session.id)
-  const running = state.active.has(session.id)
+function sessionRow(session, childCount = 0, collapsed = false) {
+  const family = state.sessions.filter((item) => item.parentID === session.id)
+  const waiting =
+    state.questions.has(session.id) || family.some((item) => state.questions.has(item.id))
+  const running = state.active.has(session.id) || family.some((item) => state.active.has(item.id))
   const dot = waiting ? "waiting" : running ? "running" : ""
   const title = session.title?.trim() || "untitled"
   const directory = session.location?.directory || ""
   const short = directory ? directory.split("/").filter(Boolean).pop() : ""
   const sub = Boolean(session.parentID)
+  const hasSubs = childCount > 0
+  const fold = hasSubs
+    ? `<button class="session-fold" data-fold="${esc(session.id)}" title="${
+        collapsed ? "Show" : "Hide"
+      } ${childCount} subagent${childCount === 1 ? "" : "s"}">${collapsed ? "▸" : "▾"}</button>`
+    : ""
   return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
     <button class="session ${session.id === state.currentId ? "current" : ""} ${
       sub ? "sub" : ""
-    }" data-session="${esc(session.id)}">
+    } ${hasSubs ? "has-subs" : ""}" data-session="${esc(session.id)}">
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
         <span class="s-meta">${ago(session.time?.updated || session.time?.created)}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
-        }</span>
+        }${hasSubs ? ` · ${childCount} sub` : ""}</span>
       </span>
     </button>
+    ${fold}
     <button class="session-more" data-more="${esc(session.id)}" title="Session actions">⋯</button>
   </div>`
 }
@@ -805,11 +815,17 @@ function renderSessions() {
   }
   const rows = []
   for (const root of roots) {
-    rows.push(root)
-    rows.push(...(groups.get(root.id) || []).sort(sortByUpdated))
+    const children = (groups.get(root.id) || []).sort(sortByUpdated)
+    const collapsed = !state.query && state.collapsedSessions.has(root.id)
+    rows.push({ session: root, childCount: children.length, collapsed })
+    if (!collapsed) {
+      for (const child of children) rows.push({ session: child })
+    }
   }
-  rows.push(...orphans.sort(sortByUpdated))
-  list.innerHTML = rows.map(sessionRow).join("")
+  for (const orphan of orphans.sort(sortByUpdated)) rows.push({ session: orphan })
+  list.innerHTML = rows
+    .map((row) => sessionRow(row.session, row.childCount || 0, row.collapsed || false))
+    .join("")
   list.scrollTop = scroll
 }
 
@@ -1087,6 +1103,11 @@ async function selectSession(sessionID) {
   const token = ++state.selectToken
   state.currentId = sessionID
   localStorage.setItem("ocweb.session", sessionID)
+  const target = state.sessions.find((item) => item.id === sessionID)
+  if (target?.parentID && state.collapsedSessions.has(target.parentID)) {
+    state.collapsedSessions.delete(target.parentID)
+    persistCollapsedSessions()
+  }
   state.messages = []
   state.permissions = []
   state.forms = []
@@ -2348,6 +2369,33 @@ async function applySessionDialog() {
 
 const RECENT_DIRS_KEY = "ocweb.dirs"
 const LAST_MODEL_KEY = "ocweb.model"
+const COLLAPSED_KEY = "ocweb.collapsed"
+
+function loadCollapsedSessions() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || "[]")
+    if (Array.isArray(parsed)) {
+      state.collapsedSessions = new Set(parsed.filter((value) => typeof value === "string"))
+    }
+  } catch {
+    state.collapsedSessions = new Set()
+  }
+}
+
+function persistCollapsedSessions() {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...state.collapsedSessions]))
+  } catch {
+    /* ignore */
+  }
+}
+
+function toggleSessionGroup(sessionID) {
+  if (state.collapsedSessions.has(sessionID)) state.collapsedSessions.delete(sessionID)
+  else state.collapsedSessions.add(sessionID)
+  persistCollapsedSessions()
+  renderSessions()
+}
 
 function loadLastModel() {
   try {
@@ -2497,6 +2545,12 @@ function setSidebar(open) {
 
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
+    const fold = event.target.closest("[data-fold]")
+    if (fold) {
+      event.stopPropagation()
+      toggleSessionGroup(fold.dataset.fold)
+      return
+    }
     const more = event.target.closest("[data-more]")
     if (more) {
       event.stopPropagation()
@@ -2960,6 +3014,7 @@ function wire() {
 async function boot() {
   wire()
   loadRecentDirs()
+  loadCollapsedSessions()
   state.lastModel = loadLastModel()
   connect()
   try {

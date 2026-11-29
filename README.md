@@ -28,7 +28,7 @@ Set the variables below to change the default behavior:
 
 ## What it does
 
-1. It lists sessions, including subagent sessions, and shows the full timeline of the selected session.
+1. It lists sessions, including subagent sessions, and shows the full timeline of the selected session. You can collapse a subagent group.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
