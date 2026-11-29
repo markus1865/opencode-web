@@ -3,12 +3,15 @@
 A small browser client for a local OpenCode server. It looks like the terminal
 UI, and it shows pictures inline.
 
+The repository is `markus1865/opencode-web` on GitHub. Clone it with
+`gh repo clone markus1865/opencode-web ~/src/opencode-web`.
+
 ## Run
 
 1. Start the client. Use Node.js 22 or newer:
 
    ```sh
-   cd ~/opencode-web
+   cd ~/src/opencode-web
    node server.mjs
    ```
 
