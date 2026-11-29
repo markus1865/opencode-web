@@ -1,0 +1,54 @@
+# opencode-web
+
+A small browser client for a local OpenCode server. It looks like the terminal
+UI, and it shows pictures inline.
+
+## Run
+
+1. Start the client. Use Node.js 22 or newer:
+
+   ```sh
+   cd ~/opencode-web
+   node server.mjs
+   ```
+
+2. Open `http://127.0.0.1:5173` in a browser.
+
+The client reads the server password from `~/.config/opencode/service.json`.
+It sends the password only to the OpenCode server. The browser never sees it.
+Set the variables below to change the default behavior:
+
+1. `OPENCODE_URL` is the OpenCode server URL. The default is `http://127.0.0.1:49374`.
+2. `OPENCODE_PASSWORD` replaces the password from the service file.
+3. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
+4. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
+
+## What it does
+
+1. It lists root sessions and shows the full timeline of the selected session.
+2. It streams text, reasoning, and tool output with server events.
+3. It renders tool output as text or as an image.
+4. It shows user attachments, generated images, and markdown images.
+5. It answers permission requests and questions.
+6. It sends prompts, images, and interrupts.
+7. It runs `/` commands and attaches `@` files and `@` skills.
+8. It shows a searchable skill picker and a searchable keyboard shortcut list.
+9. It sends blocking tools to the background.
+
+Click a tool line to open or close its output. Click an image to zoom. Paste an
+image into the composer to attach it.
+
+## Layout
+
+1. `server.mjs` serves the static page and proxies `/api/*` to the OpenCode
+   server with Basic auth. The browser never sees the password.
+2. `public/` holds the page, the styles, and the client code. There are no
+   dependencies.
+3. `/file?uri=file:...` serves local image files for tool output. It accepts
+   images only.
+
+## Limits
+
+1. The client loads the newest 200 messages of a session.
+2. It shows root sessions only. It does not show subagent sessions.
+3. The media routes are experimental OpenCode routes. They can change.

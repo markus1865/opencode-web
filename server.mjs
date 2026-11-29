@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+import http from "node:http"
+import fs from "node:fs"
+import path from "node:path"
+import os from "node:os"
+import { fileURLToPath } from "node:url"
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const pub = path.join(here, "public")
+
+const host = process.env.OPENCODE_WEB_HOST || "127.0.0.1"
+const port = Number(process.env.OPENCODE_WEB_PORT || 5173)
+const upstream = new URL(process.env.OPENCODE_URL || "http://127.0.0.1:49374")
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".txt": "text/plain; charset=utf-8",
+}
+
+const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".svg"])
+
+function readPassword() {
+  if (process.env.OPENCODE_PASSWORD) return process.env.OPENCODE_PASSWORD
+  const file = process.env.OPENCODE_SERVICE_FILE || path.join(os.homedir(), ".config", "opencode", "service.json")
+  try {
+    const data = JSON.parse(fs.readFileSync(file, "utf8"))
+    return typeof data.password === "string" ? data.password : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const password = readPassword()
+const auth = password ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64") : undefined
+
+function send(res, status, body, type = "text/plain; charset=utf-8") {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-cache" })
+  res.end(body)
+}
+
+function serveStatic(req, res) {
+  const url = new URL(req.url, "http://localhost")
+  let name = decodeURIComponent(url.pathname)
+  if (name === "/") name = "/index.html"
+  const file = path.resolve(path.join(pub, name))
+  if (file !== pub && !file.startsWith(pub + path.sep)) return send(res, 403, "forbidden")
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) return send(res, 404, "not found")
+    res.writeHead(200, {
+      "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
+      "cache-control": "no-cache",
+      "content-length": stat.size,
+    })
+    fs.createReadStream(file).pipe(res)
+  })
+}
+
+function serveLocalFile(req, res) {
+  const url = new URL(req.url, "http://localhost")
+  const raw = url.searchParams.get("uri") || ""
+  if (!raw.startsWith("file:")) return send(res, 400, "only file: uris")
+  let rest = raw.slice(5)
+  if (rest.startsWith("//")) {
+    const after = rest.slice(2)
+    const slash = after.indexOf("/")
+    const authority = slash === -1 ? after : after.slice(0, slash)
+    if (authority && authority !== "localhost") return send(res, 403, "remote file uris are not allowed")
+    rest = slash === -1 ? "/" : after.slice(slash)
+  }
+  let file
+  try {
+    file = decodeURIComponent(rest)
+  } catch {
+    return send(res, 400, "bad uri")
+  }
+  if (!file.startsWith("/")) return send(res, 400, "not absolute")
+  if (!IMAGE_EXT.has(path.extname(file).toLowerCase())) return send(res, 403, "not an image")
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) return send(res, 404, "not found")
+    if (stat.size > 25 * 1024 * 1024) return send(res, 413, "file too large")
+    res.writeHead(200, {
+      "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
+      "cache-control": "no-cache",
+      "content-length": stat.size,
+    })
+    fs.createReadStream(file).pipe(res)
+  })
+}
+
+const FORWARD_REQUEST = [
+  "accept",
+  "accept-language",
+  "content-type",
+  "content-length",
+  "range",
+  "if-none-match",
+  "if-modified-since",
+  "last-event-id",
+]
+
+const FORWARD_RESPONSE = [
+  "content-type",
+  "content-length",
+  "cache-control",
+  "etag",
+  "last-modified",
+  "content-disposition",
+  "accept-ranges",
+  "content-range",
+]
+
+function proxy(req, res) {
+  const target = new URL(req.url, upstream)
+  if (target.origin !== upstream.origin) return send(res, 400, "bad target")
+  if (req.url.startsWith("/api/event")) {
+    req.setTimeout(0)
+    res.setTimeout(0)
+  }
+  const headers = {}
+  for (const name of FORWARD_REQUEST) {
+    if (req.headers[name]) headers[name] = req.headers[name]
+  }
+  if (auth) headers.authorization = auth
+
+  const upstreamReq = http.request(
+    target,
+    { method: req.method, headers },
+    (upstreamRes) => {
+      const out = {}
+      for (const name of FORWARD_RESPONSE) {
+        if (upstreamRes.headers[name]) out[name] = upstreamRes.headers[name]
+      }
+      out["x-accel-buffering"] = "no"
+      res.writeHead(upstreamRes.statusCode || 502, out)
+      upstreamRes.pipe(res)
+    },
+  )
+
+  upstreamReq.on("error", (err) => {
+    if (!res.headersSent) {
+      res.writeHead(502, { "content-type": "text/plain; charset=utf-8" })
+    }
+    res.end(`upstream error: ${err.message}`)
+  })
+
+  res.on("close", () => {
+    if (!res.writableEnded) upstreamReq.destroy()
+  })
+
+  if (req.method === "GET" || req.method === "HEAD") upstreamReq.end()
+  else req.pipe(upstreamReq)
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://localhost")
+  if (url.pathname === "/health") {
+    return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
+  }
+  if (url.pathname === "/file") return serveLocalFile(req, res)
+  if (url.pathname.startsWith("/api/")) return proxy(req, res)
+  return serveStatic(req, res)
+})
+
+server.requestTimeout = 0
+server.headersTimeout = 60000
+server.keepAliveTimeout = 65000
+
+server.listen(port, host, () => {
+  console.log(`opencode web on http://${host}:${port}`)
+  console.log(`upstream ${upstream.origin} ${password ? "(password found)" : "(no password)"}`)
+})

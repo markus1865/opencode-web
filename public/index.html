@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>opencode</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="workbar" id="workbar" data-state="idle"></div>
+    <div class="scrim" id="scrim" hidden></div>
+    <div class="app">
+      <main class="main">
+        <header class="topbar">
+          <div class="topbar-left">
+            <span class="session-title" id="session-title">no session</span>
+          </div>
+          <div class="topbar-right">
+            <div class="dir-wrap">
+              <button class="dir" id="session-dir" title="Change working directory"></button>
+              <input class="dir-input" id="dir-input" hidden spellcheck="false" autocomplete="off" />
+              <div class="dir-menu" id="dir-menu" hidden>
+                <div class="dir-menu-label">recent directories</div>
+                <div id="dir-list"></div>
+              </div>
+            </div>
+            <div class="model-wrap">
+              <button class="pill" id="model-pill" hidden title="Select model"></button>
+              <div class="model-menu" id="model-menu" hidden>
+                <input
+                  id="model-search"
+                  class="model-search"
+                  type="search"
+                  placeholder="search models"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <div class="model-list" id="model-list"></div>
+              </div>
+            </div>
+            <div class="effort-wrap">
+              <button class="pill effort-pill" id="effort-pill" hidden title="Reasoning effort"></button>
+              <div class="effort-menu" id="effort-menu" hidden></div>
+            </div>
+            <button class="stop-btn" id="stop" hidden title="Interrupt">stop</button>
+            <button class="icon-btn only-narrow" id="toggle-sidebar" title="Sessions">≡</button>
+          </div>
+        </header>
+
+        <section class="timeline" id="timeline"></section>
+
+        <div class="jump" id="jump" hidden>
+          <div class="jump-rail" id="jump-rail"></div>
+          <div class="jump-list" id="jump-list" hidden></div>
+        </div>
+
+        <footer class="composer" id="composer">
+          <div class="attachments" id="attachments"></div>
+          <div class="composer-box">
+            <span class="prompt-sign">›</span>
+            <textarea id="input" rows="1" placeholder="ask anything" spellcheck="false"></textarea>
+            <div class="composer-tools">
+              <button class="icon-btn" id="hotkeys" title="Keyboard shortcuts (Ctrl+P)">?</button>
+              <button class="icon-btn" id="attach" title="Attach image">⊕</button>
+              <button class="send-btn" id="send" title="Send">↵</button>
+            </div>
+            <div class="prompt-menu" id="prompt-menu" hidden>
+              <div class="prompt-menu-head" id="prompt-menu-head"></div>
+              <div class="prompt-menu-list" id="prompt-menu-list"></div>
+            </div>
+          </div>
+          <div class="composer-foot">
+            <div class="foot-left">
+              <span id="status" class="status"></span>
+              <button class="bg-btn" id="background" hidden title="Send blocking tools to the background">
+                background
+              </button>
+            </div>
+            <span class="hints">enter send · shift+enter newline · paste image</span>
+          </div>
+          <input type="file" id="file" accept="image/*" multiple hidden />
+        </footer>
+      </main>
+
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <span class="brand-mark">◍</span>
+          <span class="brand-name">opencode</span>
+          <span class="brand-ver" id="version"></span>
+        </div>
+        <div class="side-actions">
+          <button class="btn" id="new-session">+ new session</button>
+        </div>
+        <div class="side-label">sessions</div>
+        <div class="side-search">
+          <span class="search-icon">⌕</span>
+          <input id="session-search" type="search" placeholder="search sessions" autocomplete="off" spellcheck="false" />
+          <button class="search-clear" id="search-clear" hidden title="Clear search">×</button>
+        </div>
+        <div class="session-list" id="session-list"></div>
+        <div class="side-foot">
+          <span class="conn" id="conn"><i></i><span>connecting</span></span>
+        </div>
+      </aside>
+    </div>
+
+    <div class="form-wrap" id="form-wrap" hidden>
+      <div class="form">
+        <div class="form-head"><span class="form-dot"></span> <span id="form-title"></span></div>
+        <div class="form-fields" id="form-fields"></div>
+        <div class="form-actions">
+          <button class="btn" id="form-cancel">cancel</button>
+          <button class="btn allow" id="form-submit">submit</button>
+        </div>
+        <div class="form-queue muted" id="form-queue"></div>
+      </div>
+    </div>
+
+    <div class="perm-wrap" id="perm-wrap" hidden>
+      <div class="perm">
+        <div class="perm-head"><span class="perm-dot"></span> permission required</div>
+        <div class="perm-action" id="perm-action"></div>
+        <div class="perm-resources" id="perm-resources"></div>
+        <div class="perm-message" id="perm-message"></div>
+        <div class="perm-actions">
+          <button class="btn allow" data-decision="once">allow once</button>
+          <button class="btn" data-decision="always">always</button>
+          <button class="btn reject" data-decision="reject">reject</button>
+        </div>
+        <div class="perm-queue muted" id="perm-queue"></div>
+      </div>
+    </div>
+
+    <div class="lightbox" id="lightbox" hidden>
+      <img alt="" id="lightbox-img" />
+    </div>
+
+    <div class="session-menu" id="session-menu" hidden>
+      <button data-action="rename">rename</button>
+      <button data-action="delete">delete</button>
+    </div>
+
+    <div class="dialog-wrap" id="session-dialog" hidden>
+      <div class="dialog">
+        <div class="dialog-head" id="dialog-title"></div>
+        <div class="dialog-text" id="dialog-text" hidden></div>
+        <input class="dialog-input" id="dialog-input" hidden spellcheck="false" autocomplete="off" />
+        <div class="dialog-actions">
+          <button class="btn" id="dialog-cancel">cancel</button>
+          <button class="btn" id="dialog-confirm"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="keys-wrap" id="keys-wrap" hidden>
+      <div class="keys">
+        <div class="keys-head">keyboard shortcuts</div>
+        <input
+          id="keys-search"
+          class="keys-search"
+          type="search"
+          placeholder="search shortcuts"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="keys-list" id="keys-list"></div>
+      </div>
+    </div>
+
+    <div class="keys-wrap" id="skills-wrap" hidden>
+      <div class="keys">
+        <div class="keys-head">skills</div>
+        <input
+          id="skills-search"
+          class="keys-search"
+          type="search"
+          placeholder="search skills"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div id="skills-list" class="keys-list"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "opencode-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A terminal-style browser client for a local OpenCode server, with inline images.",
+  "bin": {
+    "opencode-web": "./server.mjs"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}
