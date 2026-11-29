@@ -670,7 +670,7 @@ button {
   width: 2px;
   margin-left: -1px;
   border-radius: 2px;
-  background: #1a1a1a;
+  background: #262626;
 }
 
 .jump-dot {
@@ -682,7 +682,7 @@ button {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #444;
+  background: #5a5a5a;
   transform: translateY(-50%);
   cursor: pointer;
   z-index: 1;
@@ -690,7 +690,7 @@ button {
 
 .jump-dot:hover,
 .jump-dot.hover {
-  background: #8a8a8a;
+  background: #b0b0b0;
 }
 
 .jump-dot.current {
@@ -2128,7 +2128,17 @@ figure.img figcaption {
   }
 
   .jump {
-    display: none;
+    left: 2px;
+    width: 12px;
+  }
+
+  .jump-rail {
+    width: 10px;
+  }
+
+  .jump-list {
+    left: 14px;
+    width: min(330px, calc(100vw - 24px));
   }
 
   .model-menu,

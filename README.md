@@ -34,6 +34,7 @@ Set the variables below to change the default behavior:
 7. It runs `/` commands and attaches `@` files and `@` skills.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
 9. It sends blocking tools to the background.
+10. It has a jump rail on the left to move between your prompts.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste an
 image into the composer to attach it.

@@ -2877,6 +2877,10 @@ function wire() {
     closeSessionMenu()
   })
 
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => renderJump()).observe($("#jump"))
+  }
+
   $("#timeline").addEventListener(
     "load",
     (event) => {
