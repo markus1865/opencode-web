@@ -1,3 +1,20 @@
+import {
+  ago,
+  effortLabel,
+  effortOptions,
+  escapeHtml as esc,
+  fmtNum,
+  formatDuration,
+  fullStamp,
+  imageTag,
+  markdown,
+  mediaUrl,
+  snippet,
+  sortByUpdated,
+  stamp,
+  titleCase,
+} from "/lib.js"
+
 const $ = (selector) => document.querySelector(selector)
 
 const state = {
@@ -43,65 +60,6 @@ const state = {
 
 /* --------------------------------- helpers --------------------------------- */
 
-const esc = (value) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
-  )
-
-const attr = (value) => String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;")
-
-const pad = (value) => String(value).padStart(2, "0")
-
-function stamp(ms) {
-  if (!ms) return ""
-  const date = new Date(ms)
-  if (Number.isNaN(date.getTime())) return ""
-  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  const today = new Date()
-  if (date.toDateString() === today.toDateString()) return time
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`
-}
-
-function ago(ms) {
-  if (!ms) return ""
-  const diff = Date.now() - ms
-  if (diff < 60_000) return "now"
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}d`
-  return `${Math.floor(diff / 7 / 86_400_000)}w`
-}
-
-function fmtNum(value) {
-  const n = Number(value || 0)
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`
-  return `${(n / 1_000_000).toFixed(1)}m`
-}
-
-function fullStamp(ms) {
-  if (!ms) return ""
-  const date = new Date(ms)
-  if (Number.isNaN(date.getTime())) return ""
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(
-    date.getMinutes(),
-  )}:${pad(date.getSeconds())}`
-}
-
-function formatDuration(ms) {
-  const value = Math.max(0, Math.round(ms))
-  if (value < 1000) return `${value}ms`
-  if (value < 60_000) return `${(value / 1000).toFixed(1)}s`
-  if (value < 3_600_000) return `${Math.floor(value / 60_000)}m ${Math.floor((value % 60_000) / 1000)}s`
-  if (value < 86_400_000) return `${Math.floor(value / 3_600_000)}h ${Math.floor((value % 3_600_000) / 60_000)}m`
-  return `${Math.floor(value / 86_400_000)}d ${Math.floor((value % 86_400_000) / 3_600_000)}h`
-}
-
-function titleCase(value) {
-  return String(value ?? "").replace(/\b\w/g, (char) => char.toUpperCase())
-}
-
 function modelName(model) {
   if (!model) return ""
   const key = `${model.providerID}/${model.id}`
@@ -119,29 +77,6 @@ function modelVariants(model) {
   if (!model) return []
   const entry = state.modelList.find((item) => item.providerID === model.providerID && item.id === model.id)
   return entry?.variants || []
-}
-
-function effortLabel(id) {
-  const labels = {
-    default: "Default",
-    minimal: "Minimal",
-    low: "Low",
-    medium: "Medium",
-    high: "High",
-    xhigh: "Extra high",
-    max: "Max",
-  }
-  return labels[id] || titleCase(id)
-}
-
-function effortOptions(model) {
-  const order = ["default", "minimal", "low", "medium", "high", "xhigh", "max"]
-  const ids = [...new Set(["default", ...modelVariants(model).map((variant) => variant.id)])]
-  return ids.sort((a, b) => {
-    const left = order.indexOf(a)
-    const right = order.indexOf(b)
-    return (left === -1 ? 99 : left) - (right === -1 ? 99 : right)
-  })
 }
 
 function nodeFrom(html) {
@@ -170,138 +105,6 @@ function toast(message, kind = "") {
   el.hidden = false
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), 4000)
-}
-
-/* ---------------------------------- media ---------------------------------- */
-
-function mediaUrl(uri) {
-  if (!uri) return null
-  const value = String(uri)
-  if (value.startsWith("media:")) return "/api/experimental/media/" + encodeURIComponent(value.slice(6).trim())
-  if (value.startsWith("data:")) return value
-  if (value.startsWith("file:")) return "/file?uri=" + encodeURIComponent(value)
-  if (/^https?:\/\//.test(value)) return attr(value)
-  if (value.startsWith("/")) return value
-  return null
-}
-
-function imageTag(src, caption = "") {
-  if (!src) return ""
-  return `<figure class="img"><img src="${src}" alt="${esc(caption || "image")}" loading="lazy" /><figcaption>${esc(
-    caption || "image",
-  )}</figcaption></figure>`
-}
-
-/* -------------------------------- markdown --------------------------------- */
-
-function safeLink(url) {
-  const value = url.replace(/&amp;/g, "&")
-  if (/^(https?:|mailto:)/i.test(value)) return url
-  if (value.startsWith("/") || value.startsWith("#")) return url
-  return null
-}
-
-function safeImage(url) {
-  const value = url.replace(/&amp;/g, "&")
-  if (/^https?:\/\//i.test(value)) return url
-  if (/^data:image\//i.test(value)) return url
-  if (/^media:[0-9a-f]{64}$/i.test(value)) return mediaUrl(value)
-  if (value.startsWith("file:")) return mediaUrl(value)
-  if (value.startsWith("/")) return url
-  return null
-}
-
-function inline(text) {
-  const codes = []
-  let out = esc(text)
-  out = out.replace(/`([^`]+)`/g, (_, code) => {
-    codes.push(code)
-    return `\u0000${codes.length - 1}\u0000`
-  })
-  out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
-    const src = safeImage(url)
-    return src ? imageTag(src, alt) : esc(alt)
-  })
-  out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
-    const href = safeLink(url)
-    return href ? `<a href="${href}" target="_blank" rel="noreferrer noopener">${label}</a>` : label
-  })
-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-  out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-  out = out.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codes[Number(index)]}</code>`)
-  return out
-}
-
-function markdown(source) {
-  const lines = String(source ?? "").replace(/\r\n/g, "\n").split("\n")
-  const out = []
-  let i = 0
-  while (i < lines.length) {
-    const line = lines[i]
-    if (/^```/.test(line)) {
-      const lang = line.slice(3).trim().split(/\s+/)[0] || "text"
-      const buffer = []
-      i += 1
-      while (i < lines.length && !/^```/.test(lines[i])) buffer.push(lines[i++])
-      i += 1
-      out.push(
-        `<div class="code"><div class="code-head"><span>${esc(lang)}</span><button data-copy>copy</button></div><pre><code>${esc(
-          buffer.join("\n"),
-        )}</code></pre></div>`,
-      )
-      continue
-    }
-    if (/^\s*$/.test(line)) {
-      i += 1
-      continue
-    }
-    const heading = line.match(/^(#{1,6})\s+(.*)$/)
-    if (heading) {
-      const level = Math.min(heading[1].length, 4)
-      out.push(`<h${level}>${inline(heading[2])}</h${level}>`)
-      i += 1
-      continue
-    }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      out.push("<hr />")
-      i += 1
-      continue
-    }
-    if (/^\s*[-*+]\s+/.test(line)) {
-      const items = []
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(`<li>${inline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`)
-        i += 1
-      }
-      out.push(`<ul>${items.join("")}</ul>`)
-      continue
-    }
-    if (/^\s*\d+[.)]\s+/.test(line)) {
-      const items = []
-      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(`<li>${inline(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`)
-        i += 1
-      }
-      out.push(`<ol>${items.join("")}</ol>`)
-      continue
-    }
-    if (/^\s*>\s?/.test(line)) {
-      const buffer = []
-      while (i < lines.length && /^\s*>\s?/.test(lines[i])) buffer.push(lines[i++].replace(/^\s*>\s?/, ""))
-      out.push(`<blockquote>${markdown(buffer.join("\n"))}</blockquote>`)
-      continue
-    }
-    const buffer = []
-    while (
-      i < lines.length &&
-      !/^\s*$/.test(lines[i]) &&
-      !/^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+)/.test(lines[i])
-    ) {
-      buffer.push(lines[i++])
-    }
-    out.push(`<p>${inline(buffer.join(" "))}</p>`)
-  }
-  return out.join("")
 }
 
 /* -------------------------------- rendering -------------------------------- */
@@ -602,14 +405,6 @@ function userMessages() {
   return state.messages.filter((message) => message.type === "user")
 }
 
-function snippet(message, max) {
-  const text = String(message.text || "").replace(/\s+/g, " ").trim()
-  if (text) return text.length > max ? `${text.slice(0, max - 1)}…` : text
-  const files = message.files || []
-  if (files.length) return files.map((file) => file.name || "image").join(", ").slice(0, max)
-  return "attachment"
-}
-
 function renderJump() {
   const jump = $("#jump")
   const rail = $("#jump-rail")
@@ -752,10 +547,6 @@ function clearSearch() {
   input.value = ""
   setQuery("")
   input.focus()
-}
-
-function sortByUpdated(a, b) {
-  return (b.time?.updated || 0) - (a.time?.updated || 0)
 }
 
 function sessionRow(session, childCount = 0, collapsed = false) {
@@ -2000,7 +1791,7 @@ function focusSessionSearch() {
 function cycleEffort() {
   const model = currentModel()
   if (!model) return
-  const options = effortOptions(model)
+  const options = effortOptions(modelVariants(model).map((variant) => variant.id))
   if (!options.length) return
   const active = model.variant || "default"
   const index = options.indexOf(active)
@@ -2209,7 +2000,7 @@ function renderEffortMenu() {
     return
   }
   const active = model.variant || "default"
-  menu.innerHTML = effortOptions(model)
+  menu.innerHTML = effortOptions(modelVariants(model).map((variant) => variant.id))
     .map(
       (id) => `<button class="effort-item ${id === active ? "current" : ""}" data-effort="${esc(id)}">
         <span class="effort-check">${id === active ? "✓" : ""}</span>

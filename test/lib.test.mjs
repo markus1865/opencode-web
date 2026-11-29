@@ -1,0 +1,136 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {
+  ago,
+  effortLabel,
+  effortOptions,
+  escapeHtml,
+  fmtNum,
+  formatDuration,
+  fullStamp,
+  imageTag,
+  markdown,
+  mediaUrl,
+  snippet,
+  sortByUpdated,
+} from "../public/lib.js"
+
+test("escapeHtml escapes tags and quotes", () => {
+  assert.equal(
+    escapeHtml(`<img src="x" onerror='alert(1)'>`),
+    "&lt;img src=&quot;x&quot; onerror=&#39;alert(1)&#39;&gt;",
+  )
+})
+
+test("formatDuration uses a readable unit for each range", () => {
+  assert.equal(formatDuration(500), "500ms")
+  assert.equal(formatDuration(1500), "1.5s")
+  assert.equal(formatDuration(65_000), "1m 5s")
+  assert.equal(formatDuration(3_661_000), "1h 1m")
+  assert.equal(formatDuration(90_061_000), "1d 1h")
+})
+
+test("fullStamp writes a local date and time", () => {
+  const value = new Date(2026, 10, 29, 5, 4, 38).getTime()
+  assert.equal(fullStamp(value), "2026-11-29 05:04:38")
+})
+
+test("empty input gives an empty stamp", () => {
+  assert.equal(fullStamp(0), "")
+  assert.equal(fullStamp(Number.NaN), "")
+})
+
+test("fmtNum shortens large counts", () => {
+  assert.equal(fmtNum(999), "999")
+  assert.equal(fmtNum(1200), "1.2k")
+  assert.equal(fmtNum(1_200_000), "1.2m")
+})
+
+test("ago gives a short relative time", () => {
+  assert.equal(ago(Date.now() - 5 * 60_000), "5m")
+  assert.equal(ago(Date.now() - 2 * 86_400_000), "2d")
+  assert.equal(ago(Date.now() - 14 * 86_400_000), "2w")
+})
+
+test("snippet flattens text and truncates it", () => {
+  assert.equal(snippet({ text: "  one\n two   three " }, 20), "one two three")
+  const long = snippet({ text: "abcdefghij" }, 5)
+  assert.equal(long, "abcd…")
+})
+
+test("snippet falls back to file names", () => {
+  assert.equal(snippet({ files: [{ name: "a.png" }, { name: "b.png" }] }, 20), "a.png, b.png")
+  assert.equal(snippet({}, 20), "attachment")
+})
+
+test("effortLabel uses the known names", () => {
+  assert.equal(effortLabel("max"), "Max")
+  assert.equal(effortLabel("xhigh"), "Extra high")
+  assert.equal(effortLabel("custom"), "Custom")
+})
+
+test("effortOptions puts default first and keeps the known order", () => {
+  assert.deepEqual(effortOptions(["max", "low", "custom"]), ["default", "low", "max", "custom"])
+})
+
+test("sortByUpdated puts the newest session first", () => {
+  const old = { id: "old", time: { updated: 10 } }
+  const recent = { id: "recent", time: { updated: 20 } }
+  assert.deepEqual([old, recent].sort(sortByUpdated), [recent, old])
+})
+
+test("markdown renders safe inline text", () => {
+  const html = markdown("**bold** and `code`")
+  assert.match(html, /<strong>bold<\/strong>/)
+  assert.match(html, /<code>code<\/code>/)
+})
+
+test("markdown escapes raw HTML", () => {
+  const html = markdown("<img src=x onerror=alert(1)>")
+  assert.doesNotMatch(html, /<img/)
+  assert.match(html, /&lt;img/)
+})
+
+test("markdown escapes code blocks", () => {
+  const html = markdown("```html\n<script>alert(1)</script>\n```")
+  assert.match(html, /<pre><code>/)
+  assert.match(html, /&lt;script&gt;/)
+  assert.doesNotMatch(html, /<script>/)
+})
+
+test("markdown allows http links and rejects javascript links", () => {
+  const safe = markdown("[site](https://example.com)")
+  assert.match(safe, /href="https:\/\/example.com"/)
+  const unsafe = markdown("[run](javascript:alert(1))")
+  assert.doesNotMatch(unsafe, /href=/)
+  assert.match(unsafe, /run/)
+})
+
+test("markdown maps media and file images to local routes", () => {
+  const hash = "a".repeat(64)
+  const media = markdown(`![shot](media:${hash})`)
+  assert.match(media, new RegExp(`/api/experimental/media/${hash}`))
+  const file = markdown("![shot](file:///tmp/shot.png)")
+  assert.match(file, /\/file\?uri=/)
+  assert.match(file, /<figcaption>shot<\/figcaption>/)
+})
+
+test("markdown does not render an unsafe image", () => {
+  const html = markdown("![x](javascript:alert(1))")
+  assert.doesNotMatch(html, /<img/)
+})
+
+test("mediaUrl maps each supported source", () => {
+  const hash = "b".repeat(64)
+  assert.equal(mediaUrl(`media:${hash}`), `/api/experimental/media/${hash}`)
+  assert.equal(mediaUrl("file:///tmp/a.png"), "/file?uri=file%3A%2F%2F%2Ftmp%2Fa.png")
+  assert.equal(mediaUrl("data:image/png;base64,abc"), "data:image/png;base64,abc")
+  assert.equal(mediaUrl("https://x.test/a.png?a=1&b=2"), "https://x.test/a.png?a=1&amp;b=2")
+  assert.equal(mediaUrl("relative.png"), null)
+})
+
+test("imageTag escapes the caption", () => {
+  const html = imageTag("/file?uri=x", `<bad>"`)
+  assert.match(html, /&lt;bad&gt;&quot;/)
+  assert.doesNotMatch(html, /<bad>/)
+})

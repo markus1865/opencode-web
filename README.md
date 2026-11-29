@@ -26,6 +26,11 @@ Set the variables below to change the default behavior:
 3. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
 4. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
 
+## Test
+
+1. Run `npm test`.
+2. The tests cover the static server, the API proxy, the file route, and the browser helpers.
+
 ## What it does
 
 1. It lists sessions, including subagent sessions, and shows the full timeline of the selected session. You can collapse a subagent group.
