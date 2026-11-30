@@ -165,11 +165,17 @@ export function markdown(source) {
   let i = 0
   while (i < lines.length) {
     const line = lines[i]
-    if (/^```/.test(line)) {
-      const lang = line.slice(3).trim().split(/\s+/)[0] || "text"
+    const fence = line.match(/^(\s*)```(.*)$/)
+    if (fence) {
+      const indent = fence[1].length
+      const lang = fence[2].trim().split(/\s+/)[0] || "text"
       const buffer = []
       i += 1
-      while (i < lines.length && !/^```/.test(lines[i])) buffer.push(lines[i++])
+      while (i < lines.length && !/^\s*```/.test(lines[i])) {
+        const code = lines[i++]
+        const leading = code.match(/^ */)[0].length
+        buffer.push(code.slice(Math.min(indent, leading)))
+      }
       i += 1
       out.push(
         `<div class="code"><div class="code-head"><span>${escapeHtml(
@@ -206,12 +212,13 @@ export function markdown(source) {
       continue
     }
     if (/^\s*\d+[.)]\s+/.test(line)) {
+      const start = Number(line.match(/^\s*(\d+)[.)]\s+/)[1])
       const items = []
       while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
         items.push(`<li>${inline(lines[i].replace(/^\s*\d+[.)]\s+/, ""))}</li>`)
         i += 1
       }
-      out.push(`<ol>${items.join("")}</ol>`)
+      out.push(`<ol${start === 1 ? "" : ` start="${start}"`}>${items.join("")}</ol>`)
       continue
     }
     if (/^\s*>\s?/.test(line)) {

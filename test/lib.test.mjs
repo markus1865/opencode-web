@@ -98,6 +98,28 @@ test("markdown escapes code blocks", () => {
   assert.doesNotMatch(html, /<script>/)
 })
 
+test("markdown starts an ordered list at its first number", () => {
+  const html = markdown("3. three\n4. four")
+  assert.match(html, /<ol start="3">/)
+})
+
+test("markdown keeps the list number after a code block", () => {
+  const html = markdown("1. one\n\n```bash\necho hi\n```\n\n2. two")
+  assert.match(html, /<ol>/)
+  assert.match(html, /start="2"/)
+  assert.match(html, /<div class="code">/)
+})
+
+test("markdown renders an indented fence as a code block", () => {
+  const source =
+    "1. Each athlete has a name.\n\n    ```bash\n    python3 tool.py me.fit\n    ```\n\n2. Each athlete has a label."
+  const html = markdown(source)
+  assert.match(html, /<div class="code">/)
+  assert.match(html, /python3 tool\.py me\.fit/)
+  assert.doesNotMatch(html, /<code>bash/)
+  assert.match(html, /start="2"/)
+})
+
 test("markdown allows http links and rejects javascript links", () => {
   const safe = markdown("[site](https://example.com)")
   assert.match(safe, /href="https:\/\/example.com"/)
