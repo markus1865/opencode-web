@@ -26,6 +26,7 @@ import {
   stamp,
   titleCase,
 } from "/lib.js"
+import { config } from "/config.js"
 
 const $ = (selector) => document.querySelector(selector)
 

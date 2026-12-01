@@ -33,6 +33,19 @@ variables below to change the default behavior:
 5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
 6. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
 
+## Configure
+
+`public/config.js` holds the client defaults. Change a value in that file to
+change the browser behavior:
+
+1. `recentSessions` is the recent session limit.
+2. `recentDirectories` is the recent directory limit.
+3. `historyLimit` is the prompt history size.
+4. `maxAttachmentBytes` is the attachment size limit.
+5. `maxClosedTabs` is the closed-tab history size.
+
+The server settings remain the environment variables above.
+
 ## Test
 
 1. Run `npm test`.

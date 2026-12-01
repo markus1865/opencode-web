@@ -1,6 +1,6 @@
 /* --------------------------------- composer -------------------------------- */
 
-const FILE_LIMIT = 20 * 1024 * 1024
+const FILE_LIMIT = config.maxAttachmentBytes
 
 function autoGrow() {
   const input = $("#input")

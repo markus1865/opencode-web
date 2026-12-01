@@ -1,14 +1,15 @@
 /* ---------------------------------- wiring --------------------------------- */
 
 const RECENT_DIRS_KEY = "ocweb.dirs"
-const RECENT_DIRS_LIMIT = 12
+const RECENT_DIRS_LIMIT = config.recentDirectories
 const LAST_MODEL_KEY = "ocweb.model"
 const COLLAPSED_KEY = "ocweb.collapsed"
 const TABS_KEY = "ocweb.tabs"
 const PINS_KEY = "ocweb.pins"
 const HISTORY_KEY = "ocweb.history"
 const STASH_KEY = "ocweb.stash"
-const HISTORY_LIMIT = 50
+const HISTORY_LIMIT = config.historyLimit
+const CLOSED_TABS_LIMIT = config.maxClosedTabs
 
 function readStore(key, fallback) {
   try {
@@ -109,7 +110,7 @@ function closeTab(sessionID) {
   if (index === -1) return
   state.tabs.splice(index, 1)
   state.closedTabs.push(sessionID)
-  if (state.closedTabs.length > 20) state.closedTabs.shift()
+  if (state.closedTabs.length > CLOSED_TABS_LIMIT) state.closedTabs.shift()
   persistTabs()
   if (sessionID !== state.currentId) {
     renderTabs()
