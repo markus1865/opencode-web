@@ -14,8 +14,9 @@ import {
   isOlderThanWeek,
   markdown,
   mediaUrl,
+  promptTime,
   snippet,
-  sortByUpdated,
+  sortByPrompted,
 } from "../public/lib.js"
 
 test("escapeHtml escapes tags and quotes", () => {
@@ -109,18 +110,38 @@ test("effortOptions puts default first and keeps the known order", () => {
   assert.deepEqual(effortOptions(["max", "low", "custom"]), ["default", "low", "max", "custom"])
 })
 
-test("sortByUpdated puts the newest session first", () => {
-  const old = { id: "old", time: { updated: 10 } }
-  const recent = { id: "recent", time: { updated: 20 } }
-  assert.deepEqual([old, recent].sort(sortByUpdated), [recent, old])
+test("promptTime uses the last run and falls back to the creation", () => {
+  assert.equal(promptTime({ time: { busy: 30, created: 10, updated: 99 } }), 30)
+  assert.equal(promptTime({ time: { created: 10, updated: 99 } }), 10)
+  assert.equal(promptTime({ time: {} }), 0)
+  assert.equal(promptTime({}), 0)
+})
+
+test("sortByPrompted puts the newest prompt first", () => {
+  const old = { id: "old", time: { busy: 10, updated: 90 } }
+  const recent = { id: "recent", time: { busy: 20, updated: 30 } }
+  assert.deepEqual([old, recent].sort(sortByPrompted), [recent, old])
+})
+
+test("sortByPrompted uses the creation when a session has no run", () => {
+  const quiet = { id: "quiet", time: { created: 40, updated: 90 } }
+  const prompted = { id: "prompted", time: { busy: 20, created: 10, updated: 30 } }
+  assert.deepEqual([quiet, prompted].sort(sortByPrompted), [quiet, prompted])
 })
 
 test("isOlderThanWeek tests the age at the 7 day boundary", () => {
   const now = 2_000_000_000_000
   const week = 7 * 86_400_000
-  assert.equal(isOlderThanWeek({ time: { updated: now - week - 1 } }, now), true)
-  assert.equal(isOlderThanWeek({ time: { updated: now - week } }, now), false)
+  assert.equal(isOlderThanWeek({ time: { busy: now - week - 1 } }, now), true)
+  assert.equal(isOlderThanWeek({ time: { busy: now - week } }, now), false)
   assert.equal(isOlderThanWeek({ time: { created: now - week - 1 } }, now), true)
+})
+
+test("isOlderThanWeek ignores a fresh update on an old prompt", () => {
+  const now = 2_000_000_000_000
+  const week = 7 * 86_400_000
+  const session = { time: { busy: now - week - 1, updated: now } }
+  assert.equal(isOlderThanWeek(session, now), true)
 })
 
 test("markdown renders safe inline text", () => {

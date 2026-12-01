@@ -11,8 +11,9 @@ import {
   isOlderThanWeek,
   markdown,
   mediaUrl,
+  promptTime,
   snippet,
-  sortByUpdated,
+  sortByPrompted,
   stamp,
   titleCase,
 } from "/lib.js"
@@ -520,7 +521,7 @@ function visibleSessions() {
   if (!state.searchResults) return local
   const merged = new Map(state.searchResults.map((session) => [session.id, session]))
   for (const session of local) merged.set(session.id, session)
-  return [...merged.values()].sort((a, b) => (b.time?.updated || 0) - (a.time?.updated || 0))
+  return [...merged.values()].sort(sortByPrompted)
 }
 
 function setQuery(value) {
@@ -580,7 +581,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
-        <span class="s-meta">${ago(session.time?.updated || session.time?.created)}${
+        <span class="s-meta">${ago(promptTime(session))}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
         }${hasSubs ? ` · ${childCount} sub` : ""}</span>
       </span>
@@ -591,7 +592,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
 }
 
 function sessionTree(sessions) {
-  const roots = sessions.filter((session) => !session.parentID).sort(sortByUpdated)
+  const roots = sessions.filter((session) => !session.parentID).sort(sortByPrompted)
   const rootIds = new Set(roots.map((session) => session.id))
   const groups = new Map()
   const orphans = []
@@ -605,13 +606,13 @@ function sessionTree(sessions) {
     group.push(session)
     groups.set(session.parentID, group)
   }
-  return { roots, groups, orphans: orphans.sort(sortByUpdated) }
+  return { roots, groups, orphans: orphans.sort(sortByPrompted) }
 }
 
 function sessionRows(roots, groups) {
   const rows = []
   for (const root of roots) {
-    const children = (groups.get(root.id) || []).sort(sortByUpdated)
+    const children = (groups.get(root.id) || []).sort(sortByPrompted)
     const collapsed = !state.query && state.collapsedSessions.has(root.id)
     rows.push(sessionRow(root, children.length, collapsed))
     if (collapsed) continue
