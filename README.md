@@ -3,6 +3,10 @@
 A small browser client for a local OpenCode server. It looks like the terminal
 UI, and it shows pictures inline.
 
+![opencode-web](docs/screenshot.png)
+
+The screenshot uses fictional data.
+
 The repository is `markus1865/opencode-web` on GitHub. Clone it with
 `gh repo clone markus1865/opencode-web ~/src/opencode-web`.
 
