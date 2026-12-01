@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import { config, configDefaults } from "../public/config.js"
 
 const defaults = {
+  workbarHeight: 18,
+  thinkbarHeight: 18,
   recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,

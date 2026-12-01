@@ -38,11 +38,13 @@ variables below to change the default behavior:
 `public/config.js` holds the client defaults. Change a value in that file to
 change the browser behavior:
 
-1. `recentSessions` is the recent session limit. The default is 20.
-2. `recentDirectories` is the recent directory limit.
-3. `historyLimit` is the prompt history size.
-4. `maxAttachmentBytes` is the attachment size limit.
-5. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
+1. `workbarHeight` is the overall bar height in pixels. The default is 18.
+2. `thinkbarHeight` is the current session bar height in pixels. The default is 18.
+3. `recentSessions` is the recent session limit. The default is 20.
+4. `recentDirectories` is the recent directory limit.
+5. `historyLimit` is the prompt history size.
+6. `maxAttachmentBytes` is the attachment size limit.
+7. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
 
 You can also change the values in one browser. Click the gear button next to
 the composer to open the settings panel. The save button writes your values to
@@ -92,7 +94,7 @@ The server settings remain the environment variables above.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
-26. The top bar turns orange while any session works. A second thin bar flashes orange and black while the open session thinks, then goes blank. The gear button opens the client settings.
+26. The top bar turns orange while any session works. A second bar shows a static orange and black checkerboard while the open session thinks, then goes blank. The heights of both bars are configurable. The gear button opens the client settings.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.

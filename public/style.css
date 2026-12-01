@@ -14,6 +14,8 @@
   --red: #e06c75;
   --yellow: #e5c07b;
   --purple: #c099ff;
+  --workbar-height: 18px;
+  --thinkbar-height: 18px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
 }
 
@@ -36,7 +38,7 @@ body {
   color: var(--text);
   font-family: var(--mono);
   font-size: 13px;
-  padding-top: 22px;
+  padding-top: calc(var(--workbar-height) + var(--thinkbar-height));
   -webkit-font-smoothing: antialiased;
 }
 
@@ -45,7 +47,7 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 18px;
+  height: var(--workbar-height);
   background: #000;
   z-index: 60;
   transition: background-color 120ms linear;
@@ -61,34 +63,18 @@ body {
 
 .thinkbar {
   position: fixed;
-  top: 18px;
+  top: var(--workbar-height);
   left: 0;
   right: 0;
-  height: 4px;
+  height: var(--thinkbar-height);
   background: transparent;
   z-index: 59;
 }
 
 .thinkbar[data-state="thinking"] {
-  animation: think-flash 0.9s steps(1, end) infinite;
-}
-
-@keyframes think-flash {
-  0%,
-  49% {
-    background: var(--orange);
-  }
-  50%,
-  100% {
-    background: #000;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .thinkbar[data-state="thinking"] {
-    animation: none;
-    background: var(--orange);
-  }
+  background-color: #000;
+  background-image: repeating-conic-gradient(var(--orange) 0% 25%, #000 0% 50%);
+  background-size: 12px 12px;
 }
 
 button {
@@ -114,7 +100,7 @@ button {
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 272px;
-  height: calc(100dvh - 22px);
+  height: calc(100dvh - var(--workbar-height) - var(--thinkbar-height));
 }
 
 .scrim {

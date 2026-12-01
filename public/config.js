@@ -1,5 +1,7 @@
 // Client defaults for the browser client. Server settings stay in environment variables.
 export const configDefaults = {
+  workbarHeight: 18,
+  thinkbarHeight: 18,
   recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,

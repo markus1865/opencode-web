@@ -3,6 +3,8 @@
 const SETTINGS_STORAGE_KEY = "ocweb.settings"
 
 const settingsFields = [
+  { selector: "#settings-workbar-height", name: "workbarHeight", label: "overall bar height", scale: 1 },
+  { selector: "#settings-thinkbar-height", name: "thinkbarHeight", label: "current session bar height", scale: 1 },
   { selector: "#settings-recent-sessions", name: "recentSessions", label: "recent sessions", scale: 1 },
   { selector: "#settings-recent-directories", name: "recentDirectories", label: "recent directories", scale: 1 },
   { selector: "#settings-history-limit", name: "historyLimit", label: "prompt history limit", scale: 1 },
@@ -10,12 +12,18 @@ const settingsFields = [
   { selector: "#settings-closed-tabs", name: "maxClosedTabs", label: "closed-tab history", scale: 1 },
 ]
 
+function applyBarHeights() {
+  const style = document.documentElement.style
+  style.setProperty("--workbar-height", `${config.workbarHeight}px`)
+  style.setProperty("--thinkbar-height", `${config.thinkbarHeight}px`)
+}
+
 function openSettings() {
   for (const field of settingsFields) {
     $(field.selector).value = String(config[field.name] / field.scale)
   }
   $("#settings-wrap").hidden = false
-  $("#settings-recent-sessions").focus()
+  $("#settings-workbar-height").focus()
 }
 
 function closeSettings() {
@@ -46,6 +54,8 @@ function resetSettings() {
   localStorage.removeItem(SETTINGS_STORAGE_KEY)
   location.reload()
 }
+
+applyBarHeights()
 
 $("#settings-btn").addEventListener("click", openSettings)
 $("#settings-save").addEventListener("click", saveSettings)
