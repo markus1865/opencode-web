@@ -29,6 +29,7 @@ import {
   selectableModels,
   snippet,
   sortByPrompted,
+  workbarState,
 } from "../public/lib.js"
 
 test("escapeHtml escapes tags and quotes", () => {
@@ -404,4 +405,20 @@ test("runBlockedReason tells why the run button is off", () => {
   assert.equal(runBlockedReason("  ", false, true), "")
   assert.match(runBlockedReason("text", true), /busy/)
   assert.equal(runBlockedReason(" text ", false), "")
+})
+
+test("workbarState is idle when no session is active and no question waits", () => {
+  assert.equal(workbarState(0, false), "idle")
+})
+
+test("workbarState waits when the current session asks a question", () => {
+  assert.equal(workbarState(0, true), "waiting")
+})
+
+test("workbarState works when another session is active", () => {
+  assert.equal(workbarState(2, false), "working")
+})
+
+test("workbarState lets working win over waiting", () => {
+  assert.equal(workbarState(2, true), "working")
 })
