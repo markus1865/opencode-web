@@ -1,0 +1,296 @@
+import fs from "node:fs"
+import http from "node:http"
+import os from "node:os"
+import path from "node:path"
+import { spawn } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { createDemo } from "./demo.mjs"
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+const publicDir = path.join(root, "public")
+const output = path.join(root, "docs", "screenshot.png")
+const demo = createDemo()
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function sendJson(res, body, status = 200) {
+  const data = JSON.stringify(body)
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(data),
+    "cache-control": "no-cache",
+  })
+  res.end(data)
+}
+
+function sendFile(res, file) {
+  fs.readFile(file, (error, data) => {
+    if (error) {
+      res.writeHead(404, { "content-type": "text/plain" })
+      res.end("not found")
+      return
+    }
+    res.writeHead(200, {
+      "content-type": MIME[path.extname(file)] || "application/octet-stream",
+      "cache-control": "no-cache",
+    })
+    res.end(data)
+  })
+}
+
+function startServer() {
+  const streams = new Set()
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost")
+    const pathname = decodeURIComponent(url.pathname)
+
+    if (pathname === "/api/event") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      })
+      res.write(": connected\n\n")
+      streams.add(res)
+      req.on("close", () => streams.delete(res))
+      return
+    }
+
+    if (pathname.startsWith("/api/")) {
+      if (pathname === "/api/info") return sendJson(res, { version: "2.4.3" })
+      if (pathname === "/api/session/active") return sendJson(res, { data: {} })
+      if (pathname === "/api/model") return sendJson(res, { data: [demo.model] })
+      if (pathname === "/api/experimental/usage/limits") return sendJson(res, { data: demo.limits })
+      if (pathname === "/api/session") return sendJson(res, { data: demo.sessions })
+      if (pathname === "/api/command" || pathname === "/api/skill") return sendJson(res, { data: [] })
+      if (pathname === "/api/permission/request" || pathname === "/api/form") {
+        return sendJson(res, { data: [] })
+      }
+
+      const match = pathname.match(/^\/api\/session\/([^/]+)(?:\/(message|permission|form))?$/)
+      if (match) {
+        const sessionID = match[1]
+        if (!match[2]) {
+          const session = demo.sessions.find((item) => item.id === sessionID)
+          return session ? sendJson(res, { data: session }) : sendJson(res, { error: "not found" }, 404)
+        }
+        if (match[2] === "message") {
+          return sendJson(res, {
+            data: demo.messages[sessionID] || [],
+            cursor: { previous: null, next: null },
+          })
+        }
+        return sendJson(res, { data: [] })
+      }
+
+      return sendJson(res, { error: "not found" }, 404)
+    }
+
+    const name = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "")
+    const file = path.resolve(publicDir, name)
+    if (file !== publicDir && !file.startsWith(publicDir + path.sep)) {
+      res.writeHead(403, { "content-type": "text/plain" })
+      res.end("forbidden")
+      return
+    }
+    sendFile(res, file)
+  })
+
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      resolve({
+        port: server.address().port,
+        close: () =>
+          new Promise((done) => {
+            for (const stream of streams) stream.end()
+            server.close(done)
+          }),
+      })
+    })
+  })
+}
+
+function findChrome() {
+  const names = [
+    process.env.CHROME_BIN,
+    "chromium",
+    "chromium-browser",
+    "google-chrome",
+    "google-chrome-stable",
+    "/snap/bin/chromium",
+  ].filter(Boolean)
+  for (const name of names) {
+    if (name.includes(path.sep)) {
+      if (fs.existsSync(name)) return name
+      continue
+    }
+    for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+      const file = path.join(dir, name)
+      if (fs.existsSync(file)) return file
+    }
+  }
+  throw new Error("Chromium not found. Set CHROME_BIN to the browser path.")
+}
+
+function launchBrowser(chrome, userDataDir) {
+  const child = spawn(
+    chrome,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-sandbox",
+      "--hide-scrollbars",
+      "--mute-audio",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--disable-dev-shm-usage",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${userDataDir}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  )
+  return new Promise((resolve, reject) => {
+    let log = ""
+    let timer
+    const finish = (error, port) => {
+      clearTimeout(timer)
+      child.stderr.off("data", onData)
+      child.off("exit", onExit)
+      if (error) reject(error)
+      else {
+        child.stderr.resume()
+        resolve({ child, port })
+      }
+    }
+    const onData = (chunk) => {
+      log += chunk
+      const match = log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)
+      if (match) finish(null, Number(match[1]))
+    }
+    const onExit = () => finish(new Error(`Chromium exited before the debug port opened\n${log.slice(-400)}`))
+    child.stderr.on("data", onData)
+    child.on("exit", onExit)
+    timer = setTimeout(() => finish(new Error(`Chromium did not open the debug port\n${log.slice(-400)}`)), 15_000)
+  })
+}
+
+function connect(webSocketUrl) {
+  const socket = new WebSocket(webSocketUrl)
+  const pending = new Map()
+  let nextID = 0
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data)
+    const callback = pending.get(message.id)
+    if (!callback) return
+    pending.delete(message.id)
+    callback(message)
+  }
+  return new Promise((resolve, reject) => {
+    socket.onerror = () => reject(new Error("CDP socket failed"))
+    socket.onopen = () => {
+      resolve({
+        send: (method, params = {}) =>
+          new Promise((done, fail) => {
+            const id = ++nextID
+            pending.set(id, (message) =>
+              message.error ? fail(new Error(JSON.stringify(message.error))) : done(message.result),
+            )
+            socket.send(JSON.stringify({ id, method, params }))
+          }),
+        close: () => socket.close(),
+      })
+    }
+  })
+}
+
+async function waitFor(check, label, timeout = 20_000) {
+  const start = Date.now()
+  while (Date.now() - start < timeout) {
+    if (await check()) return
+    await sleep(120)
+  }
+  throw new Error(`Timed out waiting for ${label}`)
+}
+
+async function main() {
+  const server = await startServer()
+  let child
+  let userDataDir
+  let cdp
+  try {
+    const chrome = findChrome()
+    userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-screenshot-"))
+    const launched = await launchBrowser(chrome, userDataDir)
+    child = launched.child
+    const target = await (
+      await fetch(`http://127.0.0.1:${launched.port}/json/new?about:blank`, { method: "PUT" })
+    ).json()
+    cdp = await connect(target.webSocketDebuggerUrl)
+    const send = cdp.send
+    const evaluate = async (expression) =>
+      (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result
+        .value
+
+    await send("Page.enable")
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1600,
+      height: 1000,
+      deviceScaleFactor: 2,
+      mobile: false,
+    })
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.querySelector('#conn.on'))"),
+      "the timeline",
+    )
+    await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = "Add a tooltip with the exact count."
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    const point = await evaluate(`(() => {
+      const button = document.querySelector("[data-edit]")
+      if (!button) return null
+      const rect = button.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })()`)
+    if (point) {
+      await send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: point.x,
+        y: point.y,
+        button: "none",
+        buttons: 0,
+      })
+    }
+    await sleep(500)
+    const shot = await send("Page.captureScreenshot", { format: "png" })
+    const png = Buffer.from(shot.data, "base64")
+    fs.mkdirSync(path.dirname(output), { recursive: true })
+    fs.writeFileSync(output, png)
+    console.log(`Wrote ${path.relative(root, output)} (${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`)
+  } finally {
+    cdp?.close()
+    child?.kill("SIGTERM")
+    await server.close()
+    if (userDataDir) fs.rmSync(userDataDir, { recursive: true, force: true })
+  }
+}
+
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})

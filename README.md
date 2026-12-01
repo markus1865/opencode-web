@@ -35,6 +35,12 @@ Set the variables below to change the default behavior:
 1. Run `npm test`.
 2. The tests cover the static server, the API proxy, the file route, and the browser helpers.
 
+## Screenshot
+
+1. Run `npm run screenshot`.
+2. The script uses fictional data and writes `docs/screenshot.png`.
+3. It needs Chromium. Set `CHROME_BIN` to the browser path when the script cannot find it.
+
 ## What it does
 
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group.
