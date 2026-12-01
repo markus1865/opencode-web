@@ -2561,6 +2561,58 @@ figure.img figcaption {
   padding: 0 2px 6px;
 }
 
+.settings {
+  width: min(460px, 94vw);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.settings-label {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.settings-input {
+  width: 110px;
+  padding: 5px 8px;
+  background: #0c0c0c;
+  border: 1px solid var(--border-2);
+  border-radius: 3px;
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: right;
+  outline: none;
+}
+
+.settings-input:focus {
+  border-color: #3a3a3a;
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.settings-actions .btn {
+  width: auto;
+  padding: 5px 12px;
+}
+
+.settings-hint {
+  color: var(--faint);
+  font-size: 10px;
+  padding-top: 8px;
+}
+
 .stash-row {
   display: flex;
   flex-direction: column;

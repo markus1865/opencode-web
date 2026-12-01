@@ -38,11 +38,17 @@ variables below to change the default behavior:
 `public/config.js` holds the client defaults. Change a value in that file to
 change the browser behavior:
 
-1. `recentSessions` is the recent session limit.
+1. `recentSessions` is the recent session limit. The default is 20.
 2. `recentDirectories` is the recent directory limit.
 3. `historyLimit` is the prompt history size.
 4. `maxAttachmentBytes` is the attachment size limit.
 5. `maxClosedTabs` is the closed-tab history size.
+
+You can also change the values in one browser. Click the gear button next to
+the composer to open the settings panel. The save button writes your values to
+the browser storage key `ocweb.settings` and reloads the page. The reset button
+removes the stored values and reloads the page, so the defaults from
+`public/config.js` apply again.
 
 The server settings remain the environment variables above.
 
@@ -59,7 +65,7 @@ The server settings remain the environment variables above.
 
 ## What it does
 
-1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. The sidebar shows the 12 most recent sessions. The other sessions go under one expandable older group.
+1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.

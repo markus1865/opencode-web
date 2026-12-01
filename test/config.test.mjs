@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { config } from "../public/config.js"
+import { config, configDefaults } from "../public/config.js"
 
 const defaults = {
-  recentSessions: 12,
+  recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,
   maxAttachmentBytes: 20 * 1024 * 1024,
@@ -20,4 +20,5 @@ test("config values are positive numbers", () => {
 
 test("config holds the default values", () => {
   assert.deepEqual(config, defaults)
+  assert.deepEqual(configDefaults, defaults)
 })

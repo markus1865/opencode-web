@@ -106,4 +106,71 @@
       </div>
     </div>
 
+    <div class="keys-wrap" id="settings-wrap" hidden>
+      <div class="keys settings">
+        <div class="keys-head">settings</div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-recent-sessions">recent sessions</label>
+          <input
+            class="settings-input"
+            id="settings-recent-sessions"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-recent-directories">recent directories</label>
+          <input
+            class="settings-input"
+            id="settings-recent-directories"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-history-limit">prompt history limit</label>
+          <input
+            class="settings-input"
+            id="settings-history-limit"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-attachment-mb">max attachment size (MB)</label>
+          <input
+            class="settings-input"
+            id="settings-attachment-mb"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-closed-tabs">max closed tabs</label>
+          <input
+            class="settings-input"
+            id="settings-closed-tabs"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-actions">
+          <button class="btn" id="settings-cancel">cancel</button>
+          <button class="btn" id="settings-reset">reset</button>
+          <button class="btn allow" id="settings-save">save and reload</button>
+        </div>
+        <div class="settings-hint">saved values stay in this browser. saving reloads the page.</div>
+      </div>
+    </div>
+
     <div class="toast" id="toast" hidden></div>
