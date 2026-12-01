@@ -23,6 +23,7 @@ import {
   snippet,
   sortByPrompted,
   stamp,
+  thinkbarState,
   titleCase,
   workbarState,
 } from "/lib.js"

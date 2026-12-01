@@ -29,6 +29,7 @@ import {
   selectableModels,
   snippet,
   sortByPrompted,
+  thinkbarState,
   workbarState,
 } from "../public/lib.js"
 
@@ -405,6 +406,11 @@ test("runBlockedReason tells why the run button is off", () => {
   assert.equal(runBlockedReason("  ", false, true), "")
   assert.match(runBlockedReason("text", true), /busy/)
   assert.equal(runBlockedReason(" text ", false), "")
+})
+
+test("thinkbarState is thinking only while the open session is busy", () => {
+  assert.equal(thinkbarState(true), "thinking")
+  assert.equal(thinkbarState(false), "idle")
 })
 
 test("workbarState is idle when no session is active and no question waits", () => {

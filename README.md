@@ -92,7 +92,7 @@ The server settings remain the environment variables above.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
-26. The top bar turns orange while any session works. The gear button opens the client settings.
+26. The top bar turns orange while any session works. A second thin bar flashes orange and black while the open session thinks, then goes blank. The gear button opens the client settings.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.

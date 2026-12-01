@@ -319,6 +319,8 @@ function updateWorkbar() {
   if (!bar) return
   const waiting = state.currentId && state.questions.has(state.currentId)
   bar.dataset.state = workbarState(state.active.size, waiting)
+  const thinkbar = $("#thinkbar")
+  if (thinkbar) thinkbar.dataset.state = thinkbarState(state.busy)
 }
 
 function usageParts() {
