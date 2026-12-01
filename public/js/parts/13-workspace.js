@@ -1,0 +1,101 @@
+function renderDirMenu() {
+  const menu = $("#dir-menu")
+  const list = $("#dir-list")
+  const current = state.sessions.find((item) => item.id === state.currentId)?.location?.directory
+  const dirs = state.recentDirs.filter((directory) => directory !== current)
+  $("#dir-label").hidden = !dirs.length
+  list.innerHTML = dirs
+    .map((directory) => {
+      const name = baseName(directory) || directory
+      return `<button class="dir-item" data-dir="${esc(directory)}" title="${esc(directory)}">
+        <span class="dir-item-name">${esc(name)}</span>
+        <span class="dir-item-path">${esc(directory)}</span>
+      </button>`
+    })
+    .join("")
+  renderWorktrees()
+  menu.hidden = false
+}
+
+let dirEditing = false
+let dirBusy = false
+
+function startDirEdit() {
+  if (!state.currentId || dirBusy) return
+  const session = state.sessions.find((item) => item.id === state.currentId)
+  const input = $("#dir-input")
+  input.value = session?.location?.directory || ""
+  input.hidden = false
+  $("#session-dir").hidden = true
+  dirEditing = true
+  input.focus()
+  input.select()
+  renderDirMenu()
+  loadWorktrees()
+}
+
+function stopDirEdit() {
+  if (!dirEditing) return
+  dirEditing = false
+  $("#dir-input").hidden = true
+  $("#session-dir").hidden = false
+  $("#dir-menu").hidden = true
+}
+
+async function applyDirEdit() {
+  if (!dirEditing || dirBusy) return
+  const input = $("#dir-input")
+  const directory = input.value.trim()
+  const session = state.sessions.find((item) => item.id === state.currentId)
+  if (!state.currentId || !directory) return stopDirEdit()
+  if (directory === session?.location?.directory) return stopDirEdit()
+  if (!directory.startsWith("/")) {
+    toast("Use an absolute path", "error")
+    input.focus()
+    return
+  }
+  dirBusy = true
+  input.disabled = true
+  try {
+    await api(`/api/session/${state.currentId}/move`, {
+      method: "POST",
+      body: JSON.stringify({ directory }),
+    })
+    stopDirEdit()
+    rememberDir(directory)
+    await loadSessions(false)
+    await Promise.all([loadCommands(directory), loadSkills(directory), loadAgents(directory), loadVcs()])
+    loadMcp()
+    loadWorktrees()
+    updateHeader()
+    scheduleReload(120)
+    toast(`Working directory: ${directory}`)
+  } catch (error) {
+    toast(error.message, "error")
+    input.focus()
+  } finally {
+    dirBusy = false
+    input.disabled = false
+  }
+}
+
+async function pickDirectory() {
+  if (!state.currentId || dirBusy) return
+  const button = $("#dir-pick")
+  button.disabled = true
+  button.textContent = "opening…"
+  try {
+    const body = await api("/picker/directory", { method: "POST" })
+    const directory = body?.data?.directory
+    if (typeof directory === "string" && directory) {
+      $("#dir-input").value = directory
+      await applyDirEdit()
+    }
+  } catch (error) {
+    toast(error.message, "error")
+  } finally {
+    button.disabled = false
+    button.textContent = "browse…"
+  }
+}
+

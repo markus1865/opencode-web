@@ -1,0 +1,408 @@
+/* --------------------------------- jump rail -------------------------------- */
+
+function userMessages() {
+  return state.messages.filter((message) => message.type === "user")
+}
+
+function renderJump() {
+  const jump = $("#jump")
+  const rail = $("#jump-rail")
+  const list = $("#jump-list")
+  const users = userMessages()
+  if (!users.length) {
+    jump.hidden = true
+    rail.innerHTML = ""
+    list.innerHTML = ""
+    list.hidden = true
+    return
+  }
+  jump.hidden = false
+  const total = users.length
+  const height = rail.clientHeight || 0
+  const gap = total > 1 ? Math.min(16, Math.max(4, (height - 24) / (total - 1))) : 0
+  const start = total > 1 ? (height - gap * (total - 1)) / 2 : height / 2
+  rail.innerHTML = users
+    .map((message, index) => {
+      const top = start + index * gap
+      return `<button class="jump-dot" style="top:${top}px" data-jump="${index}" title="${esc(
+        snippet(message, 90),
+      )}"></button>`
+    })
+    .join("")
+  list.innerHTML = users
+    .map((message, index) => `<button class="jump-item" data-jump="${index}">${esc(snippet(message, 110))}</button>`)
+    .join("")
+  updateJumpCurrent()
+}
+
+function updateJumpCurrent() {
+  const users = userMessages()
+  if (!users.length) return
+  const timeline = $("#timeline")
+  const rect = timeline.getBoundingClientRect()
+  const center = rect.top + rect.height / 2
+  let current = 0
+  let best = Infinity
+  users.forEach((message, index) => {
+    const node = document.querySelector(`article[data-id="${CSS.escape(message.id)}"]`)
+    if (!node) return
+    const box = node.getBoundingClientRect()
+    const distance = Math.abs(box.top + box.height / 2 - center)
+    if (distance < best) {
+      best = distance
+      current = index
+    }
+  })
+  document.querySelectorAll(".jump-dot").forEach((dot, index) => dot.classList.toggle("current", index === current))
+}
+
+let jumpHideTimer
+
+function showJumpList() {
+  clearTimeout(jumpHideTimer)
+  if (!userMessages().length) return
+  const list = $("#jump-list")
+  list.hidden = false
+  const current = [...document.querySelectorAll(".jump-dot")].findIndex((dot) => dot.classList.contains("current"))
+  const item = list.querySelectorAll(".jump-item")[current]
+  if (item) item.scrollIntoView({ block: "nearest" })
+}
+
+function hideJumpList() {
+  $("#jump-list").hidden = true
+  document.querySelectorAll(".jump-dot.hover, .jump-item.hover").forEach((node) => node.classList.remove("hover"))
+}
+
+function scheduleJumpHide() {
+  clearTimeout(jumpHideTimer)
+  jumpHideTimer = setTimeout(hideJumpList, 140)
+}
+
+function highlightJump(index) {
+  document.querySelectorAll(".jump-dot").forEach((dot, position) => dot.classList.toggle("hover", position === index))
+  const items = [...document.querySelectorAll(".jump-item")]
+  items.forEach((item, position) => item.classList.toggle("hover", position === index))
+  const item = items[index]
+  if (item) item.scrollIntoView({ block: "nearest" })
+}
+
+function jumpTo(index) {
+  const message = userMessages()[index]
+  if (!message) return
+  const node = document.querySelector(`article[data-id="${CSS.escape(message.id)}"]`)
+  if (!node) return
+  const timeline = $("#timeline")
+  const top = node.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop - 14
+  timeline.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
+  node.classList.add("flash")
+  setTimeout(() => node.classList.remove("flash"), 1000)
+  state.stick = false
+  hideJumpList()
+}
+
+function visibleSessions() {
+  if (!state.query) return state.sessions
+  const query = state.query.toLowerCase()
+  const local = state.sessions.filter(
+    (session) =>
+      (session.title || "").toLowerCase().includes(query) ||
+      (session.location?.directory || "").toLowerCase().includes(query),
+  )
+  if (!state.searchResults) return local
+  const merged = new Map(state.searchResults.map((session) => [session.id, session]))
+  for (const session of local) merged.set(session.id, session)
+  return [...merged.values()].sort(sortByPrompted)
+}
+
+function setQuery(value) {
+  state.query = value
+  state.searchResults = null
+  $("#search-clear").hidden = !value
+  renderSessions()
+  clearTimeout(state.searchTimer)
+  if (!value) {
+    state.searchToken += 1
+    return
+  }
+  state.searchTimer = setTimeout(() => searchSessions(value), 250)
+}
+
+async function searchSessions(query) {
+  const token = ++state.searchToken
+  try {
+    const body = await api(
+      `/api/session?limit=100&order=desc&archived=false&search=${encodeURIComponent(query)}`,
+    )
+    if (token !== state.searchToken || state.query !== query) return
+    state.searchResults = body.data || []
+    renderSessions()
+  } catch (error) {
+    if (token === state.searchToken && state.query === query) toast(error.message, "error")
+  }
+}
+
+function clearSearch() {
+  const input = $("#session-search")
+  input.value = ""
+  setQuery("")
+  input.focus()
+}
+
+function sessionRow(session, childCount = 0, collapsed = false) {
+  const family = state.sessions.filter((item) => item.parentID === session.id)
+  const waiting =
+    state.questions.has(session.id) || family.some((item) => state.questions.has(item.id))
+  const running = state.active.has(session.id) || family.some((item) => state.active.has(item.id))
+  const dot = waiting ? "waiting" : running ? "running" : state.unread.has(session.id) ? "unread" : ""
+  const title = session.title?.trim() || "untitled"
+  const directory = session.location?.directory || ""
+  const short = directory ? directory.split("/").filter(Boolean).pop() : ""
+  const sub = Boolean(session.parentID)
+  const hasSubs = childCount > 0
+  const fold = hasSubs
+    ? `<button class="session-fold" data-fold="${esc(session.id)}" title="${
+        collapsed ? "Show" : "Hide"
+      } ${childCount} subagent${childCount === 1 ? "" : "s"}">${collapsed ? "▸" : "▾"}</button>`
+    : ""
+  return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
+    <button class="session ${session.id === state.currentId ? "current" : ""} ${
+      sub ? "sub" : ""
+    } ${hasSubs ? "has-subs" : ""}" data-session="${esc(session.id)}">
+      <span class="s-dot ${dot}"></span>
+      <span class="s-body">
+        <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
+        <span class="s-meta">${ago(promptTime(session))}${
+          short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
+        }${hasSubs ? ` · ${childCount} sub` : ""}</span>
+      </span>
+    </button>
+    ${fold}
+    <button class="session-more" data-more="${esc(session.id)}" title="Session actions">⋯</button>
+  </div>`
+}
+
+function sessionTree(sessions) {
+  const roots = sessions.filter((session) => !session.parentID).sort(sortByPrompted)
+  const rootIds = new Set(roots.map((session) => session.id))
+  const groups = new Map()
+  const orphans = []
+  for (const session of sessions) {
+    if (!session.parentID) continue
+    if (!rootIds.has(session.parentID)) {
+      orphans.push(session)
+      continue
+    }
+    const group = groups.get(session.parentID) || []
+    group.push(session)
+    groups.set(session.parentID, group)
+  }
+  return { roots, groups, orphans: orphans.sort(sortByPrompted) }
+}
+
+function sessionRows(roots, groups) {
+  const rows = []
+  for (const root of roots) {
+    const children = (groups.get(root.id) || []).sort(sortByPrompted)
+    const collapsed = !state.query && state.collapsedSessions.has(root.id)
+    rows.push(sessionRow(root, children.length, collapsed))
+    if (collapsed) continue
+    for (const child of children) rows.push(sessionRow(child))
+  }
+  return rows
+}
+
+function olderHead(count, open, key) {
+  return `<button class="older-head" data-older="${esc(key)}" aria-expanded="${open}" title="${
+    open ? "Hide" : "Show"
+  } ${count} older session${count === 1 ? "" : "s"}">
+    <span class="older-arrow">${open ? "▾" : "▸"}</span>
+    <span>older</span>
+    <span class="older-count">${count}</span>
+  </button>`
+}
+
+function projectHead(key, count) {
+  return `<div class="project-head" title="${esc(key)}">
+    <span class="project-name">${esc(projectLabel(key))}</span>
+    <span class="project-count">${count}</span>
+  </div>`
+}
+
+function renderSessions() {
+  const list = $("#session-list")
+  const sessions = visibleSessions()
+  if (!sessions.length) {
+    list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
+    renderTabs()
+    return
+  }
+  const scroll = list.scrollTop
+  const now = Date.now()
+  const { roots, groups, orphans } = sessionTree(sessions)
+  const html = []
+  if (!state.query) {
+    const pinned = roots.filter((session) => state.pins.has(session.id))
+    if (pinned.length) {
+      html.push(`<div class="side-label pinned-label">pinned</div>`)
+      html.push(...sessionRows(pinned, groups))
+    }
+  }
+  const rest = state.query ? roots : roots.filter((session) => !state.pins.has(session.id))
+  if (state.query) {
+    html.push(...sessionRows(rest, groups))
+  } else {
+    const buckets = new Map()
+    for (const root of rest) {
+      const key = sessionProjectKey(root)
+      const bucket = buckets.get(key) || []
+      bucket.push(root)
+      buckets.set(key, bucket)
+    }
+    const ordered = [...buckets.entries()].sort((left, right) => {
+      const leftTime = Math.max(0, ...left[1].map(promptTime))
+      const rightTime = Math.max(0, ...right[1].map(promptTime))
+      return rightTime - leftTime
+    })
+    const showHeads = ordered.length > 1 || state.projects.length > 1
+    for (const [key, bucket] of ordered) {
+      if (showHeads) html.push(projectHead(key, bucket.length))
+      const recent = bucket.filter((session) => !isOlderThanWeek(session, now))
+      const older = bucket.filter((session) => isOlderThanWeek(session, now))
+      html.push(...sessionRows(recent, groups))
+      if (older.length) {
+        const open = state.olderProjects.has(key)
+        html.push(olderHead(older.length, open, key))
+        if (open) html.push(...sessionRows(older, groups))
+      }
+    }
+  }
+  for (const orphan of orphans) html.push(sessionRow(orphan))
+  list.innerHTML = html.join("")
+  list.scrollTop = scroll
+  renderTabs()
+}
+
+function updateHeader() {
+  const session = state.sessions.find((item) => item.id === state.currentId)
+  $("#session-dir").textContent = session?.location?.directory || ""
+  const model = currentModel()
+  const pill = $("#model-pill")
+  if (state.currentId) {
+    pill.textContent = model ? modelName(model) : "select model"
+    pill.title = model
+      ? `${model.providerID}/${model.id}${model.variant ? ` · ${model.variant}` : ""} — select model`
+      : "Select model"
+    pill.hidden = false
+  } else {
+    pill.hidden = true
+  }
+  const effort = $("#effort-pill")
+  const variants = modelVariants(model)
+  if (state.currentId && model && variants.length) {
+    effort.textContent = effortLabel(model.variant || "default")
+    effort.title = "Reasoning effort"
+    effort.hidden = false
+  } else {
+    effort.hidden = true
+  }
+  const lastAssistant = [...state.messages].reverse().find((message) => message.type === "assistant")
+  const agentPill = $("#agent-pill")
+  if (state.currentId && state.agents.length) {
+    agentPill.textContent = titleCase(currentAgent())
+    agentPill.hidden = false
+  } else {
+    agentPill.hidden = true
+  }
+  $("#changes-pill").hidden = !state.currentId
+  const runningTool = lastAssistant?.content?.some(
+    (part) => part.type === "tool" && part.state?.status === "running",
+  )
+  $("#background").hidden = !runningTool
+  $("#stop").hidden = !state.busy
+  $("#queue-send").hidden = !state.busy
+  renderUndo()
+}
+
+const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+let frame = 0
+
+function updateWorkbar() {
+  const bar = $("#workbar")
+  if (!bar) return
+  const waiting = state.currentId && state.questions.has(state.currentId)
+  bar.dataset.state = waiting ? "waiting" : state.busy ? "working" : "idle"
+}
+
+function usageParts() {
+  const go = state.limits?.go
+  if (!go) return ""
+  return [
+    ["5-hour", go.rolling],
+    ["weekly", go.weekly],
+    ["monthly", go.monthly],
+  ]
+    .filter(([, meter]) => meter)
+    .map(([label, meter]) => {
+      const tone = meter.limited || meter.percent >= 90 ? " bad" : meter.percent >= 70 ? " warn" : ""
+      const reset = meter.resetsAt ? `, resets ${fullStamp(meter.resetsAt)}` : ""
+      return `<span class="usage${tone}" title="${label} usage${reset}">${label} ${Math.round(
+        meter.percent,
+      )}%</span>`
+    })
+    .join(`<span class="sep">·</span>`)
+}
+
+function contextPart() {
+  const last = [...state.messages]
+    .reverse()
+    .find((message) => message.type === "assistant" && message.tokens)
+  const entry = modelEntry(last?.model) || modelEntry(currentModel())
+  return contextMeter(last?.tokens, entry?.limit?.context, modelName(entry))
+}
+
+function updateStatus() {
+  const last = [...state.messages].reverse().find((message) => message.type === "assistant")
+  const tokens = last?.tokens ? (last.tokens.input || 0) + (last.tokens.output || 0) : 0
+  const waiting = state.currentId && state.questions.has(state.currentId)
+  const parts = []
+  parts.push(
+    waiting
+      ? `<span class="waiting">waiting</span>`
+      : state.busy
+        ? `<span class="spin">${frames[frame % frames.length]}</span><span class="working">working</span>`
+        : `<span class="idle-dot"></span><span>idle</span>`,
+  )
+  if (tokens) parts.push(`<span>${fmtNum(tokens)} tok</span>`)
+  const cost = currentSession()?.cost
+  if (cost > 0) parts.push(`<span title="Session cost">$${cost.toFixed(cost < 1 ? 3 : 2)}</span>`)
+  const context = contextPart()
+  if (context) parts.push(context)
+  const usage = usageParts()
+  if (usage) parts.push(usage)
+  $("#status").innerHTML = parts.join(`<span class="sep">·</span>`)
+  updateWorkbar()
+}
+
+function setBusy(value, sessionID) {
+  const id = sessionID || state.currentId
+  let changed = false
+  if (id) {
+    const before = state.active.has(id)
+    if (value) state.active.add(id)
+    else state.active.delete(id)
+    changed = before !== value
+  }
+  if (!sessionID || sessionID === state.currentId) state.busy = value
+  updateHeader()
+  updateStatus()
+  if (changed) renderSessions()
+  updateEditRun()
+}
+
+function setConnected(value) {
+  state.connected = value
+  const el = $("#conn")
+  el.classList.toggle("on", value)
+  el.querySelector("span").textContent = value ? "connected" : "reconnecting"
+}
+

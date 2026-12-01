@@ -1,0 +1,96 @@
+        <div class="tabs" id="tabs" hidden></div>
+
+        <section class="timeline" id="timeline"></section>
+
+        <div class="jump" id="jump" hidden>
+          <div class="jump-rail" id="jump-rail"></div>
+          <div class="jump-list" id="jump-list" hidden></div>
+        </div>
+
+        <footer class="composer" id="composer">
+          <div class="undo-bar" id="undo-bar" hidden>
+            <span>history reset</span>
+            <button class="undo-redo" id="undo-redo" title="Cancel the staged undo">redo</button>
+          </div>
+          <div class="queue" id="queue" hidden></div>
+          <div class="todos" id="todos" hidden></div>
+          <div class="attachments" id="attachments"></div>
+          <div class="composer-box">
+            <span class="prompt-sign">›</span>
+            <textarea id="input" rows="1" placeholder="ask anything" spellcheck="false"></textarea>
+            <div class="composer-tools">
+              <button class="queue-send" id="queue-send" title="Queue the prompt for after the current run (Ctrl+Enter)" hidden>
+                queue
+              </button>
+              <button class="icon-btn" id="hotkeys" title="Keyboard shortcuts (Ctrl+P)">?</button>
+              <button class="icon-btn" id="attach" title="Attach file">⊕</button>
+              <button class="send-btn" id="send" title="Send">↵</button>
+            </div>
+            <div class="prompt-menu" id="prompt-menu" hidden>
+              <div class="prompt-menu-head" id="prompt-menu-head"></div>
+              <div class="prompt-menu-list" id="prompt-menu-list"></div>
+            </div>
+          </div>
+          <div class="composer-controls">
+            <div class="controls-left">
+              <span class="pill branch-pill" id="branch-pill" hidden title="Git branch"></span>
+              <div class="dir-wrap">
+                <button class="dir" id="session-dir" title="Change the working directory or worktree"></button>
+                <input class="dir-input" id="dir-input" hidden spellcheck="false" autocomplete="off" />
+                <div class="dir-menu" id="dir-menu" hidden>
+                  <div class="dir-menu-label" id="dir-label">recent directories</div>
+                  <div id="dir-list"></div>
+                  <button class="dir-action" id="dir-pick" title="Pick a directory with the OS picker">browse…</button>
+                  <div class="dir-worktrees" id="worktree-section" hidden>
+                    <div class="dir-menu-label">
+                      <span>worktrees</span>
+                      <button class="dir-refresh" id="worktree-refresh" title="Refresh worktrees">↻</button>
+                    </div>
+                    <div id="worktree-list"></div>
+                    <button class="dir-action" id="worktree-new">+ new worktree</button>
+                  </div>
+                </div>
+              </div>
+              <button class="pill changes-pill" id="changes-pill" hidden title="Show the files this session changed">
+                changes
+              </button>
+            </div>
+            <div class="controls-right">
+              <div class="agent-wrap">
+                <button class="pill agent-pill" id="agent-pill" hidden title="Select agent (Alt+A cycles)"></button>
+                <div class="effort-menu agent-menu" id="agent-menu" hidden></div>
+              </div>
+              <div class="model-wrap">
+                <button class="pill" id="model-pill" hidden title="Select model"></button>
+                <div class="model-menu" id="model-menu" hidden>
+                  <input
+                    id="model-search"
+                    class="model-search"
+                    type="search"
+                    placeholder="search models"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <div class="model-list" id="model-list"></div>
+                </div>
+              </div>
+              <div class="effort-wrap">
+                <button class="pill effort-pill" id="effort-pill" hidden title="Reasoning effort"></button>
+                <div class="effort-menu" id="effort-menu" hidden></div>
+              </div>
+              <button class="stop-btn" id="stop" hidden title="Interrupt">stop</button>
+              <button class="icon-btn only-narrow" id="toggle-sidebar" title="Sessions">≡</button>
+            </div>
+          </div>
+          <div class="composer-foot">
+            <div class="foot-left">
+              <span id="status" class="status"></span>
+              <button class="bg-btn" id="background" hidden title="Send blocking tools to the background">
+                background
+              </button>
+              <button class="bg-btn" id="undo-btn" hidden title="Undo the last prompt (Alt+U)">undo</button>
+            </div>
+            <span class="hints">enter send · shift+enter newline · paste file</span>
+          </div>
+          <input type="file" id="file" multiple hidden />
+        </footer>

@@ -3,7 +3,10 @@ import http from "node:http"
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
+import { composeApp, composeIndex } from "./compose.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -73,10 +76,120 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
   res.end(body)
 }
 
+function sendJson(res, status, body) {
+  send(res, status, JSON.stringify(body), "application/json")
+}
+
+const LOOPBACK_ADDRESSES = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
+
+const runFile = promisify(execFile)
+
+const PICKERS = {
+  linux: [
+    { command: "zenity", args: ["--file-selection", "--directory", "--title=Select a directory"] },
+    { command: "kdialog", args: ["--getexistingdirectory", os.homedir(), "--title", "Select a directory"] },
+    { command: "yad", args: ["--file-selection", "--directory", "--title=Select a directory"] },
+    { command: "qarma", args: ["--file-selection", "--directory", "--title=Select a directory"] },
+  ],
+  darwin: [
+    { command: "osascript", args: ["-e", 'POSIX path of (choose folder with prompt "Select a directory")'] },
+  ],
+  win32: [
+    {
+      command: "powershell.exe",
+      args: [
+        "-NoProfile",
+        "-STA",
+        "-Command",
+        [
+          "Add-Type -AssemblyName System.Windows.Forms",
+          "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog",
+          "$dialog.Description = 'Select a directory'",
+          "if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath }",
+        ].join("\n"),
+      ],
+    },
+  ],
+}
+
+// A trailing separator from the picker makes recent directories look different.
+function cleanPickedPath(raw) {
+  const value = raw.trim()
+  if (!value) return null
+  if (!path.isAbsolute(value)) throw new Error("The directory picker did not return an absolute path")
+  const root = path.parse(value).root
+  if (value.length <= root.length) return value
+  return value.replace(/[\\/]+$/, "") || root
+}
+
+async function runFirstAvailablePicker(candidates) {
+  for (const candidate of candidates) {
+    let result
+    try {
+      result = await runFile(candidate.command, candidate.args, { encoding: "utf8" })
+    } catch (error) {
+      if (error.code === "ENOENT") continue
+      // A non-zero exit that is not a missing command means the user cancelled.
+      return null
+    }
+    return cleanPickedPath(result.stdout)
+  }
+  throw new Error("No directory picker found")
+}
+
+export function pickNativeDirectory() {
+  const candidates = PICKERS[process.platform]
+  if (!candidates) throw new Error("No directory picker found")
+  return runFirstAvailablePicker(candidates)
+}
+
+function isLoopback(req) {
+  return LOOPBACK_ADDRESSES.has(req.socket.remoteAddress || "")
+}
+
+async function handleDirectoryPicker(req, res, pickDirectory) {
+  if (!isLoopback(req)) {
+    return sendJson(res, 403, { error: "The directory picker is available on loopback only" })
+  }
+  if (req.headers.origin) {
+    let sameOrigin = false
+    try {
+      sameOrigin = new URL(req.headers.origin).host === req.headers.host
+    } catch {
+      sameOrigin = false
+    }
+    if (!sameOrigin) return sendJson(res, 403, { error: "Cross-origin request rejected" })
+  }
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" })
+  try {
+    const directory = (await pickDirectory()) ?? null
+    sendJson(res, 200, { data: { directory } })
+  } catch (error) {
+    if (error?.message === "No directory picker found") {
+      return sendJson(res, 501, { error: error.message })
+    }
+    sendJson(res, 500, { error: error?.message || "The directory picker failed" })
+  }
+}
+
 function serveStatic(req, res, publicDir) {
   const url = new URL(req.url, "http://localhost")
   let name = decodeURIComponent(url.pathname)
   if (name === "/") name = "/index.html"
+  if (name === "/index.html") {
+    try {
+      return send(res, 200, composeIndex(publicDir), MIME[".html"])
+    } catch (error) {
+      return send(res, 500, error.message)
+    }
+  }
+  if (name === "/app.js") {
+    try {
+      return send(res, 200, composeApp(publicDir), MIME[".js"])
+    } catch (error) {
+      return send(res, 500, error.message)
+    }
+  }
   const file = path.resolve(path.join(publicDir, name))
   if (file !== publicDir && !file.startsWith(publicDir + path.sep)) {
     return send(res, 403, "forbidden")
@@ -164,11 +277,12 @@ function proxy(req, res, upstream, auth) {
   else req.pipe(upstreamReq)
 }
 
-function handleRequest(req, res, { publicDir, upstream, auth }) {
+function handleRequest(req, res, { publicDir, upstream, auth, pickDirectory }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/health") {
     return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
   }
+  if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
   if (url.pathname === "/file") return serveLocalFile(req, res)
   if (url.pathname.startsWith("/api/")) return proxy(req, res, upstream, auth)
   return serveStatic(req, res, publicDir)
@@ -178,13 +292,14 @@ export function createServer({
   publicDir = defaultPublicDir,
   upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374",
   password = readPassword(),
+  pickDirectory = pickNativeDirectory,
 } = {}) {
   const upstream = new URL(upstreamUrl)
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, upstream, auth })
+    handleRequest(req, res, { publicDir, upstream, auth, pickDirectory })
   })
   server.requestTimeout = 0
   server.headersTimeout = 60_000

@@ -1,0 +1,706 @@
+function setSidebar(open) {
+  $("#sidebar").classList.toggle("open", open)
+  $("#scrim").hidden = !open
+}
+
+function wire() {
+  $("#session-list").addEventListener("click", (event) => {
+    if (state.editRunning) return
+    if (event.target.closest("[data-older]")) {
+      event.stopPropagation()
+      toggleOlderSessions(event.target.closest("[data-older]").dataset.older)
+      return
+    }
+    const fold = event.target.closest("[data-fold]")
+    if (fold) {
+      event.stopPropagation()
+      toggleSessionGroup(fold.dataset.fold)
+      return
+    }
+    const more = event.target.closest("[data-more]")
+    if (more) {
+      event.stopPropagation()
+      if (sessionMenuTarget === more.dataset.more && !$("#session-menu").hidden) closeSessionMenu()
+      else openSessionMenu(more.dataset.more, more)
+      return
+    }
+    const row = event.target.closest("[data-session]")
+    if (!row) return
+    closeSessionMenu()
+    selectSession(row.dataset.session)
+    setSidebar(false)
+  })
+
+  $("#new-session").addEventListener("click", () => createSession().catch((error) => toast(error.message, "error")))
+  $("#toggle-sidebar").addEventListener("click", () => setSidebar(!$("#sidebar").classList.contains("open")))
+  $("#scrim").addEventListener("click", () => setSidebar(false))
+
+  $("#tabs").addEventListener("click", (event) => {
+    const close = event.target.closest("[data-tab-close]")
+    if (close) {
+      event.stopPropagation()
+      closeTab(close.dataset.tabClose)
+      return
+    }
+    const tab = event.target.closest("[data-tab]")
+    if (tab) selectSession(tab.dataset.tab)
+  })
+  $("#tabs").addEventListener("auxclick", (event) => {
+    if (event.button !== 1) return
+    const tab = event.target.closest("[data-tab]")
+    if (!tab) return
+    event.preventDefault()
+    closeTab(tab.dataset.tab)
+  })
+
+  $("#queue").addEventListener("click", (event) => {
+    const edit = event.target.closest("[data-queue-edit]")
+    if (edit) {
+      cancelQueueItem(edit.dataset.queueEdit, true)
+      return
+    }
+    const delivery = event.target.closest("[data-queue-delivery]")
+    if (delivery) {
+      changeQueueDelivery(delivery.dataset.queueDelivery)
+      return
+    }
+    const cancel = event.target.closest("[data-queue-cancel]")
+    if (cancel) cancelQueueItem(cancel.dataset.queueCancel)
+  })
+  $("#queue-send").addEventListener("click", () => submitPrompt("queue"))
+  $("#undo-btn").addEventListener("click", stageUndo)
+  $("#undo-redo").addEventListener("click", redoRevert)
+
+  const search = $("#session-search")
+  search.addEventListener("input", (event) => setQuery(event.target.value.trim()))
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault()
+      clearSearch()
+    }
+    if (event.key === "Enter") {
+      const first = document.querySelector("#session-list [data-session]")
+      if (first) {
+        event.preventDefault()
+        first.click()
+      }
+    }
+  })
+  $("#search-clear").addEventListener("click", clearSearch)
+
+  $("#session-dir").addEventListener("click", startDirEdit)
+  $("#dir-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault()
+      applyDirEdit()
+    }
+    if (event.key === "Escape") {
+      event.preventDefault()
+      stopDirEdit()
+      $("#session-dir").focus()
+    }
+  })
+  $("#dir-input").addEventListener("blur", () => {
+    if (!dirBusy) stopDirEdit()
+  })
+
+  $("#dir-menu").addEventListener("mousedown", (event) => event.preventDefault())
+  $("#dir-pick").addEventListener("click", pickDirectory)
+  $("#dir-list").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-dir]")
+    if (!item) return
+    $("#dir-input").value = item.dataset.dir
+    applyDirEdit()
+  })
+  $("#worktree-list").addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-worktree-remove]")
+    if (remove) {
+      event.stopPropagation()
+      openRemoveWorktreeDialog(remove.dataset.worktreeRemove)
+      return
+    }
+    const item = event.target.closest("[data-worktree]")
+    if (!item) return
+    $("#dir-input").value = item.dataset.worktree
+    applyDirEdit()
+  })
+  $("#worktree-new").addEventListener("click", openWorktreeDialog)
+  $("#worktree-refresh").addEventListener("click", (event) => {
+    event.stopPropagation()
+    refreshWorktrees()
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".dir-wrap")) stopDirEdit()
+  })
+
+  $("#model-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleModelMenu()
+  })
+  $("#model-search").addEventListener("input", renderModelMenu)
+  $("#model-search").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeModelMenu()
+    if (event.key === "Enter") {
+      const first = document.querySelector("#model-list [data-id]")
+      if (first) first.click()
+    }
+  })
+  $("#model-list").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-id]")
+    if (item) selectModel(item.dataset.provider, item.dataset.id)
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".model-wrap")) closeModelMenu()
+  })
+
+  $("#effort-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleEffortMenu()
+  })
+  $("#effort-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-effort]")
+    if (item) selectEffort(item.dataset.effort)
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".effort-wrap")) closeEffortMenu()
+  })
+
+  $("#agent-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleAgentMenu()
+  })
+  $("#agent-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-agent]")
+    if (item) selectAgent(item.dataset.agent)
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".agent-wrap")) closeAgentMenu()
+  })
+
+  $("#changes-pill").addEventListener("click", openDiff)
+  $("#diff-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#diff-wrap")) closeDiff()
+  })
+
+  $("#mcp-btn").addEventListener("click", (event) => {
+    event.stopPropagation()
+    $("#mcp-menu").hidden = !$("#mcp-menu").hidden
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#mcp-menu") && !event.target.closest("#mcp-btn")) $("#mcp-menu").hidden = true
+  })
+
+  $("#todos").addEventListener("click", (event) => {
+    if (!event.target.closest("[data-todos-toggle]")) return
+    state.todosOpen = !state.todosOpen
+    renderTodos()
+  })
+
+  $("#session-menu").addEventListener("click", (event) => {
+    const action = event.target.closest("[data-action]")
+    if (!action) return
+    const sessionID = sessionMenuTarget
+    closeSessionMenu()
+    if (!sessionID) return
+    if (action.dataset.action === "pin") togglePin(sessionID)
+    else if (action.dataset.action === "fork") forkSession(sessionID)
+    else if (action.dataset.action === "compact") compactSession(sessionID)
+    else openSessionDialog(action.dataset.action, sessionID)
+  })
+
+  $("#session-list").addEventListener("scroll", closeSessionMenu)
+
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#session-menu") && !event.target.closest("[data-more]")) closeSessionMenu()
+  })
+
+  $("#dialog-cancel").addEventListener("click", closeSessionDialog)
+  $("#dialog-confirm").addEventListener("click", applySessionDialog)
+  $("#session-dialog").addEventListener("click", (event) => {
+    if (event.target === $("#session-dialog")) closeSessionDialog()
+  })
+  $("#dialog-input").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault()
+      applySessionDialog()
+    }
+    if (event.key === "Escape") {
+      event.preventDefault()
+      closeSessionDialog()
+    }
+  })
+
+  $("#send").addEventListener("click", submitPrompt)
+  $("#stop").addEventListener("click", stopSession)
+  $("#background").addEventListener("click", sendToBackground)
+
+  const input = $("#input")
+  input.addEventListener("input", () => {
+    state.historyIndex = -1
+    autoGrow()
+    syncSkillMentions()
+    detectPrompt()
+  })
+  input.addEventListener("keyup", (event) => {
+    if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) detectPrompt()
+  })
+  input.addEventListener("click", detectPrompt)
+  input.addEventListener("keydown", (event) => {
+    if (state.prompt.mode) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        movePrompt(1)
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        movePrompt(-1)
+        return
+      }
+      if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+        event.preventDefault()
+        selectPrompt()
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        closePromptMenu()
+        return
+      }
+    }
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+      event.preventDefault()
+      submitPrompt(state.busy ? "queue" : "steer")
+      return
+    }
+    if (event.key === "ArrowUp" && !input.value.includes("\n") && input.selectionStart === 0) {
+      if (historyStep(1)) {
+        event.preventDefault()
+        return
+      }
+    }
+    if (event.key === "ArrowDown" && state.historyIndex >= 0 && input.selectionStart === input.value.length) {
+      if (historyStep(-1)) {
+        event.preventDefault()
+        return
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      submitPrompt()
+    }
+  })
+
+  $("#prompt-menu-list").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-index]")
+    if (!item) return
+    state.prompt.index = Number(item.dataset.index)
+    selectPrompt()
+  })
+  $("#prompt-menu-list").addEventListener("mousemove", (event) => {
+    const item = event.target.closest("[data-index]")
+    if (!item) return
+    const index = Number(item.dataset.index)
+    if (state.prompt.index === index) return
+    state.prompt.index = index
+    document.querySelectorAll("#prompt-menu-list [data-index]").forEach((node, position) => {
+      node.classList.toggle("active", position === index)
+    })
+  })
+
+  $("#attach").addEventListener("click", () => $("#file").click())
+  $("#file").addEventListener("change", (event) => {
+    addFiles(event.target.files)
+    event.target.value = ""
+  })
+
+  $("#attachments").addEventListener("click", (event) => {
+    const skill = event.target.closest("[data-remove-skill]")
+    if (skill) {
+      const index = Number(skill.dataset.removeSkill)
+      const mention = state.skillMentions[index]
+      state.skillMentions.splice(index, 1)
+      if (mention) {
+        const input = $("#input")
+        const token = `@${mention.id}`
+        const at = input.value.indexOf(token)
+        if (at !== -1) {
+          let end = at + token.length
+          if (input.value[end] === " ") end += 1
+          input.value = input.value.slice(0, at) + input.value.slice(end)
+          const caret = Math.min(at, input.value.length)
+          input.setSelectionRange(caret, caret)
+        }
+      }
+      renderAttachments()
+      autoGrow()
+      return
+    }
+    const remove = event.target.closest("[data-drop]")
+    if (!remove) return
+    state.attachments.splice(Number(remove.dataset.drop), 1)
+    renderAttachments()
+    autoGrow()
+  })
+
+  document.addEventListener("paste", (event) => {
+    if (event.target !== input) return
+    const files = [...(event.clipboardData?.files || [])]
+    if (!files.length) return
+    event.preventDefault()
+    addFiles(files)
+  })
+
+  const composer = $("#composer")
+  composer.addEventListener("dragover", (event) => event.preventDefault())
+  composer.addEventListener("drop", (event) => {
+    event.preventDefault()
+    addFiles([...event.dataTransfer.files])
+  })
+
+  $("#perm-wrap").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-decision]")
+    if (button) replyPermission(button.dataset.decision)
+  })
+
+  $("#form-fields").addEventListener("change", (event) => {
+    const input = event.target
+    if (input.dataset.multi) {
+      const key = input.dataset.multi
+      const values = new Set(state.formAnswers[key] || [])
+      if (input.checked) values.add(input.value)
+      else values.delete(input.value)
+      state.formAnswers[key] = [...values]
+      return
+    }
+    if (input.type === "radio") {
+      state.formAnswers[input.dataset.key] = input.value
+      return
+    }
+    if (input.type === "checkbox") {
+      state.formAnswers[input.dataset.key] = input.checked
+    }
+  })
+  $("#form-fields").addEventListener("input", (event) => {
+    const input = event.target
+    if (input.dataset.custom) {
+      const key = input.dataset.custom
+      state.formCustom[key] = input.value
+      const radio = document.querySelector(
+        `input[type="radio"][data-key="${CSS.escape(key)}"][value="__custom__"]`,
+      )
+      if (radio?.checked) state.formAnswers[key] = input.value
+      return
+    }
+    if (input.dataset.key) state.formAnswers[input.dataset.key] = input.value
+  })
+  $("#form-submit").addEventListener("click", submitForm)
+  $("#form-cancel").addEventListener("click", cancelForm)
+
+  $("#hotkeys").addEventListener("click", toggleKeys)
+  $("#keys-search").addEventListener("input", renderKeys)
+  $("#keys-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#keys-wrap")) closeKeys()
+  })
+  $("#skills-search").addEventListener("input", renderSkillPicker)
+  $("#skills-list").addEventListener("click", (event) => {
+    const row = event.target.closest("[data-skill-id]")
+    if (!row) return
+    closeSkills()
+    insertSkillMention(row.dataset.skillId, row.dataset.skillName)
+  })
+  $("#skills-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#skills-wrap")) closeSkills()
+  })
+  $("#stash-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#stash-wrap")) {
+      closeStash()
+      return
+    }
+    const row = event.target.closest("[data-stash]")
+    if (row) restoreStash(Number(row.dataset.stash))
+  })
+  $("#btw-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#btw-wrap")) closeBtw()
+  })
+  $("#btw-close").addEventListener("click", closeBtw)
+  $("#btw-copy").addEventListener("click", () => {
+    if (!state.btwText) return
+    navigator.clipboard.writeText(state.btwText).then(() => toast("copied"))
+  })
+  $("#btw-body").addEventListener("click", (event) => {
+    const copy = event.target.closest("[data-copy]")
+    if (!copy) return
+    const code = copy.closest(".code")?.querySelector("code")?.innerText || ""
+    navigator.clipboard.writeText(code).then(() => toast("copied"))
+  })
+
+  document.addEventListener("keydown", (event) => {
+    const mod = event.ctrlKey || event.metaKey
+    const key = event.key.toLowerCase()
+    if (mod && key === "p") {
+      event.preventDefault()
+      toggleKeys()
+      return
+    }
+    if (mod && key === "m") {
+      event.preventDefault()
+      if (state.currentId) openModelMenu()
+      return
+    }
+    if (mod && key === "b") {
+      event.preventDefault()
+      sendToBackground()
+      return
+    }
+    if (event.altKey && key === "k") {
+      event.preventDefault()
+      focusSessionSearch()
+      return
+    }
+    if (event.altKey && key === "n") {
+      event.preventDefault()
+      createSession().catch((error) => toast(error.message, "error"))
+      return
+    }
+    if (event.altKey && key === "r") {
+      event.preventDefault()
+      if (state.currentId) openSessionDialog("rename", state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "d") {
+      event.preventDefault()
+      if (state.currentId) openSessionDialog("delete", state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "u") {
+      event.preventDefault()
+      redoRevert()
+      return
+    }
+    if (event.altKey && !event.shiftKey && key === "u") {
+      event.preventDefault()
+      stageUndo()
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "s") {
+      event.preventDefault()
+      stashPrompt()
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "t") {
+      event.preventDefault()
+      reopenTab()
+      return
+    }
+    if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+      event.preventDefault()
+      const index = Number(event.code.slice(5)) - 1
+      const sessionID = state.tabs[index]
+      if (sessionID) selectSession(sessionID)
+      return
+    }
+    if (event.altKey && key === "e") {
+      event.preventDefault()
+      cycleEffort()
+      return
+    }
+    if (event.altKey && key === "a") {
+      event.preventDefault()
+      cycleAgent()
+      return
+    }
+    if (event.altKey && !event.shiftKey && key === "d") {
+      event.preventDefault()
+      if ($("#diff-wrap").hidden) openDiff()
+      else closeDiff()
+      return
+    }
+    if (event.altKey && key === "s") {
+      event.preventDefault()
+      toggleSkills()
+    }
+  })
+
+  $("#timeline").addEventListener("click", (event) => {
+    const edit = event.target.closest("[data-edit]")
+    if (edit) {
+      openEdit(edit.dataset.edit)
+      return
+    }
+    const fork = event.target.closest("[data-fork]")
+    if (fork) {
+      forkSession(state.currentId, fork.dataset.fork)
+      return
+    }
+    if (event.target.closest("[data-load-older]")) {
+      loadOlderMessages()
+      return
+    }
+    const run = event.target.closest("[data-edit-run]")
+    if (run) {
+      runEdit()
+      return
+    }
+    const cancel = event.target.closest("[data-edit-cancel]")
+    if (cancel) {
+      cancelEdit()
+      return
+    }
+    const image = event.target.closest("img")
+    if (image && image.closest("#timeline")) {
+      $("#lightbox-img").src = image.currentSrc || image.src
+      $("#lightbox").hidden = false
+      return
+    }
+    const copy = event.target.closest("[data-copy]")
+    if (copy) {
+      const code = copy.closest(".code")?.querySelector("code")?.innerText || ""
+      navigator.clipboard.writeText(code).then(() => toast("copied"))
+      return
+    }
+    const tool = event.target.closest("[data-tool]")
+    if (tool) {
+      const key = tool.dataset.tool
+      if (state.expanded.has(key)) {
+        state.expanded.delete(key)
+        state.closed.add(key)
+      } else {
+        state.expanded.add(key)
+        state.closed.delete(key)
+      }
+      const message = messageById(tool.dataset.msg)
+      if (message) renderMessageNode(message)
+      return
+    }
+    const reason = event.target.closest("[data-reason]")
+    if (reason) {
+      const key = reason.dataset.reason
+      if (state.expanded.has(key)) state.expanded.delete(key)
+      else state.expanded.add(key)
+      const article = reason.closest("article[data-id]")
+      const message = messageById(article?.dataset.id)
+      if (message) renderMessageNode(message)
+    }
+  })
+
+  $("#timeline").addEventListener("input", (event) => {
+    const textarea = event.target.closest("[data-edit-text]")
+    if (!textarea || !state.edit) return
+    state.edit.text = textarea.value
+    updateEditRun()
+  })
+
+  $("#timeline").addEventListener("keydown", (event) => {
+    if (!event.target.closest("[data-edit-text]")) return
+    if (event.key === "Escape") {
+      event.preventDefault()
+      cancelEdit()
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault()
+      runEdit()
+    }
+  })
+
+  let jumpFrame = 0
+  $("#timeline").addEventListener("scroll", () => {
+    state.stick = isStuck()
+    if (!jumpFrame) {
+      jumpFrame = requestAnimationFrame(() => {
+        jumpFrame = 0
+        updateJumpCurrent()
+      })
+    }
+  })
+
+  $("#jump-rail").addEventListener("mouseenter", showJumpList)
+  $("#jump-rail").addEventListener("mouseleave", scheduleJumpHide)
+  $("#jump-list").addEventListener("mouseenter", showJumpList)
+  $("#jump-list").addEventListener("mouseleave", scheduleJumpHide)
+  $("#jump-rail").addEventListener("mouseover", (event) => {
+    const dot = event.target.closest("[data-jump]")
+    if (dot) highlightJump(Number(dot.dataset.jump))
+  })
+  $("#jump-list").addEventListener("mouseover", (event) => {
+    const item = event.target.closest("[data-jump]")
+    if (item) highlightJump(Number(item.dataset.jump))
+  })
+  for (const selector of ["#jump-rail", "#jump-list"]) {
+    $(selector).addEventListener("click", (event) => {
+      const target = event.target.closest("[data-jump]")
+      if (target) jumpTo(Number(target.dataset.jump))
+    })
+  }
+
+  window.addEventListener("resize", () => {
+    renderJump()
+    closeSessionMenu()
+  })
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => renderJump()).observe($("#jump"))
+  }
+
+  const fitJump = () => {
+    $("#jump").style.bottom = `${composer.offsetHeight}px`
+    renderJump()
+  }
+  fitJump()
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(fitJump).observe(composer)
+  }
+
+  $("#timeline").addEventListener(
+    "load",
+    (event) => {
+      if (event.target instanceof HTMLImageElement && state.stick) scrollBottom()
+    },
+    true,
+  )
+
+  $("#lightbox").addEventListener("click", () => ($("#lightbox").hidden = true))
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      $("#lightbox").hidden = true
+      setSidebar(false)
+      closeModelMenu()
+      closeEffortMenu()
+      closeAgentMenu()
+      closeDiff()
+      $("#mcp-menu").hidden = true
+      closeSessionMenu()
+      closeSessionDialog()
+      closeKeys()
+      closeSkills()
+      closeStash()
+      closeBtw()
+      closePromptMenu()
+      stopDirEdit()
+    }
+  })
+
+  setInterval(() => {
+    frame += 1
+    const spin = document.querySelector(".spin")
+    if (spin) spin.textContent = frames[frame % frames.length]
+  }, 80)
+
+  setInterval(() => {
+    if (document.hidden) return
+    loadActive()
+    loadQuestions()
+    loadSessions(false)
+    loadMcp()
+    if (state.currentId) loadQueue()
+  }, 10_000)
+
+  setInterval(() => {
+    if (document.hidden) return
+    loadLimits()
+    loadProjects()
+    if (state.currentId) loadVcs()
+  }, 60_000)
+}
+

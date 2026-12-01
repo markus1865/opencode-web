@@ -1,0 +1,17 @@
+[
+  "parts/01-head.js",
+  "parts/02-timeline.js",
+  "parts/03-prompt-edit.js",
+  "parts/04-sessions.js",
+  "parts/05-data.js",
+  "parts/06-events.js",
+  "parts/07-prompt-menu.js",
+  "parts/08-composer.js",
+  "parts/09-models.js",
+  "parts/10-side-diff-mcp.js",
+  "parts/11-session-actions.js",
+  "parts/12-store.js",
+  "parts/13-workspace.js",
+  "parts/14-wiring.js",
+  "parts/15-boot.js"
+]

@@ -146,9 +146,59 @@ export function isOlderThanWeek(session, now = Date.now()) {
   return now - promptTime(session) > WEEK_MS
 }
 
-export function addRecentDir(directory, directories, limit = 10) {
+export function addRecentDir(directory, directories, limit = 12) {
   if (!directory || !directory.startsWith("/")) return directories
   return [directory, ...directories.filter((value) => value !== directory)].slice(0, limit)
+}
+
+export function parseLineRange(value) {
+  const match = String(value ?? "")
+    .trim()
+    .match(/^L?(\d+)(?:-L?(\d+))?$/i)
+  if (!match) return null
+  const start = Number(match[1])
+  const end = match[2] ? Number(match[2]) : null
+  if (!Number.isSafeInteger(start) || start < 1) return null
+  if (end === null) return { start, end: null }
+  if (!Number.isSafeInteger(end) || end < 1) return null
+  return { start: Math.min(start, end), end: Math.max(start, end) }
+}
+
+export function mentionQuery(value) {
+  const text = String(value ?? "")
+  const hash = text.indexOf("#")
+  if (hash === -1) return { path: text, range: null }
+  const range = parseLineRange(text.slice(hash + 1))
+  if (!range) return { path: text, range: null }
+  return { path: text.slice(0, hash), range }
+}
+
+export function rangeUri(uri, range) {
+  if (!uri || !range) return uri
+  const params = []
+  if (range.start) params.push(`start=${range.start}`)
+  if (range.end) params.push(`end=${range.end}`)
+  if (!params.length) return uri
+  return `${uri}${uri.includes("?") ? "&" : "?"}${params.join("&")}`
+}
+
+export function mentionAt(text, start, path) {
+  const value = String(text ?? "")
+  const token = `@${path}`
+  if (value.slice(start, start + token.length) !== token) return null
+  const rest = value.slice(start + token.length)
+  if (!rest.startsWith("#") && /^[\w/-]/.test(rest)) return null
+  const match = rest.match(/^#(L?\d+(?:-L?\d+)?)(?![\w-])/i)
+  if (!match) return { text: token, range: null }
+  const range = parseLineRange(match[1])
+  if (!range) return { text: token, range: null }
+  return { text: `${token}#${match[1]}`, range }
+}
+
+export function pushHistory(history, text, limit = 50) {
+  const value = String(text ?? "").trim()
+  if (!value) return history
+  return [value, ...(history || []).filter((item) => item !== value)].slice(0, limit)
 }
 
 export function snippet(message, max) {
@@ -169,6 +219,7 @@ export function promptFile(file) {
   const name = file.name || ""
   if (file.source?.type === "uri" && file.source.uri) return { uri: file.source.uri, name }
   if (file.data && file.mime) return { uri: `data:${file.mime};base64,${file.data}`, name }
+  if (file.uri) return { uri: file.uri, name }
   return null
 }
 

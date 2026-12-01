@@ -1,0 +1,506 @@
+/* ---------------------------------- data ----------------------------------- */
+
+async function loadSessions(select = true) {
+  try {
+    const body = await api("/api/session?limit=100&order=desc&archived=false")
+    state.sessions = body.data || []
+    seedRecentDirs(state.sessions)
+    if (state.currentId && !state.sessions.some((session) => session.id === state.currentId)) {
+      try {
+        const current = await api(`/api/session/${state.currentId}`)
+        const session = current.data || current
+        if (session?.id) state.sessions.unshift(session)
+      } catch {
+        /* the session may be gone */
+      }
+    }
+    renderSessions()
+    if (select) {
+      const id =
+        state.currentId && state.sessions.some((session) => session.id === state.currentId)
+          ? state.currentId
+          : state.sessions[0]?.id
+      if (id) await selectSession(id)
+    } else if (
+      state.currentId &&
+      !state.sessions.some((session) => session.id === state.currentId) &&
+      state.sessions[0]
+    ) {
+      await selectSession(state.sessions[0].id)
+    }
+  } catch (error) {
+    if (select) toast(error.message, "error")
+  }
+}
+
+async function loadActive() {
+  try {
+    const body = await api("/api/session/active")
+    state.active = new Set(Object.keys(body.data || {}))
+    if (state.currentId) state.busy = state.active.has(state.currentId)
+    renderSessions()
+    updateStatus()
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadModels() {
+  try {
+    const body = await api("/api/model")
+    const list = body.data || body
+    if (!Array.isArray(list)) return
+    state.modelList = selectableModels(list).sort(compareModels)
+    for (const model of state.modelList) {
+      state.models.set(`${model.providerID}/${model.id}`, model.name || model.id)
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadLimits() {
+  try {
+    const body = await api("/api/experimental/usage/limits")
+    state.limits = body.data || null
+  } catch {
+    state.limits = null
+  }
+  updateStatus()
+}
+
+async function loadCommands(directory) {
+  try {
+    const params = new URLSearchParams()
+    if (directory) params.set("location[directory]", directory)
+    const body = await api(`/api/command${params.toString() ? `?${params}` : ""}`)
+    const list = body.data || body
+    if (Array.isArray(list)) state.commands = list
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadSkills(directory) {
+  const token = ++state.skillLoadToken
+  try {
+    const params = new URLSearchParams()
+    if (directory) params.set("location[directory]", directory)
+    const body = await api(`/api/skill${params.toString() ? `?${params}` : ""}`)
+    if (token !== state.skillLoadToken) return
+    const list = body.data || body
+    if (!Array.isArray(list)) return
+    state.skills = list.map((skill) => ({
+      id: skill.id,
+      name: skill.name || skill.id,
+      description: skill.description || "",
+      autoinvoke: skill.autoinvoke !== false,
+      path: skill.path,
+    }))
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadQuestions() {
+  try {
+    const [permissions, forms] = await Promise.all([api("/api/permission/request"), api("/api/form")])
+    const questions = new Set((permissions.data || []).map((request) => request.sessionID))
+    for (const form of forms.data || []) {
+      if (form.sessionID) questions.add(form.sessionID)
+    }
+    if (state.currentId && (state.permissions.length || state.forms.length)) questions.add(state.currentId)
+    state.questions = questions
+  } catch {
+    /* keep the last known set */
+  }
+  renderSessions()
+  updateStatus()
+}
+
+async function loadMessages(sessionID) {
+  const token = ++state.loadToken
+  try {
+    const body = await api(`/api/session/${sessionID}/message?limit=200&order=desc`)
+    if (token !== state.loadToken || state.currentId !== sessionID) return
+    const fresh = (body.data || []).slice().reverse()
+    const oldest = fresh[0]?.time?.created
+    const loadedOlder = Boolean(state.loadedOlder && state.messages.length)
+    if (loadedOlder && oldest !== undefined) {
+      const ids = new Set(fresh.map((message) => message.id))
+      const kept = state.messages.filter(
+        (message) => !ids.has(message.id) && (message.time?.created || 0) < oldest,
+      )
+      state.messages = [...kept, ...fresh]
+    } else {
+      state.messages = fresh
+      state.olderCursor = fresh.length >= 200 ? body.cursor?.next || null : null
+    }
+    const lastUser = [...state.messages].reverse().find((message) => message.type === "user")
+    if (lastUser) state.lastUser = lastUser
+    renderTimeline(!loadedOlder)
+    updateHeader()
+    updateStatus()
+    if (state.active.has(sessionID)) setBusy(true, sessionID)
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
+async function loadOlderMessages() {
+  const sessionID = state.currentId
+  const cursor = state.olderCursor
+  if (!sessionID || !cursor || state.loadingOlder) return
+  state.loadingOlder = true
+  renderTimeline()
+  const el = $("#timeline")
+  const fromBottom = el.scrollHeight - el.scrollTop
+  try {
+    const body = await api(
+      `/api/session/${sessionID}/message?limit=200&cursor=${encodeURIComponent(cursor)}`,
+    )
+    if (state.currentId !== sessionID) return
+    const older = (body.data || []).slice().reverse()
+    const ids = new Set(state.messages.map((message) => message.id))
+    state.messages = [...older.filter((message) => !ids.has(message.id)), ...state.messages]
+    state.olderCursor = older.length >= 200 ? body.cursor?.next || null : null
+    state.loadedOlder = true
+  } catch (error) {
+    toast(error.message, "error")
+  } finally {
+    state.loadingOlder = false
+    if (state.currentId === sessionID) {
+      state.stick = false
+      renderTimeline()
+      el.scrollTop = el.scrollHeight - fromBottom
+    }
+  }
+}
+
+function locationQuery(directory) {
+  const params = new URLSearchParams()
+  if (directory) params.set("location[directory]", directory)
+  return params.toString() ? `?${params}` : ""
+}
+
+async function loadAgents(directory) {
+  try {
+    const body = await api(`/api/agent${locationQuery(directory)}`)
+    const list = body.data || body
+    if (!Array.isArray(list)) return
+    state.agents = list.filter((agent) => agent.mode !== "subagent" && !agent.hidden)
+  } catch {
+    state.agents = []
+  }
+  updateHeader()
+}
+
+async function loadMcp() {
+  try {
+    const body = await api(`/api/mcp${locationQuery(currentSession()?.location?.directory)}`)
+    state.mcp = body.data || []
+  } catch {
+    state.mcp = []
+  }
+  renderMcp()
+}
+
+async function loadProjects() {
+  try {
+    const body = await api("/api/project?archived=false")
+    const list = body.data || body
+    if (!Array.isArray(list)) return
+    state.projects = list
+    state.projectMap = new Map(list.map((project) => [project.id, project]))
+    renderSessions()
+  } catch {
+    /* keep the last known list */
+  }
+}
+
+async function loadVcs() {
+  const directory = currentSession()?.location?.directory
+  if (!directory) {
+    state.vcs = null
+    renderVcs()
+    return
+  }
+  try {
+    const body = await api(`/api/vcs${locationQuery(directory)}`)
+    state.vcs = body.data || body
+  } catch {
+    state.vcs = null
+  }
+  renderVcs()
+}
+
+function renderVcs() {
+  const pill = $("#branch-pill")
+  const branch = state.vcs?.branch?.current
+  if (!branch) {
+    pill.hidden = true
+    return
+  }
+  const fallback = state.vcs.branch.default ? ` · default ${state.vcs.branch.default}` : ""
+  const provider = state.vcs.provider ? ` · ${state.vcs.provider}` : ""
+  pill.hidden = false
+  pill.textContent = `⎇ ${branch}`
+  pill.title = `Branch ${branch}${fallback}${provider}`
+}
+
+async function vcsBaseLabel() {
+  const directory = currentSession()?.location?.directory
+  if (!directory) return ""
+  try {
+    const body = await api(`/api/vcs/base${locationQuery(directory)}`)
+    const base = body.data || body
+    return base?.name ? `base ${base.name}` : ""
+  } catch {
+    return ""
+  }
+}
+
+async function loadWorktrees() {
+  const projectID = currentSession()?.projectID
+  if (!projectID) {
+    state.worktrees = []
+    renderWorktrees()
+    return
+  }
+  try {
+    const body = await api(`/api/worktree?projectID=${encodeURIComponent(projectID)}`)
+    const list = body.data || body
+    state.worktrees = Array.isArray(list) ? list : []
+  } catch {
+    state.worktrees = []
+  }
+  renderWorktrees()
+}
+
+function renderWorktrees() {
+  const section = $("#worktree-section")
+  const projectID = currentSession()?.projectID
+  if (!projectID) {
+    section.hidden = true
+    return
+  }
+  section.hidden = false
+  const current = currentSession()?.location?.directory
+  const rows = state.worktrees.filter((worktree) => worktree.directory !== current)
+  const list = $("#worktree-list")
+  list.innerHTML =
+    rows
+      .map(
+        (worktree) => `<div class="worktree-item">
+          <button class="worktree-dir" data-worktree="${esc(worktree.directory)}" title="${esc(worktree.directory)}">
+            <span class="worktree-name">${esc(baseName(worktree.directory))}</span>
+            <span class="worktree-path">${esc(worktree.directory)}</span>
+          </button>
+          <button class="worktree-remove" data-worktree-remove="${esc(worktree.directory)}" title="Remove worktree">×</button>
+        </div>`,
+      )
+      .join("") || `<div class="dir-empty">no other worktrees</div>`
+}
+
+async function refreshWorktrees() {
+  const projectID = currentSession()?.projectID
+  if (!projectID) return
+  try {
+    await api("/api/worktree/refresh", {
+      method: "POST",
+      body: JSON.stringify({ projectID }),
+    })
+  } catch (error) {
+    toast(error.message, "error")
+  }
+  await loadWorktrees()
+}
+
+async function refreshSession(sessionID) {
+  if (!sessionID) return
+  try {
+    const body = await api(`/api/session/${sessionID}`)
+    const fresh = body.data || body
+    const index = state.sessions.findIndex((item) => item.id === sessionID)
+    if (index !== -1 && fresh?.id) state.sessions[index] = { ...state.sessions[index], ...fresh }
+    if (sessionID === state.currentId) {
+      state.revert = fresh?.revert || null
+      renderUndo()
+      renderTabs()
+      updateHeader()
+      updateStatus()
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadPermissions(sessionID) {
+  try {
+    const body = await api(`/api/session/${sessionID}/permission`)
+    if (state.currentId !== sessionID) return
+    state.permissions = body.data || []
+    renderPermissions()
+  } catch {
+    /* ignore */
+  }
+}
+
+async function loadForms(sessionID) {
+  try {
+    const body = await api(`/api/session/${sessionID}/form`)
+    if (state.currentId !== sessionID) return
+    state.forms = (body.data || []).filter((form) => !form.state || form.state.status === "pending")
+    renderForm()
+  } catch {
+    /* ignore */
+  }
+}
+
+async function selectSession(sessionID) {
+  if (!sessionID) return
+  stopDirEdit()
+  closeModelMenu()
+  closeEffortMenu()
+  closeSessionMenu()
+  closePromptMenu()
+  closeBtw()
+  closeStash()
+  state.mentions = []
+  state.skillMentions = []
+  const token = ++state.selectToken
+  state.currentId = sessionID
+  localStorage.setItem("ocweb.session", sessionID)
+  openTab(sessionID)
+  clearUnread(sessionID)
+  let target = state.sessions.find((item) => item.id === sessionID)
+  if (!target) {
+    try {
+      const body = await api(`/api/session/${sessionID}`)
+      target = body.data || body
+      if (target?.id) state.sessions.unshift(target)
+    } catch {
+      target = null
+    }
+  }
+  if (token !== state.selectToken) return
+  if (target?.parentID && state.collapsedSessions.has(target.parentID)) {
+    state.collapsedSessions.delete(target.parentID)
+    persistCollapsedSessions()
+  }
+  if (target && isOlderThanWeek(target)) state.olderProjects.add(sessionProjectKey(target))
+  state.messages = []
+  state.olderCursor = null
+  state.loadedOlder = false
+  state.loadingOlder = false
+  state.queueItems = []
+  state.revert = target?.revert || null
+  state.undoText = ""
+  state.lastUser = null
+  state.history = historyFor(sessionID)
+  state.historyIndex = -1
+  state.historyDraft = ""
+  state.stash = stashFor(sessionID)
+  closeAgentMenu()
+  closeDiff()
+  state.edit = null
+  state.editRunning = false
+  state.permissions = []
+  state.forms = []
+  state.formKey = null
+  state.formAnswers = {}
+  state.formCustom = {}
+  state.busy = state.active.has(sessionID)
+  state.stick = true
+  renderSessions()
+  if (window.innerWidth > 820) {
+    document.querySelector(".session.current")?.scrollIntoView({ block: "center" })
+  }
+  renderTimeline(true)
+  renderQueue()
+  renderUndo()
+  updateHeader()
+  updateStatus()
+  renderPermissions()
+  renderForm()
+  const session = state.sessions.find((item) => item.id === sessionID)
+  await Promise.all([
+    loadMessages(sessionID),
+    loadPermissions(sessionID),
+    loadForms(sessionID),
+    loadCommands(session?.location?.directory),
+    loadSkills(session?.location?.directory),
+    loadAgents(session?.location?.directory),
+    loadMcp(),
+    loadQueue(sessionID),
+    loadVcs(),
+    loadLastUser(sessionID),
+  ])
+  if (token !== state.selectToken) return
+  updateHeader()
+  renderTabs()
+}
+
+function upsertMessage(message) {
+  if (!message || !message.id) return
+  const index = state.messages.findIndex((item) => item.id === message.id)
+  if (index === -1) {
+    state.messages.push(message)
+    state.messages.sort((a, b) => (a.time?.created || 0) - (b.time?.created || 0))
+    renderTimeline()
+  } else {
+    state.messages[index] = message
+    renderMessageNode(message)
+  }
+  updateHeader()
+  updateStatus()
+}
+
+function applyContent(messageID, content) {
+  let value = content
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return
+    }
+  }
+  const message = messageById(messageID)
+  if (!message) {
+    scheduleMessage(messageID)
+    return
+  }
+  message.content = value
+  renderMessageNode(message)
+  updateStatus()
+}
+
+function scheduleMessage(messageID) {
+  if (!messageID || !state.currentId) return
+  clearTimeout(state.pending.get(messageID))
+  state.pending.set(
+    messageID,
+    setTimeout(async () => {
+      state.pending.delete(messageID)
+      try {
+        const body = await api(`/api/session/${state.currentId}/message/${messageID}`)
+        upsertMessage(body.data)
+      } catch {
+        /* ignore */
+      }
+    }, 100),
+  )
+}
+
+function scheduleReload(delay = 180) {
+  clearTimeout(state.reloadTimer)
+  state.reloadTimer = setTimeout(() => {
+    if (state.currentId) loadMessages(state.currentId)
+  }, delay)
+}
+
+function scheduleSessions() {
+  clearTimeout(state.sessionsTimer)
+  state.sessionsTimer = setTimeout(() => loadSessions(false), 400)
+}
+

@@ -5,6 +5,7 @@ import path from "node:path"
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { createDemo } from "./demo.mjs"
+import { composeApp, composeIndex } from "../compose.mjs"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const publicDir = path.join(root, "public")
@@ -30,6 +31,15 @@ function sendJson(res, body, status = 200) {
     "cache-control": "no-cache",
   })
   res.end(data)
+}
+
+function sendText(res, body, type) {
+  res.writeHead(200, {
+    "content-type": type,
+    "content-length": Buffer.byteLength(body),
+    "cache-control": "no-cache",
+  })
+  res.end(body)
 }
 
 function sendFile(res, file) {
@@ -75,8 +85,40 @@ function startServer() {
       if (pathname === "/api/permission/request" || pathname === "/api/form") {
         return sendJson(res, { data: [] })
       }
+      if (pathname === "/api/agent") {
+        return sendJson(res, {
+          data: [{ id: "build", name: "Build", mode: "primary", description: "Build and edit code" }],
+        })
+      }
+      if (pathname === "/api/project") {
+        return sendJson(res, [
+          {
+            id: "prj_demo",
+            canonical: "/home/dev/projects",
+            name: "Roastery",
+            time: { created: 1, updated: 1, active: 1 },
+            sandboxes: [],
+          },
+        ])
+      }
+      if (pathname === "/api/vcs") {
+        return sendJson(res, {
+          location: { directory: demo.sessions[0].location.directory },
+          data: { provider: "git", branch: { current: "main", default: "main" } },
+        })
+      }
+      if (pathname === "/api/vcs/base") {
+        return sendJson(res, {
+          location: { directory: demo.sessions[0].location.directory },
+          data: { name: "main", ref: "refs/heads/main", source: "default" },
+        })
+      }
+      if (pathname === "/api/worktree") {
+        return sendJson(res, [{ directory: demo.sessions[0].location.directory, strategy: "git" }])
+      }
+      if (pathname === "/api/mcp") return sendJson(res, { data: [] })
 
-      const match = pathname.match(/^\/api\/session\/([^/]+)(?:\/(message|permission|form))?$/)
+      const match = pathname.match(/^\/api\/session\/([^/]+)(?:\/(message|permission|form|inbox))?$/)
       if (match) {
         const sessionID = match[1]
         if (!match[2]) {
@@ -84,8 +126,15 @@ function startServer() {
           return session ? sendJson(res, { data: session }) : sendJson(res, { error: "not found" }, 404)
         }
         if (match[2] === "message") {
+          const messages = demo.messages[sessionID] || []
+          if (url.searchParams.get("type") === "user") {
+            return sendJson(res, {
+              data: messages.filter((message) => message.type === "user").slice(-1),
+              cursor: { previous: null, next: null },
+            })
+          }
           return sendJson(res, {
-            data: demo.messages[sessionID] || [],
+            data: messages,
             cursor: { previous: null, next: null },
           })
         }
@@ -95,6 +144,24 @@ function startServer() {
       return sendJson(res, { error: "not found" }, 404)
     }
 
+    if (pathname === "/" || pathname === "/index.html") {
+      try {
+        return sendText(res, composeIndex(publicDir), MIME[".html"])
+      } catch (error) {
+        res.writeHead(500, { "content-type": "text/plain" })
+        res.end(error.message)
+        return
+      }
+    }
+    if (pathname === "/app.js") {
+      try {
+        return sendText(res, composeApp(publicDir), MIME[".js"])
+      } catch (error) {
+        res.writeHead(500, { "content-type": "text/plain" })
+        res.end(error.message)
+        return
+      }
+    }
     const name = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "")
     const file = path.resolve(publicDir, name)
     if (file !== publicDir && !file.startsWith(publicDir + path.sep)) {
@@ -188,9 +255,14 @@ function launchBrowser(chrome, userDataDir) {
 function connect(webSocketUrl) {
   const socket = new WebSocket(webSocketUrl)
   const pending = new Map()
+  const events = []
   let nextID = 0
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data)
+    if (!message.id) {
+      events.push(message)
+      return
+    }
     const callback = pending.get(message.id)
     if (!callback) return
     pending.delete(message.id)
@@ -209,6 +281,7 @@ function connect(webSocketUrl) {
             socket.send(JSON.stringify({ id, method, params }))
           }),
         close: () => socket.close(),
+        events,
       })
     }
   })
@@ -238,11 +311,22 @@ async function main() {
     ).json()
     cdp = await connect(target.webSocketDebuggerUrl)
     const send = cdp.send
-    const evaluate = async (expression) =>
-      (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result
-        .value
+    const evaluate = async (expression) => {
+      const result = await send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      })
+      if (result.exceptionDetails) {
+        throw new Error(
+          `${result.exceptionDetails.text} ${result.exceptionDetails.exception?.description || ""}`.trim(),
+        )
+      }
+      return result.result.value
+    }
 
     await send("Page.enable")
+    await send("Runtime.enable")
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1600,
       height: 1000,
@@ -255,6 +339,35 @@ async function main() {
       "the timeline",
     )
     await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
+    await evaluate(`(() => {
+      const rows = [...document.querySelectorAll("[data-session]")]
+      rows[1]?.click()
+      return true
+    })()`)
+    await sleep(500)
+    await evaluate(`(() => {
+      const rows = [...document.querySelectorAll("[data-session]")]
+      rows[0]?.click()
+      return true
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('.msg.assistant') && document.querySelectorAll('.tab').length === 2)",
+        ),
+      "two tabs",
+    )
+    await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
+    await evaluate(`(async () => {
+      const data = new DataTransfer()
+      data.items.add(new File(["date,orders 2026-11-25 168"], "orders.csv", { type: "text/plain" }))
+      document.querySelector("#composer").dispatchEvent(
+        new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true }),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      return true
+    })()`)
+    await waitFor(() => evaluate("Boolean(document.querySelector('#attachments .attachment.file'))"), "the file card")
     await evaluate(`(() => {
       const input = document.querySelector("#input")
       input.value = "Add a tooltip with the exact count."
@@ -277,6 +390,18 @@ async function main() {
       })
     }
     await sleep(500)
+    const browserErrors = [
+      ...cdp.events
+        .filter((event) => event.method === "Runtime.exceptionThrown")
+        .map((event) => event.params.exceptionDetails.text),
+      ...cdp.events
+        .filter(
+          (event) =>
+            event.method === "Runtime.consoleAPICalled" && ["error", "assert"].includes(event.params.type),
+        )
+        .map((event) => event.params.args.map((arg) => arg.value || arg.description).join(" ")),
+    ]
+    if (browserErrors.length) throw new Error(`Browser errors:\n${browserErrors.join("\n")}`)
     const shot = await send("Page.captureScreenshot", { format: "png" })
     const png = Buffer.from(shot.data, "base64")
     fs.mkdirSync(path.dirname(output), { recursive: true })

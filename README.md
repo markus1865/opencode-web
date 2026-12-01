@@ -36,7 +36,7 @@ variables below to change the default behavior:
 ## Test
 
 1. Run `npm test`.
-2. The tests cover the static server, the API proxy, the file route, and the browser helpers.
+2. The tests cover the static server, the API proxy, the file route, the directory picker route, the composed page and app, and the browser helpers.
 
 ## Screenshot
 
@@ -46,13 +46,13 @@ variables below to change the default behavior:
 
 ## What it does
 
-1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group.
+1. It lists sessions, including subagent sessions, and sorts them by the last prompt. It groups sessions by project. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group for each project.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
 5. It answers permission requests and questions.
-6. It sends prompts, images, and interrupts.
-7. It runs `/` commands and attaches `@` files and `@` skills.
+6. It sends prompts, files, and interrupts.
+7. It runs `/` commands and attaches `@` files and `@` skills. Add a line range with `@file#20-45`.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
 9. It sends blocking tools to the background.
 10. It has a jump rail on the left to move between your prompts.
@@ -65,20 +65,30 @@ variables below to change the default behavior:
 17. It compacts a session from the session menu or with `/compact`.
 18. It shows the session cost in the status row.
 19. It shows the MCP server status at the bottom of the sidebar.
+20. It queues a prompt while a run is active. Press Ctrl+Enter or click `queue`. The queue panel edits the text, changes the delivery, and cancels queued prompts.
+21. It undoes the last prompt and restores the files. Run `/undo` or press Alt+U. Run `/redo` or press Alt+Shift+U to cancel a staged undo.
+22. It keeps session tabs. Press Alt+1 to Alt+9 to switch tabs. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
+23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
+24. It answers a side question with `/btw`. The answer does not enter the conversation.
+25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
 
-Click a tool line to open or close its output. Click an image to zoom. Paste an
-image into the composer to attach it.
+Click a tool line to open or close its output. Click an image to zoom. Paste a
+file into the composer to attach it, or click +.
 
 ## Layout
 
-1. `server.mjs` serves the static page and proxies `/api/*` to the OpenCode
-   server with Basic auth. The browser never sees the password.
-2. `public/` holds the page, the styles, and the client code. There are no
-   dependencies.
-3. `/file?uri=file:...` serves local image files for tool output. It accepts
+1. `server.mjs` serves the composed page and app and proxies `/api/*` to the
+   OpenCode server with Basic auth. The browser never sees the password.
+2. `public/index.html` is the page shell. `public/partials/` holds the page
+   sections. `public/js/parts/` holds the client code. `public/js/app.parts.json`
+   sets the order. `compose.mjs` joins the parts for `/app.js` and inserts the
+   partials for `/`. Add a new part to the manifest and keep `15-boot.js` last.
+3. `public/style.css` holds the styles. There are no dependencies.
+4. `/file?uri=file:...` serves local image files for tool output. It accepts
    images only.
 
 ## Limits
 
 1. The client loads the newest 200 messages of a session. Click `load older messages` at the top to load 200 more.
-2. The media routes are experimental OpenCode routes. They can change.
+2. The OS directory picker needs a desktop session on the server machine. Type the path when it is not available.
+3. The media routes are experimental OpenCode routes. They can change.

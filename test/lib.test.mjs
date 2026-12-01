@@ -16,10 +16,15 @@ import {
   isOlderThanWeek,
   markdown,
   mediaUrl,
+  mentionAt,
+  mentionQuery,
+  parseLineRange,
   promptFile,
   promptFiles,
   promptPayload,
   promptTime,
+  pushHistory,
+  rangeUri,
   runBlockedReason,
   selectableModels,
   snippet,
@@ -187,13 +192,64 @@ test("isOlderThanWeek ignores a fresh update on an old prompt", () => {
   assert.equal(isOlderThanWeek(session, now), true)
 })
 
-test("addRecentDir keeps the newest ten directories", () => {
-  const dirs = Array.from({ length: 12 }, (_, index) => `/work/${index}`)
+test("addRecentDir keeps the newest twelve directories", () => {
+  const dirs = Array.from({ length: 14 }, (_, index) => `/work/${index}`)
   const next = addRecentDir("/work/5", dirs)
   assert.equal(next[0], "/work/5")
-  assert.equal(next.length, 10)
+  assert.equal(next.length, 12)
   assert.equal(next.filter((directory) => directory === "/work/5").length, 1)
   assert.equal(addRecentDir("relative", dirs), dirs)
+})
+
+test("parseLineRange reads one line or a range", () => {
+  assert.deepEqual(parseLineRange("20"), { start: 20, end: null })
+  assert.deepEqual(parseLineRange("20-45"), { start: 20, end: 45 })
+  assert.deepEqual(parseLineRange("L20-L45"), { start: 20, end: 45 })
+  assert.deepEqual(parseLineRange("45-20"), { start: 20, end: 45 })
+  assert.equal(parseLineRange("0"), null)
+  assert.equal(parseLineRange("a-b"), null)
+  assert.equal(parseLineRange("20-"), null)
+})
+
+test("mentionQuery splits a path from its line range", () => {
+  assert.deepEqual(mentionQuery("src/app.ts#20-45"), {
+    path: "src/app.ts",
+    range: { start: 20, end: 45 },
+  })
+  assert.deepEqual(mentionQuery("src/app.ts#L7"), {
+    path: "src/app.ts",
+    range: { start: 7, end: null },
+  })
+  assert.deepEqual(mentionQuery("src/#app.ts"), { path: "src/#app.ts", range: null })
+  assert.deepEqual(mentionQuery("src/app.ts"), { path: "src/app.ts", range: null })
+})
+
+test("rangeUri adds the line range to a file uri", () => {
+  assert.equal(rangeUri("file:///tmp/a.ts", { start: 20, end: 45 }), "file:///tmp/a.ts?start=20&end=45")
+  assert.equal(rangeUri("file:///tmp/a.ts", { start: 20, end: null }), "file:///tmp/a.ts?start=20")
+  assert.equal(rangeUri("file:///tmp/a.ts?x=1", { start: 20, end: 45 }), "file:///tmp/a.ts?x=1&start=20&end=45")
+  assert.equal(rangeUri("file:///tmp/a.ts", null), "file:///tmp/a.ts")
+})
+
+test("mentionAt extends a mention over a line range", () => {
+  const text = "review @src/app.ts#L20-45 please"
+  assert.deepEqual(mentionAt(text, 7, "src/app.ts"), {
+    text: "@src/app.ts#L20-45",
+    range: { start: 20, end: 45 },
+  })
+  assert.deepEqual(mentionAt("review @src/app.ts please", 7, "src/app.ts"), {
+    text: "@src/app.ts",
+    range: null,
+  })
+  assert.equal(mentionAt("review @src/app.ts", 8, "src/app.ts"), null)
+  assert.equal(mentionAt("review @src/app.tsx", 7, "src/app.ts"), null)
+})
+
+test("pushHistory keeps the newest prompt first and removes duplicates", () => {
+  assert.deepEqual(pushHistory(["b", "a"], "c", 5), ["c", "b", "a"])
+  assert.deepEqual(pushHistory(["b", "a"], "a", 5), ["a", "b"])
+  assert.deepEqual(pushHistory(["b", "a"], "  ", 5), ["b", "a"])
+  assert.deepEqual(pushHistory(["b", "a"], "c", 2), ["c", "b"])
 })
 
 test("markdown renders safe inline text", () => {
@@ -300,6 +356,14 @@ test("promptFile maps a uri file to its source uri", () => {
   })
 })
 
+test("promptFile keeps a plain file uri and its line range", () => {
+  const file = { uri: "file:///tmp/app.ts?start=10&end=20", name: "app.ts#10-20" }
+  assert.deepEqual(promptFile(file), {
+    uri: "file:///tmp/app.ts?start=10&end=20",
+    name: "app.ts#10-20",
+  })
+})
+
 test("promptFiles drops a file it cannot map", () => {
   const files = [{ name: "no-source" }, { data: "aW1n", mime: "image/png" }]
   assert.deepEqual(promptFiles(files), [
@@ -320,6 +384,13 @@ test("promptPayload keeps the text, files, agents, and skills", () => {
     agents: [{ name: "general" }],
     skills: [{ id: "review" }],
   })
+})
+
+test("promptPayload maps a non-image data file", () => {
+  const message = { text: "see notes", files: [{ data: "aGVsbG8=", mime: "text/plain", name: "notes.txt" }] }
+  assert.deepEqual(promptPayload(message, "see notes").files, [
+    { uri: "data:text/plain;base64,aGVsbG8=", name: "notes.txt" },
+  ])
 })
 
 test("promptPayload drops a skill that is no longer available", () => {

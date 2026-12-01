@@ -180,7 +180,7 @@ export function createDemo(now = Date.now()) {
     type: "chat",
     enabled: true,
     limit: { context: 200_000, output: 64_000 },
-    variants: ["default", "low", "medium", "high", "max"],
+    variants: ["default", "low", "medium", "high", "max"].map((id) => ({ id })),
   }
 
   const userCreated = now - 180_000

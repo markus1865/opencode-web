@@ -91,6 +91,21 @@ function rawRequest(pathname) {
   })
 }
 
+async function withPicker(pickDirectory, run) {
+  const server = createServer({
+    publicDir,
+    upstreamUrl: `http://127.0.0.1:${mock.address().port}`,
+    password: "secret",
+    pickDirectory,
+  })
+  await listen(server)
+  try {
+    await run(`http://127.0.0.1:${server.address().port}`)
+  } finally {
+    await close(server)
+  }
+}
+
 async function withEnv(overrides, run) {
   const saved = Object.keys(overrides).map((name) => [name, process.env[name]])
   for (const [name, value] of Object.entries(overrides)) {
@@ -194,7 +209,19 @@ test("serves the index page", async () => {
   const response = await fetch(`${baseUrl}/`)
   assert.equal(response.status, 200)
   assert.match(response.headers.get("content-type"), /text\/html/)
-  assert.match(await response.text(), /opencode/)
+  const body = await response.text()
+  assert.match(body, /opencode/)
+  assert.match(body, /id="btw-wrap"/)
+  assert.doesNotMatch(body, /<!--\s*include/)
+})
+
+test("serves the composed app module", async () => {
+  const response = await fetch(`${baseUrl}/app.js`)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get("content-type"), /text\/javascript/)
+  const body = await response.text()
+  assert.match(body, /function boot/)
+  assert.match(body, /part: parts\/15-boot\.js/)
 })
 
 test("serves the stylesheet", async () => {
@@ -268,4 +295,50 @@ test("rejects a remote file uri", async () => {
   const uri = "file://example.com/tmp/pixel.png"
   const response = await fetch(`${baseUrl}/file?uri=${encodeURIComponent(uri)}`)
   assert.equal(response.status, 403)
+})
+
+test("picks a directory with the injected picker", async () => {
+  await withPicker(
+    async () => "/tmp/picked-directory",
+    async (url) => {
+      const response = await fetch(`${url}/picker/directory`, { method: "POST" })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get("content-type"), /application\/json/)
+      assert.deepEqual(await response.json(), { data: { directory: "/tmp/picked-directory" } })
+    },
+  )
+})
+
+test("reports a cancelled directory pick", async () => {
+  await withPicker(
+    async () => null,
+    async (url) => {
+      const response = await fetch(`${url}/picker/directory`, { method: "POST" })
+      assert.equal(response.status, 200)
+      assert.deepEqual(await response.json(), { data: { directory: null } })
+    },
+  )
+})
+
+test("rejects a non-POST directory pick", async () => {
+  await withPicker(
+    async () => "/tmp/picked-directory",
+    async (url) => {
+      const response = await fetch(`${url}/picker/directory`)
+      assert.equal(response.status, 405)
+    },
+  )
+})
+
+test("reports a missing directory picker", async () => {
+  await withPicker(
+    async () => {
+      throw new Error("No directory picker found")
+    },
+    async (url) => {
+      const response = await fetch(`${url}/picker/directory`, { method: "POST" })
+      assert.equal(response.status, 501)
+      assert.deepEqual(await response.json(), { error: "No directory picker found" })
+    },
+  )
 })
