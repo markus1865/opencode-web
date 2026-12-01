@@ -115,15 +115,18 @@ export function effortOptions(variantIDs) {
   })
 }
 
-export function sortByUpdated(left, right) {
-  return (right.time?.updated || 0) - (left.time?.updated || 0)
+export function promptTime(session) {
+  return session.time?.busy || session.time?.created || 0
+}
+
+export function sortByPrompted(left, right) {
+  return promptTime(right) - promptTime(left)
 }
 
 const WEEK_MS = 7 * 86_400_000
 
 export function isOlderThanWeek(session, now = Date.now()) {
-  const time = session.time?.updated || session.time?.created || 0
-  return now - time > WEEK_MS
+  return now - promptTime(session) > WEEK_MS
 }
 
 export function snippet(message, max) {
