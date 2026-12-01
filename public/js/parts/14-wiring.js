@@ -8,7 +8,7 @@ function wire() {
     if (state.editRunning) return
     if (event.target.closest("[data-older]")) {
       event.stopPropagation()
-      toggleOlderSessions(event.target.closest("[data-older]").dataset.older)
+      toggleOlderSessions()
       return
     }
     const fold = event.target.closest("[data-fold]")

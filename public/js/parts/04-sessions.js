@@ -211,8 +211,10 @@ function sessionRows(roots, groups) {
   return rows
 }
 
-function olderHead(count, open, key) {
-  return `<button class="older-head" data-older="${esc(key)}" aria-expanded="${open}" title="${
+const RECENT_SESSION_LIMIT = 12
+
+function olderHead(count, open) {
+  return `<button class="older-head" data-older aria-expanded="${open}" title="${
     open ? "Hide" : "Show"
   } ${count} older session${count === 1 ? "" : "s"}">
     <span class="older-arrow">${open ? "▾" : "▸"}</span>
@@ -221,11 +223,15 @@ function olderHead(count, open, key) {
   </button>`
 }
 
-function projectHead(key, count) {
-  return `<div class="project-head" title="${esc(key)}">
-    <span class="project-name">${esc(projectLabel(key))}</span>
-    <span class="project-count">${count}</span>
-  </div>`
+function recentRootIds() {
+  const roots = state.sessions.filter((session) => !session.parentID).sort(sortByPrompted)
+  const ids = new Set()
+  for (const session of roots) {
+    if (state.pins.has(session.id)) continue
+    if (ids.size >= RECENT_SESSION_LIMIT) break
+    ids.add(session.id)
+  }
+  return ids
 }
 
 function renderSessions() {
@@ -237,7 +243,6 @@ function renderSessions() {
     return
   }
   const scroll = list.scrollTop
-  const now = Date.now()
   const { roots, groups, orphans } = sessionTree(sessions)
   const html = []
   if (!state.query) {
@@ -251,29 +256,12 @@ function renderSessions() {
   if (state.query) {
     html.push(...sessionRows(rest, groups))
   } else {
-    const buckets = new Map()
-    for (const root of rest) {
-      const key = sessionProjectKey(root)
-      const bucket = buckets.get(key) || []
-      bucket.push(root)
-      buckets.set(key, bucket)
-    }
-    const ordered = [...buckets.entries()].sort((left, right) => {
-      const leftTime = Math.max(0, ...left[1].map(promptTime))
-      const rightTime = Math.max(0, ...right[1].map(promptTime))
-      return rightTime - leftTime
-    })
-    const showHeads = ordered.length > 1 || state.projects.length > 1
-    for (const [key, bucket] of ordered) {
-      if (showHeads) html.push(projectHead(key, bucket.length))
-      const recent = bucket.filter((session) => !isOlderThanWeek(session, now))
-      const older = bucket.filter((session) => isOlderThanWeek(session, now))
-      html.push(...sessionRows(recent, groups))
-      if (older.length) {
-        const open = state.olderProjects.has(key)
-        html.push(olderHead(older.length, open, key))
-        if (open) html.push(...sessionRows(older, groups))
-      }
+    const recent = rest.slice(0, RECENT_SESSION_LIMIT)
+    const older = rest.slice(RECENT_SESSION_LIMIT)
+    html.push(...sessionRows(recent, groups))
+    if (older.length) {
+      html.push(olderHead(older.length, state.olderOpen))
+      if (state.olderOpen) html.push(...sessionRows(older, groups))
     }
   }
   for (const orphan of orphans) html.push(sessionRow(orphan))

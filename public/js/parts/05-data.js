@@ -388,7 +388,8 @@ async function selectSession(sessionID) {
     state.collapsedSessions.delete(target.parentID)
     persistCollapsedSessions()
   }
-  if (target && isOlderThanWeek(target)) state.olderProjects.add(sessionProjectKey(target))
+  const rootId = target?.parentID || sessionID
+  if (target && !state.pins.has(rootId) && !recentRootIds().has(rootId)) state.olderOpen = true
   state.messages = []
   state.olderCursor = null
   state.loadedOlder = false

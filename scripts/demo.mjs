@@ -171,6 +171,27 @@ export function createDemo(now = Date.now()) {
       busy: now - 21 * DAY,
       updated: now - 21 * DAY + 40 * MINUTE,
     }),
+    session({
+      id: "ses_demo_cache",
+      title: "Normalize the build cache",
+      directory: checkout,
+      busy: now - 27 * DAY,
+      updated: now - 27 * DAY + 14 * MINUTE,
+    }),
+    session({
+      id: "ses_demo_onboarding",
+      title: "Draft the onboarding guide",
+      directory: atlas,
+      busy: now - 34 * DAY,
+      updated: now - 34 * DAY + 8 * MINUTE,
+    }),
+    session({
+      id: "ses_demo_css",
+      title: "Trim unused CSS",
+      directory: imageLab,
+      busy: now - 46 * DAY,
+      updated: now - 46 * DAY + 19 * MINUTE,
+    }),
   ]
 
   const model = {
