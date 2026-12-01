@@ -9,6 +9,7 @@ import {
   formatDuration,
   fullStamp,
   imageTag,
+  isOlderThanWeek,
   markdown,
   mediaUrl,
   snippet,
@@ -77,6 +78,14 @@ test("sortByUpdated puts the newest session first", () => {
   const old = { id: "old", time: { updated: 10 } }
   const recent = { id: "recent", time: { updated: 20 } }
   assert.deepEqual([old, recent].sort(sortByUpdated), [recent, old])
+})
+
+test("isOlderThanWeek tests the age at the 7 day boundary", () => {
+  const now = 2_000_000_000_000
+  const week = 7 * 86_400_000
+  assert.equal(isOlderThanWeek({ time: { updated: now - week - 1 } }, now), true)
+  assert.equal(isOlderThanWeek({ time: { updated: now - week } }, now), false)
+  assert.equal(isOlderThanWeek({ time: { created: now - week - 1 } }, now), true)
 })
 
 test("markdown renders safe inline text", () => {

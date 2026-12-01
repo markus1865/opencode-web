@@ -306,6 +306,46 @@ button {
   background: #2a2a2a;
 }
 
+.older-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.older-head:hover {
+  color: var(--text);
+}
+
+.older-arrow {
+  flex: none;
+  width: 8px;
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0;
+}
+
+.older-head:hover .older-arrow {
+  color: var(--text);
+}
+
+.older-count {
+  color: #4a4a4a;
+  letter-spacing: 0;
+}
+
 .session.sub .s-title {
   color: var(--muted);
 }

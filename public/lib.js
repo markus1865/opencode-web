@@ -88,6 +88,13 @@ export function sortByUpdated(left, right) {
   return (right.time?.updated || 0) - (left.time?.updated || 0)
 }
 
+const WEEK_MS = 7 * 86_400_000
+
+export function isOlderThanWeek(session, now = Date.now()) {
+  const time = session.time?.updated || session.time?.created || 0
+  return now - time > WEEK_MS
+}
+
 export function snippet(message, max) {
   const text = String(message.text || "").replace(/\s+/g, " ").trim()
   if (text) return text.length > max ? `${text.slice(0, max - 1)}…` : text

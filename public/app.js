@@ -7,6 +7,7 @@ import {
   formatDuration,
   fullStamp,
   imageTag,
+  isOlderThanWeek,
   markdown,
   mediaUrl,
   snippet,
@@ -54,6 +55,7 @@ const state = {
   recentDirs: [],
   lastModel: null,
   collapsedSessions: new Set(),
+  olderOpen: false,
   connected: false,
   stick: true,
 }
@@ -582,14 +584,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
   </div>`
 }
 
-function renderSessions() {
-  const list = $("#session-list")
-  const sessions = visibleSessions()
-  if (!sessions.length) {
-    list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
-    return
-  }
-  const scroll = list.scrollTop
+function sessionTree(sessions) {
   const roots = sessions.filter((session) => !session.parentID).sort(sortByUpdated)
   const rootIds = new Set(roots.map((session) => session.id))
   const groups = new Map()
@@ -604,19 +599,52 @@ function renderSessions() {
     group.push(session)
     groups.set(session.parentID, group)
   }
+  return { roots, groups, orphans: orphans.sort(sortByUpdated) }
+}
+
+function sessionRows(roots, groups) {
   const rows = []
   for (const root of roots) {
     const children = (groups.get(root.id) || []).sort(sortByUpdated)
     const collapsed = !state.query && state.collapsedSessions.has(root.id)
-    rows.push({ session: root, childCount: children.length, collapsed })
-    if (!collapsed) {
-      for (const child of children) rows.push({ session: child })
-    }
+    rows.push(sessionRow(root, children.length, collapsed))
+    if (collapsed) continue
+    for (const child of children) rows.push(sessionRow(child))
   }
-  for (const orphan of orphans.sort(sortByUpdated)) rows.push({ session: orphan })
-  list.innerHTML = rows
-    .map((row) => sessionRow(row.session, row.childCount || 0, row.collapsed || false))
-    .join("")
+  return rows
+}
+
+function olderHead(count, open) {
+  return `<button class="older-head" data-older aria-expanded="${open}" title="${
+    open ? "Hide" : "Show"
+  } ${count} older session${count === 1 ? "" : "s"}">
+    <span class="older-arrow">${open ? "▾" : "▸"}</span>
+    <span>older</span>
+    <span class="older-count">${count}</span>
+  </button>`
+}
+
+function renderSessions() {
+  const list = $("#session-list")
+  const sessions = visibleSessions()
+  if (!sessions.length) {
+    list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
+    return
+  }
+  const scroll = list.scrollTop
+  const now = Date.now()
+  const { roots, groups, orphans } = sessionTree(sessions)
+  const recent = roots.filter((session) => !isOlderThanWeek(session, now))
+  const older = roots.filter((session) => isOlderThanWeek(session, now))
+  const open = Boolean(state.query) || state.olderOpen
+  const olderRows = sessionRows(older, groups)
+  const html = sessionRows(recent, groups)
+  if (olderRows.length) {
+    if (!state.query) html.push(olderHead(olderRows.length, open))
+    if (open) html.push(...olderRows)
+  }
+  for (const orphan of orphans) html.push(sessionRow(orphan))
+  list.innerHTML = html.join("")
   list.scrollTop = scroll
 }
 
@@ -899,6 +927,7 @@ async function selectSession(sessionID) {
     state.collapsedSessions.delete(target.parentID)
     persistCollapsedSessions()
   }
+  if (target && isOlderThanWeek(target)) state.olderOpen = true
   state.messages = []
   state.permissions = []
   state.forms = []
@@ -2188,6 +2217,11 @@ function toggleSessionGroup(sessionID) {
   renderSessions()
 }
 
+function toggleOlderSessions() {
+  state.olderOpen = !state.olderOpen
+  renderSessions()
+}
+
 function loadLastModel() {
   try {
     const parsed = JSON.parse(localStorage.getItem(LAST_MODEL_KEY) || "null")
@@ -2336,6 +2370,11 @@ function setSidebar(open) {
 
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
+    if (event.target.closest("[data-older]")) {
+      event.stopPropagation()
+      toggleOlderSessions()
+      return
+    }
     const fold = event.target.closest("[data-fold]")
     if (fold) {
       event.stopPropagation()
