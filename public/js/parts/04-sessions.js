@@ -211,7 +211,7 @@ function sessionRows(roots, groups) {
   return rows
 }
 
-const RECENT_SESSION_LIMIT = 12
+const RECENT_SESSION_LIMIT = config.recentSessions
 
 function olderHead(count, open) {
   return `<button class="older-head" data-older aria-expanded="${open}" title="${
