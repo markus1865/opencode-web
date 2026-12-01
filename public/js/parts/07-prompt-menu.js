@@ -462,6 +462,7 @@ const HOTKEYS = [
   { combo: "Alt E", action: "Cycle the effort level", group: "model" },
   { combo: "Alt A", action: "Cycle the agent", group: "model" },
   { combo: "Alt D", action: "Show the changed files", group: "session" },
+  { combo: "Alt P", action: "Focus the prompt", group: "prompt" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },
   { combo: "Alt Shift S", action: "Stash the current prompt", group: "prompt" },
   { combo: "Enter", action: "Send the prompt", group: "prompt" },

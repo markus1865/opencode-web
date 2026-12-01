@@ -70,7 +70,7 @@ The server settings remain the environment variables above.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
 5. It answers permission requests and questions.
-6. It sends prompts, files, and interrupts.
+6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
 7. It runs `/` commands and attaches `@` files and `@` skills. Add a line range with `@file#20-45`.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
 9. It sends blocking tools to the background.

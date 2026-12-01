@@ -17,6 +17,14 @@ function focusSessionList() {
   else list.focus()
 }
 
+function focusPrompt() {
+  if (window.innerWidth <= 820) setSidebar(false)
+  const input = $("#input")
+  input.focus()
+  input.setSelectionRange(input.value.length, input.value.length)
+  input.scrollIntoView({ block: "nearest" })
+}
+
 function handleSessionListKeydown(event) {
   const list = $("#session-list")
   const rows = [...list.querySelectorAll("[data-session]")]
@@ -514,6 +522,11 @@ function wire() {
     if (event.altKey && key === "l") {
       event.preventDefault()
       focusSessionList()
+      return
+    }
+    if (event.altKey && key === "p") {
+      event.preventDefault()
+      focusPrompt()
       return
     }
     if (event.altKey && key === "n") {
