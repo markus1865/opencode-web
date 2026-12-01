@@ -318,7 +318,7 @@ function updateWorkbar() {
   const bar = $("#workbar")
   if (!bar) return
   const waiting = state.currentId && state.questions.has(state.currentId)
-  bar.dataset.state = waiting ? "waiting" : state.busy ? "working" : "idle"
+  bar.dataset.state = workbarState(state.active.size, waiting)
 }
 
 function usageParts() {

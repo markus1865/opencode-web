@@ -239,6 +239,12 @@ export function promptPayload(message, text, availableSkills = null) {
   return payload
 }
 
+export function workbarState(activeCount, waiting = false) {
+  if (Number(activeCount) > 0) return "working"
+  if (waiting) return "waiting"
+  return "idle"
+}
+
 export function runBlockedReason(text, busy, hasFiles = false) {
   if (busy) return "The session is busy. Wait for the reply to finish."
   if (!String(text ?? "").trim() && !hasFiles) return "Type a prompt to run."
