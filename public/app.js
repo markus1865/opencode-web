@@ -46,6 +46,7 @@ const state = {
   mentions: [],
   commands: [],
   skills: [],
+  skillLoadToken: 0,
   skillMentions: [],
   prompt: { mode: null, items: [], index: 0, token: null },
   promptTimer: null,
@@ -1067,10 +1068,12 @@ async function loadCommands(directory) {
 }
 
 async function loadSkills(directory) {
+  const token = ++state.skillLoadToken
   try {
     const params = new URLSearchParams()
     if (directory) params.set("location[directory]", directory)
     const body = await api(`/api/skill${params.toString() ? `?${params}` : ""}`)
+    if (token !== state.skillLoadToken) return
     const list = body.data || body
     if (!Array.isArray(list)) return
     state.skills = list.map((skill) => ({
@@ -1352,6 +1355,10 @@ function handleEvent(event) {
   if (type === "server.connected") {
     setConnected(true)
     loadActive()
+    return
+  }
+  if (type === "skill.updated") {
+    loadSkills(currentSession()?.location?.directory || state.recentDirs[0])
     return
   }
   if (type === "permission.asked") {
@@ -2147,6 +2154,7 @@ function openSkills() {
   renderSkillPicker()
   $("#skills-wrap").hidden = false
   $("#skills-search").focus()
+  loadSkills(currentSession()?.location?.directory || state.recentDirs[0]).then(renderSkillPicker)
 }
 
 function closeSkills() {
