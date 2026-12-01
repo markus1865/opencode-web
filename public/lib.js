@@ -115,6 +115,18 @@ export function effortOptions(variantIDs) {
   })
 }
 
+export function selectableModels(models) {
+  return (models || [])
+    .filter(
+      (model) =>
+        model?.id &&
+        model?.providerID &&
+        model.enabled !== false &&
+        (!model.type || model.type === "chat"),
+    )
+    .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
+}
+
 export function promptTime(session) {
   return session.time?.busy || session.time?.created || 0
 }

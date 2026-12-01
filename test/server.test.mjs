@@ -5,7 +5,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { createServer } from "../server.mjs"
+import { createServer, readPassword } from "../server.mjs"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-test-"))
@@ -90,6 +90,29 @@ function rawRequest(pathname) {
     request.end()
   })
 }
+
+test("readPassword uses XDG_CONFIG_HOME", () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-xdg-"))
+  const serviceFile = path.join(configHome, "opencode", "service.json")
+  fs.mkdirSync(path.dirname(serviceFile), { recursive: true })
+  fs.writeFileSync(serviceFile, JSON.stringify({ password: "xdg-secret" }))
+  const saved = {}
+  for (const name of ["OPENCODE_PASSWORD", "OPENCODE_SERVICE_FILE", "XDG_CONFIG_HOME"]) {
+    saved[name] = process.env[name]
+  }
+  try {
+    delete process.env.OPENCODE_PASSWORD
+    delete process.env.OPENCODE_SERVICE_FILE
+    process.env.XDG_CONFIG_HOME = configHome
+    assert.equal(readPassword(), "xdg-secret")
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+    fs.rmSync(configHome, { recursive: true, force: true })
+  }
+})
 
 test("health reports the upstream", async () => {
   const response = await fetch(`${baseUrl}/health`)

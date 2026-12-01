@@ -15,6 +15,7 @@ import {
   promptPayload,
   promptTime,
   runBlockedReason,
+  selectableModels,
   snippet,
   sortByPrompted,
   stamp,
@@ -966,11 +967,7 @@ async function loadModels() {
     const body = await api("/api/model")
     const list = body.data || body
     if (!Array.isArray(list)) return
-    state.modelList = list
-      .filter(
-        (model) => model?.id && model?.providerID && model.type === "chat" && model.enabled !== false,
-      )
-      .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
+    state.modelList = selectableModels(list)
     for (const model of state.modelList) {
       state.models.set(`${model.providerID}/${model.id}`, model.name || model.id)
     }

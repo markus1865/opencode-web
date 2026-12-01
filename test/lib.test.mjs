@@ -20,6 +20,7 @@ import {
   promptPayload,
   promptTime,
   runBlockedReason,
+  selectableModels,
   snippet,
   sortByPrompted,
 } from "../public/lib.js"
@@ -113,6 +114,24 @@ test("effortLabel uses the known names", () => {
 
 test("effortOptions puts default first and keeps the known order", () => {
   assert.deepEqual(effortOptions(["max", "low", "custom"]), ["default", "low", "max", "custom"])
+})
+
+test("selectableModels keeps chat models that omit the type", () => {
+  const models = [
+    { id: "untyped", providerID: "local", name: "Untyped" },
+    { id: "chat", providerID: "local", name: "Chat", type: "chat" },
+  ]
+  assert.deepEqual(selectableModels(models).map((model) => model.id), ["chat", "untyped"])
+})
+
+test("selectableModels drops models that are unusable in a session", () => {
+  const models = [
+    { id: "image", providerID: "local", name: "Image", type: "image" },
+    { id: "off", providerID: "local", name: "Off", enabled: false },
+    { id: "no-provider", name: "No provider" },
+    { providerID: "local", name: "No id" },
+  ]
+  assert.deepEqual(selectableModels(models), [])
 })
 
 test("promptTime uses the last run and falls back to the creation", () => {
