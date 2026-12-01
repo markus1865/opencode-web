@@ -58,6 +58,13 @@ variables below to change the default behavior:
 10. It has a jump rail on the left to move between your prompts.
 11. It shows the used context and the context window of the model in the status row, before the OpenCode Go usage.
 12. It lets you edit an old prompt. Run resets the session to that point, keeps your files, and sends the edited prompt.
+13. It lets you pick the agent from the agent pill. Alt+A cycles the agents.
+14. It shows the files the session changed. Click `changes` or press Alt+D.
+15. It shows the current todo list above the composer while items are open.
+16. It forks a session from the session menu, or from a prompt with `fork`. A prompt fork copies the history before that prompt and puts the prompt in the composer.
+17. It compacts a session from the session menu or with `/compact`.
+18. It shows the session cost in the status row.
+19. It shows the MCP server status at the bottom of the sidebar.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste an
 image into the composer to attach it.
@@ -73,5 +80,5 @@ image into the composer to attach it.
 
 ## Limits
 
-1. The client loads the newest 200 messages of a session.
+1. The client loads the newest 200 messages of a session. Click `load older messages` at the top to load 200 more.
 2. The media routes are experimental OpenCode routes. They can change.
