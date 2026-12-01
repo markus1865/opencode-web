@@ -10,6 +10,7 @@ import { composeApp, composeIndex } from "../compose.mjs"
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const publicDir = path.join(root, "public")
 const output = path.join(root, "docs", "screenshot.png")
+const settingsOutput = path.join(root, "docs", "settings.png")
 const demo = createDemo()
 
 const MIME = {
@@ -402,11 +403,17 @@ async function main() {
         .map((event) => event.params.args.map((arg) => arg.value || arg.description).join(" ")),
     ]
     if (browserErrors.length) throw new Error(`Browser errors:\n${browserErrors.join("\n")}`)
-    const shot = await send("Page.captureScreenshot", { format: "png" })
-    const png = Buffer.from(shot.data, "base64")
-    fs.mkdirSync(path.dirname(output), { recursive: true })
-    fs.writeFileSync(output, png)
-    console.log(`Wrote ${path.relative(root, output)} (${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`)
+    const capture = async (file) => {
+      const shot = await send("Page.captureScreenshot", { format: "png" })
+      const png = Buffer.from(shot.data, "base64")
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, png)
+      console.log(`Wrote ${path.relative(root, file)} (${png.readUInt32BE(16)}x${png.readUInt32BE(20)})`)
+    }
+    await capture(output)
+    await evaluate("document.querySelector('#settings-btn')?.click()")
+    await sleep(400)
+    await capture(settingsOutput)
   } finally {
     cdp?.close()
     child?.kill("SIGTERM")

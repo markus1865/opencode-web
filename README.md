@@ -42,7 +42,7 @@ change the browser behavior:
 2. `recentDirectories` is the recent directory limit.
 3. `historyLimit` is the prompt history size.
 4. `maxAttachmentBytes` is the attachment size limit.
-5. `maxClosedTabs` is the closed-tab history size.
+5. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
 
 You can also change the values in one browser. Click the gear button next to
 the composer to open the settings panel. The save button writes your values to
@@ -52,6 +52,8 @@ removes the stored values and reloads the page, so the defaults from
 
 The server settings remain the environment variables above.
 
+![client settings](docs/settings.png)
+
 ## Test
 
 1. Run `npm test`.
@@ -60,7 +62,7 @@ The server settings remain the environment variables above.
 ## Screenshot
 
 1. Run `npm run screenshot`.
-2. The script uses fictional data and writes `docs/screenshot.png`.
+2. The script uses fictional data and writes `docs/screenshot.png` and `docs/settings.png`.
 3. It needs Chromium. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## What it does
@@ -90,6 +92,7 @@ The server settings remain the environment variables above.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
+26. The top bar turns orange while any session works. The gear button opens the client settings.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.
