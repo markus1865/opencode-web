@@ -21,16 +21,17 @@ The repository is `markus1865/opencode-web` on GitHub. Clone it with
 
 2. Open `http://127.0.0.1:5173` in a browser.
 
-The client reads the server password from `~/.config/opencode/service.json`.
-Set `XDG_CONFIG_HOME` to use another config directory. The client then reads
-`$XDG_CONFIG_HOME/opencode/service.json`. It sends the password only to the
-OpenCode server. The browser never sees it. Set the variables below to change
-the default behavior:
+The server reads the password from `~/.config/opencode/service.json`. It sends
+the password only to the OpenCode server. The browser never sees it. Set the
+variables below to change the default behavior:
 
 1. `OPENCODE_URL` is the OpenCode server URL. The default is `http://127.0.0.1:49374`.
 2. `OPENCODE_PASSWORD` replaces the password from the service file.
-3. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
-4. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
+3. `OPENCODE_SERVICE_FILE` is the full path of the service file. It wins over `XDG_CONFIG_HOME`.
+4. `XDG_CONFIG_HOME` is the config directory. The server reads the password from
+   `$XDG_CONFIG_HOME/opencode/service.json`. The default is `~/.config`.
+5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
+6. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
 
 ## Test
 

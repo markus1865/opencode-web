@@ -116,15 +116,20 @@ export function effortOptions(variantIDs) {
 }
 
 export function selectableModels(models) {
-  return (models || [])
-    .filter(
-      (model) =>
-        model?.id &&
-        model?.providerID &&
-        model.enabled !== false &&
-        (!model.type || model.type === "chat"),
-    )
-    .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id))
+  return (models || []).filter(
+    (model) =>
+      model?.id &&
+      model?.providerID &&
+      model.enabled !== false &&
+      // Some providers omit the type. A model without a type is a chat model.
+      (!model.type || model.type === "chat"),
+  )
+}
+
+const modelLabel = (model) => model.name || model.id
+
+export function compareModels(left, right) {
+  return modelLabel(left).localeCompare(modelLabel(right))
 }
 
 export function promptTime(session) {

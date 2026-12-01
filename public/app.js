@@ -1,6 +1,7 @@
 import {
   addRecentDir,
   ago,
+  compareModels,
   contextMeter,
   effortLabel,
   effortOptions,
@@ -967,7 +968,7 @@ async function loadModels() {
     const body = await api("/api/model")
     const list = body.data || body
     if (!Array.isArray(list)) return
-    state.modelList = selectableModels(list)
+    state.modelList = selectableModels(list).sort(compareModels)
     for (const model of state.modelList) {
       state.models.set(`${model.providerID}/${model.id}`, model.name || model.id)
     }

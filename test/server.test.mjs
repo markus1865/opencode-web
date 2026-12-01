@@ -91,25 +91,93 @@ function rawRequest(pathname) {
   })
 }
 
-test("readPassword uses XDG_CONFIG_HOME", () => {
-  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-xdg-"))
-  const serviceFile = path.join(configHome, "opencode", "service.json")
-  fs.mkdirSync(path.dirname(serviceFile), { recursive: true })
-  fs.writeFileSync(serviceFile, JSON.stringify({ password: "xdg-secret" }))
-  const saved = {}
-  for (const name of ["OPENCODE_PASSWORD", "OPENCODE_SERVICE_FILE", "XDG_CONFIG_HOME"]) {
-    saved[name] = process.env[name]
+async function withEnv(overrides, run) {
+  const saved = Object.keys(overrides).map((name) => [name, process.env[name]])
+  for (const [name, value] of Object.entries(overrides)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
   }
   try {
-    delete process.env.OPENCODE_PASSWORD
-    delete process.env.OPENCODE_SERVICE_FILE
-    process.env.XDG_CONFIG_HOME = configHome
-    assert.equal(readPassword(), "xdg-secret")
+    return await run()
   } finally {
-    for (const [name, value] of Object.entries(saved)) {
+    for (const [name, value] of saved) {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
+  }
+}
+
+function writeServiceFile(configHome, password) {
+  const file = path.join(configHome, "opencode", "service.json")
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ password }))
+  return file
+}
+
+test("readPassword uses XDG_CONFIG_HOME", async () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-xdg-"))
+  try {
+    writeServiceFile(configHome, "xdg-secret")
+    const password = await withEnv(
+      { OPENCODE_PASSWORD: undefined, OPENCODE_SERVICE_FILE: undefined, XDG_CONFIG_HOME: configHome },
+      readPassword,
+    )
+    assert.equal(password, "xdg-secret")
+  } finally {
+    fs.rmSync(configHome, { recursive: true, force: true })
+  }
+})
+
+test("readPassword ignores a relative XDG_CONFIG_HOME", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-home-"))
+  const relativeHome = fs.mkdtempSync(path.join(".", "opencode-web-relative-"))
+  try {
+    writeServiceFile(path.join(home, ".config"), "home-secret")
+    writeServiceFile(relativeHome, "relative-secret")
+    const password = await withEnv(
+      {
+        HOME: home,
+        OPENCODE_PASSWORD: undefined,
+        OPENCODE_SERVICE_FILE: undefined,
+        XDG_CONFIG_HOME: relativeHome,
+      },
+      readPassword,
+    )
+    assert.equal(password, "home-secret")
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+    fs.rmSync(relativeHome, { recursive: true, force: true })
+  }
+})
+
+test("readPassword prefers OPENCODE_SERVICE_FILE", async () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-file-"))
+  try {
+    const serviceFile = writeServiceFile(configHome, "file-secret")
+    const password = await withEnv(
+      {
+        OPENCODE_PASSWORD: undefined,
+        OPENCODE_SERVICE_FILE: serviceFile,
+        XDG_CONFIG_HOME: path.join(configHome, "ignored"),
+      },
+      readPassword,
+    )
+    assert.equal(password, "file-secret")
+  } finally {
+    fs.rmSync(configHome, { recursive: true, force: true })
+  }
+})
+
+test("readPassword prefers OPENCODE_PASSWORD", async () => {
+  const configHome = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-env-"))
+  try {
+    writeServiceFile(configHome, "file-secret")
+    const password = await withEnv(
+      { OPENCODE_PASSWORD: "env-secret", XDG_CONFIG_HOME: configHome },
+      readPassword,
+    )
+    assert.equal(password, "env-secret")
+  } finally {
     fs.rmSync(configHome, { recursive: true, force: true })
   }
 })

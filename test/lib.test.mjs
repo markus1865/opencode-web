@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   addRecentDir,
   ago,
+  compareModels,
   contextMeter,
   contextTokens,
   effortLabel,
@@ -121,7 +122,7 @@ test("selectableModels keeps chat models that omit the type", () => {
     { id: "untyped", providerID: "local", name: "Untyped" },
     { id: "chat", providerID: "local", name: "Chat", type: "chat" },
   ]
-  assert.deepEqual(selectableModels(models).map((model) => model.id), ["chat", "untyped"])
+  assert.deepEqual(selectableModels(models).map((model) => model.id), ["untyped", "chat"])
 })
 
 test("selectableModels drops models that are unusable in a session", () => {
@@ -132,6 +133,24 @@ test("selectableModels drops models that are unusable in a session", () => {
     { providerID: "local", name: "No id" },
   ]
   assert.deepEqual(selectableModels(models), [])
+})
+
+test("selectableModels keeps the caller order and the caller list", () => {
+  const models = [
+    { id: "z", providerID: "local", name: "Zeta" },
+    { id: "a", providerID: "local", name: "Alpha" },
+  ]
+  assert.deepEqual(selectableModels(models).map((model) => model.id), ["z", "a"])
+  assert.deepEqual(models.map((model) => model.id), ["z", "a"])
+})
+
+test("compareModels sorts by name and falls back to the id", () => {
+  const models = [
+    { id: "b", name: "Zulu" },
+    { id: "aa" },
+    { id: "a", name: "Alpha" },
+  ]
+  assert.deepEqual(models.sort(compareModels).map((model) => model.id), ["aa", "a", "b"])
 })
 
 test("promptTime uses the last run and falls back to the creation", () => {

@@ -50,10 +50,16 @@ const FORWARD_RESPONSE = [
   "content-range",
 ]
 
+function configHome() {
+  const dir = process.env.XDG_CONFIG_HOME
+  // The XDG spec says to ignore a relative directory.
+  if (dir && path.isAbsolute(dir)) return dir
+  return path.join(os.homedir(), ".config")
+}
+
 export function readPassword() {
   if (process.env.OPENCODE_PASSWORD) return process.env.OPENCODE_PASSWORD
-  const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config")
-  const file = process.env.OPENCODE_SERVICE_FILE || path.join(configHome, "opencode", "service.json")
+  const file = process.env.OPENCODE_SERVICE_FILE || path.join(configHome(), "opencode", "service.json")
   try {
     const data = JSON.parse(fs.readFileSync(file, "utf8"))
     return typeof data.password === "string" ? data.password : undefined
