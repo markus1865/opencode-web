@@ -89,21 +89,15 @@ function wire() {
   $("#search-clear").addEventListener("click", clearSearch)
 
   $("#session-dir").addEventListener("click", startDirEdit)
-  $("#dir-input").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      event.preventDefault()
-      applyDirEdit()
-    }
-    if (event.key === "Escape") {
-      event.preventDefault()
-      stopDirEdit()
-      $("#session-dir").focus()
-    }
-  })
-  $("#dir-input").addEventListener("blur", () => {
-    if (!dirBusy) stopDirEdit()
+  $("#dir-input").addEventListener("keydown", handleDirInputKeys)
+  $("#dir-input").addEventListener("blur", (event) => {
+    if (dirBusy) return
+    const next = event.relatedTarget
+    if (next instanceof Element && (next.closest("#dir-menu") || next.closest(".dir-wrap"))) return
+    stopDirEdit()
   })
 
+  $("#dir-menu").addEventListener("keydown", handleDirMenuKeys)
   $("#dir-menu").addEventListener("mousedown", (event) => event.preventDefault())
   $("#dir-pick").addEventListener("click", pickDirectory)
   $("#dir-list").addEventListener("click", (event) => {
@@ -137,14 +131,8 @@ function wire() {
     event.stopPropagation()
     toggleModelMenu()
   })
-  $("#model-search").addEventListener("input", renderModelMenu)
-  $("#model-search").addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeModelMenu()
-    if (event.key === "Enter") {
-      const first = document.querySelector("#model-list [data-id]")
-      if (first) first.click()
-    }
-  })
+  $("#model-search").addEventListener("input", resetModelSearch)
+  $("#model-search").addEventListener("keydown", handleModelSearchKeys)
   $("#model-list").addEventListener("click", (event) => {
     const item = event.target.closest("[data-id]")
     if (item) selectModel(item.dataset.provider, item.dataset.id)
@@ -161,6 +149,12 @@ function wire() {
     const item = event.target.closest("[data-effort]")
     if (item) selectEffort(item.dataset.effort)
   })
+  $("#effort-menu").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      closeEffortMenu()
+      $("#effort-pill").focus()
+    }),
+  )
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".effort-wrap")) closeEffortMenu()
   })
@@ -173,6 +167,12 @@ function wire() {
     const item = event.target.closest("[data-agent]")
     if (item) selectAgent(item.dataset.agent)
   })
+  $("#agent-menu").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      closeAgentMenu()
+      $("#agent-pill").focus()
+    }),
+  )
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".agent-wrap")) closeAgentMenu()
   })
@@ -207,6 +207,15 @@ function wire() {
     else if (action.dataset.action === "compact") compactSession(sessionID)
     else openSessionDialog(action.dataset.action, sessionID)
   })
+  $("#session-menu").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      const more = sessionMenuTarget
+        ? document.querySelector(`[data-more="${CSS.escape(sessionMenuTarget)}"]`)
+        : null
+      closeSessionMenu()
+      more?.focus()
+    }),
+  )
 
   $("#session-list").addEventListener("scroll", closeSessionMenu)
 
@@ -402,12 +411,12 @@ function wire() {
   $("#keys-wrap").addEventListener("click", (event) => {
     if (event.target === $("#keys-wrap")) closeKeys()
   })
-  $("#skills-search").addEventListener("input", renderSkillPicker)
+  $("#skills-search").addEventListener("input", resetSkillSearch)
+  $("#skills-search").addEventListener("keydown", handleSkillSearchKeys)
   $("#skills-list").addEventListener("click", (event) => {
-    const row = event.target.closest("[data-skill-id]")
+    const row = event.target.closest("[data-skill-index]")
     if (!row) return
-    closeSkills()
-    insertSkillMention(row.dataset.skillId, row.dataset.skillName)
+    selectSkillRow(Number(row.dataset.skillIndex))
   })
   $("#skills-wrap").addEventListener("click", (event) => {
     if (event.target === $("#skills-wrap")) closeSkills()
@@ -420,6 +429,12 @@ function wire() {
     const row = event.target.closest("[data-stash]")
     if (row) restoreStash(Number(row.dataset.stash))
   })
+  $("#stash-list").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      closeStash()
+      $("#input").focus()
+    }),
+  )
   $("#btw-wrap").addEventListener("click", (event) => {
     if (event.target === $("#btw-wrap")) closeBtw()
   })

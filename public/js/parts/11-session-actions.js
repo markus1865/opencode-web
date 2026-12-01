@@ -18,6 +18,7 @@ function openSessionMenu(sessionID, anchor) {
   menu.style.top = `${Math.min(Math.round(rect.bottom + 4), window.innerHeight - 150)}px`
   menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`
   menu.hidden = false
+  menu.querySelector("button")?.focus()
 }
 
 function closeSessionMenu() {

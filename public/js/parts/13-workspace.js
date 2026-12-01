@@ -20,6 +20,66 @@ function renderDirMenu() {
 let dirEditing = false
 let dirBusy = false
 
+const DIR_MENU_ITEM = "[data-dir], [data-worktree], #dir-pick, #worktree-new, #worktree-refresh"
+
+function dirMenuItems() {
+  return menuButtons($("#dir-menu"), DIR_MENU_ITEM)
+}
+
+function focusDirMenuItem(step) {
+  const items = dirMenuItems()
+  if (!items.length) return
+  const index = items.indexOf(document.activeElement)
+  if (index === -1) {
+    items[step > 0 ? 0 : items.length - 1].focus()
+    return
+  }
+  items[(index + step + items.length) % items.length].focus()
+}
+
+function handleDirMenuKeys(event) {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault()
+    focusDirMenuItem(event.key === "ArrowDown" ? 1 : -1)
+    return
+  }
+  if (event.key === "Enter") {
+    const item = event.target.closest(DIR_MENU_ITEM)
+    if (!item) return
+    event.preventDefault()
+    item.click()
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    $("#dir-input").focus()
+  }
+}
+
+function handleDirInputKeys(event) {
+  if (event.key === "Enter") {
+    event.preventDefault()
+    applyDirEdit()
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    stopDirEdit()
+    $("#session-dir").focus()
+    return
+  }
+  if (event.key === "ArrowDown") {
+    event.preventDefault()
+    focusDirMenuItem(1)
+    return
+  }
+  if (event.key === "ArrowUp") {
+    event.preventDefault()
+    focusDirMenuItem(-1)
+  }
+}
+
 function startDirEdit() {
   if (!state.currentId || dirBusy) return
   const session = state.sessions.find((item) => item.id === state.currentId)

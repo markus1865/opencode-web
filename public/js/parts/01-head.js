@@ -168,3 +168,48 @@ function toast(message, kind = "") {
   toastTimer = setTimeout(() => (el.hidden = true), 4000)
 }
 
+/* ---------------------------------- menus ---------------------------------- */
+
+function menuButtons(container, selector = "button") {
+  return [...container.querySelectorAll(selector)].filter(
+    (button) => !button.disabled && !button.closest("[hidden]"),
+  )
+}
+
+function handleMenuKeys(event, close) {
+  const buttons = menuButtons(event.currentTarget)
+  if (!buttons.length) return
+  const index = buttons.indexOf(document.activeElement)
+  const focus = (next) => {
+    event.preventDefault()
+    buttons[next].focus()
+  }
+  if (event.key === "ArrowDown") {
+    focus(index === -1 ? 0 : (index + 1) % buttons.length)
+    return
+  }
+  if (event.key === "ArrowUp") {
+    focus(index === -1 ? buttons.length - 1 : (index - 1 + buttons.length) % buttons.length)
+    return
+  }
+  if (event.key === "Home") {
+    focus(0)
+    return
+  }
+  if (event.key === "End") {
+    focus(buttons.length - 1)
+    return
+  }
+  if (event.key === "Enter") {
+    if (index === -1) return
+    event.preventDefault()
+    buttons[index].click()
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    close()
+  }
+}
+

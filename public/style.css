@@ -707,6 +707,10 @@ button {
   background: #1d1d1d;
 }
 
+.model-item.active {
+  background: #2a2a2a;
+}
+
 .model-check {
   width: 10px;
   flex: none;
@@ -774,6 +778,10 @@ button {
 
 .effort-item:hover {
   background: #242424;
+}
+
+.effort-item.current {
+  background: #1d1d1d;
 }
 
 .effort-check {
@@ -2686,6 +2694,10 @@ figure.img figcaption {
   background: #242424;
 }
 
+.skill-row.active {
+  background: #2a2a2a;
+}
+
 .skill-row:last-child {
   border-bottom: 0;
 }
@@ -2710,6 +2722,23 @@ figure.img figcaption {
   font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* ---------------------------- menu keyboard focus --------------------------- */
+
+.model-item:focus,
+.effort-item:focus,
+.dir-item:focus,
+.dir-action:focus,
+.dir-refresh:focus,
+.worktree-dir:focus,
+.worktree-remove:focus,
+.session-menu button:focus,
+.skill-row:focus,
+.stash-row:focus {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
+  background: #242424;
 }
 
 /* ---------------------------------- toast ---------------------------------- */

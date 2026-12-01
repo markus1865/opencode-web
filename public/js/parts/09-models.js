@@ -1,40 +1,94 @@
 /* ---------------------------------- models --------------------------------- */
 
-function renderModelMenu() {
-  const list = $("#model-list")
+let modelIndex = 0
+
+function modelSearchMatches() {
   const query = $("#model-search").value.trim().toLowerCase()
-  const current = currentModel()
-  const models = state.modelList.filter((model) => {
+  return state.modelList.filter((model) => {
     if (!query) return true
     return [model.name, model.id, model.providerID].some((value) =>
       String(value || "").toLowerCase().includes(query),
     )
   })
+}
+
+function renderModelMenu() {
+  const list = $("#model-list")
+  const current = currentModel()
+  const models = modelSearchMatches()
   if (!models.length) {
+    modelIndex = 0
     list.innerHTML = `<div class="model-empty">no models</div>`
     return
   }
+  modelIndex = Math.min(modelIndex, models.length - 1)
   list.innerHTML = models
-    .map((model) => {
-      const active = current?.providerID === model.providerID && current?.id === model.id
-      return `<button class="model-item ${active ? "current" : ""}" data-provider="${esc(
+    .map((model, index) => {
+      const selected = current?.providerID === model.providerID && current?.id === model.id
+      const classes = ["model-item"]
+      if (selected) classes.push("current")
+      if (index === modelIndex) classes.push("active")
+      return `<button class="${classes.join(" ")}" data-index="${index}" data-provider="${esc(
         model.providerID,
       )}" data-id="${esc(model.id)}">
-        <span class="model-check">${active ? "✓" : ""}</span>
+        <span class="model-check">${selected ? "✓" : ""}</span>
         <span class="model-name">${esc(model.name || model.id)}</span>
         <span class="model-provider">${esc(model.providerID)}</span>
       </button>`
     })
     .join("")
+  list.querySelector(".model-item.active")?.scrollIntoView({ block: "nearest" })
 }
 
 function openModelMenu() {
   if (!state.currentId) return
   closeEffortMenu()
   $("#model-search").value = ""
-  renderModelMenu()
+  const current = currentModel()
+  const index = state.modelList.findIndex(
+    (model) => model.providerID === current?.providerID && model.id === current?.id,
+  )
+  modelIndex = index < 0 ? 0 : index
   $("#model-menu").hidden = false
+  renderModelMenu()
   $("#model-search").focus()
+}
+
+function resetModelSearch() {
+  modelIndex = 0
+  renderModelMenu()
+}
+
+function moveModelSelection(step) {
+  const models = modelSearchMatches()
+  if (!models.length) return
+  modelIndex = (modelIndex + step + models.length) % models.length
+  renderModelMenu()
+}
+
+function selectActiveModel() {
+  const models = modelSearchMatches()
+  const model = models[Math.min(modelIndex, models.length - 1)]
+  if (model) selectModel(model.providerID, model.id)
+}
+
+function handleModelSearchKeys(event) {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault()
+    moveModelSelection(event.key === "ArrowDown" ? 1 : -1)
+    return
+  }
+  if (event.key === "Enter") {
+    event.preventDefault()
+    selectActiveModel()
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    closeModelMenu()
+    $("#model-pill").focus()
+  }
 }
 
 function closeModelMenu() {
@@ -99,7 +153,10 @@ function openEffortMenu() {
   if (!model || !modelVariants(model).length) return
   closeModelMenu()
   renderEffortMenu()
-  $("#effort-menu").hidden = false
+  const menu = $("#effort-menu")
+  menu.hidden = false
+  const current = menu.querySelector(".current") || menu.querySelector("button")
+  current?.focus()
 }
 
 function closeEffortMenu() {
@@ -164,7 +221,10 @@ function openAgentMenu() {
   closeModelMenu()
   closeEffortMenu()
   renderAgentMenu()
-  $("#agent-menu").hidden = false
+  const menu = $("#agent-menu")
+  menu.hidden = false
+  const current = menu.querySelector(".current") || menu.querySelector("button")
+  current?.focus()
 }
 
 function closeAgentMenu() {
