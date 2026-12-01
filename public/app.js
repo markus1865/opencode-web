@@ -1,4 +1,5 @@
 import {
+  addRecentDir,
   ago,
   contextMeter,
   effortLabel,
@@ -2353,6 +2354,7 @@ async function applySessionDialog() {
 /* ---------------------------------- wiring --------------------------------- */
 
 const RECENT_DIRS_KEY = "ocweb.dirs"
+const RECENT_DIRS_LIMIT = 10
 const LAST_MODEL_KEY = "ocweb.model"
 const COLLAPSED_KEY = "ocweb.collapsed"
 
@@ -2413,7 +2415,9 @@ function loadRecentDirs() {
   try {
     const parsed = JSON.parse(localStorage.getItem(RECENT_DIRS_KEY) || "[]")
     if (Array.isArray(parsed)) {
-      state.recentDirs = parsed.filter((value) => typeof value === "string" && value.startsWith("/")).slice(0, 8)
+      state.recentDirs = parsed
+        .filter((value) => typeof value === "string" && value.startsWith("/"))
+        .slice(0, RECENT_DIRS_LIMIT)
     }
   } catch {
     state.recentDirs = []
@@ -2429,8 +2433,9 @@ function persistRecentDirs() {
 }
 
 function rememberDir(directory) {
-  if (!directory || !directory.startsWith("/")) return
-  state.recentDirs = [directory, ...state.recentDirs.filter((value) => value !== directory)].slice(0, 8)
+  const next = addRecentDir(directory, state.recentDirs, RECENT_DIRS_LIMIT)
+  if (next === state.recentDirs) return
+  state.recentDirs = next
   persistRecentDirs()
 }
 
@@ -2440,7 +2445,7 @@ function seedRecentDirs(sessions) {
   for (const session of sessions) {
     const directory = session.location?.directory
     if (directory && directory.startsWith("/") && !dirs.includes(directory)) dirs.push(directory)
-    if (dirs.length >= 8) break
+    if (dirs.length >= RECENT_DIRS_LIMIT) break
   }
   if (!dirs.length) return
   state.recentDirs = dirs

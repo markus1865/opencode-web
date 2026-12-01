@@ -129,6 +129,11 @@ export function isOlderThanWeek(session, now = Date.now()) {
   return now - promptTime(session) > WEEK_MS
 }
 
+export function addRecentDir(directory, directories, limit = 10) {
+  if (!directory || !directory.startsWith("/")) return directories
+  return [directory, ...directories.filter((value) => value !== directory)].slice(0, limit)
+}
+
 export function snippet(message, max) {
   const text = String(message.text || "").replace(/\s+/g, " ").trim()
   if (text) return text.length > max ? `${text.slice(0, max - 1)}…` : text

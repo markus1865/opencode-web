@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import {
+  addRecentDir,
   ago,
   contextMeter,
   contextTokens,
@@ -146,6 +147,15 @@ test("isOlderThanWeek ignores a fresh update on an old prompt", () => {
   const week = 7 * 86_400_000
   const session = { time: { busy: now - week - 1, updated: now } }
   assert.equal(isOlderThanWeek(session, now), true)
+})
+
+test("addRecentDir keeps the newest ten directories", () => {
+  const dirs = Array.from({ length: 12 }, (_, index) => `/work/${index}`)
+  const next = addRecentDir("/work/5", dirs)
+  assert.equal(next[0], "/work/5")
+  assert.equal(next.length, 10)
+  assert.equal(next.filter((directory) => directory === "/work/5").length, 1)
+  assert.equal(addRecentDir("relative", dirs), dirs)
 })
 
 test("markdown renders safe inline text", () => {
