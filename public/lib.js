@@ -139,6 +139,36 @@ export function snippet(message, max) {
   return "attachment"
 }
 
+export function promptFile(file) {
+  if (!file) return null
+  const name = file.name || ""
+  if (file.source?.type === "uri" && file.source.uri) return { uri: file.source.uri, name }
+  if (file.data && file.mime) return { uri: `data:${file.mime};base64,${file.data}`, name }
+  return null
+}
+
+export function promptFiles(files) {
+  return (files || []).map(promptFile).filter(Boolean)
+}
+
+export function promptPayload(message, text, availableSkills = null) {
+  const payload = { text: String(text ?? "").trim() }
+  const files = promptFiles(message?.files)
+  if (files.length) payload.files = files
+  if (message?.agents?.length) payload.agents = message.agents
+  const skills = (message?.skills || []).filter(
+    (skill) => !availableSkills || availableSkills.some((item) => item.id === skill.id),
+  )
+  if (skills.length) payload.skills = skills
+  return payload
+}
+
+export function runBlockedReason(text, busy, hasFiles = false) {
+  if (busy) return "The session is busy. Wait for the reply to finish."
+  if (!String(text ?? "").trim() && !hasFiles) return "Type a prompt to run."
+  return ""
+}
+
 export function mediaUrl(uri) {
   if (!uri) return null
   const value = String(uri)

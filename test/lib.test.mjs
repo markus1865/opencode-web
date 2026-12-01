@@ -14,6 +14,10 @@ import {
   isOlderThanWeek,
   markdown,
   mediaUrl,
+  promptFile,
+  promptFiles,
+  promptPayload,
+  runBlockedReason,
   snippet,
   sortByUpdated,
 } from "../public/lib.js"
@@ -199,4 +203,65 @@ test("imageTag escapes the caption", () => {
   const html = imageTag("/file?uri=x", `<bad>"`)
   assert.match(html, /&lt;bad&gt;&quot;/)
   assert.doesNotMatch(html, /<bad>/)
+})
+
+test("promptFile maps an inline image to a data uri", () => {
+  const file = {
+    data: "aW1n",
+    mime: "image/png",
+    source: { type: "inline" },
+    name: "pixel.png",
+  }
+  assert.deepEqual(promptFile(file), {
+    uri: "data:image/png;base64,aW1n",
+    name: "pixel.png",
+  })
+})
+
+test("promptFile maps a uri file to its source uri", () => {
+  const file = {
+    data: "aW1n",
+    mime: "image/png",
+    source: { type: "uri", uri: "file:///tmp/pixel.png" },
+    name: "pixel.png",
+  }
+  assert.deepEqual(promptFile(file), {
+    uri: "file:///tmp/pixel.png",
+    name: "pixel.png",
+  })
+})
+
+test("promptFiles drops a file it cannot map", () => {
+  const files = [{ name: "no-source" }, { data: "aW1n", mime: "image/png" }]
+  assert.deepEqual(promptFiles(files), [
+    { uri: "data:image/png;base64,aW1n", name: "" },
+  ])
+})
+
+test("promptPayload keeps the text, files, agents, and skills", () => {
+  const message = {
+    text: "old",
+    files: [{ data: "aW1n", mime: "image/png", name: "pixel.png" }],
+    agents: [{ name: "general" }],
+    skills: [{ id: "review" }],
+  }
+  assert.deepEqual(promptPayload(message, "  new  "), {
+    text: "new",
+    files: [{ uri: "data:image/png;base64,aW1n", name: "pixel.png" }],
+    agents: [{ name: "general" }],
+    skills: [{ id: "review" }],
+  })
+})
+
+test("promptPayload drops a skill that is no longer available", () => {
+  const message = { text: "old", skills: [{ id: "gone" }, { id: "here" }] }
+  assert.deepEqual(promptPayload(message, "new", [{ id: "here" }]).skills, [{ id: "here" }])
+  assert.equal(promptPayload(message, "new", []).skills, undefined)
+})
+
+test("runBlockedReason tells why the run button is off", () => {
+  assert.equal(runBlockedReason("  ", false), "Type a prompt to run.")
+  assert.equal(runBlockedReason("  ", false, true), "")
+  assert.match(runBlockedReason("text", true), /busy/)
+  assert.equal(runBlockedReason(" text ", false), "")
 })
