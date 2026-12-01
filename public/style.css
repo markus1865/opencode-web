@@ -1515,16 +1515,19 @@ figure.img figcaption {
   color: var(--yellow);
 }
 
-.usage {
+.usage,
+.context {
   color: var(--muted);
   white-space: nowrap;
 }
 
-.usage.warn {
+.usage.warn,
+.context.warn {
   color: var(--yellow);
 }
 
-.usage.bad {
+.usage.bad,
+.context.bad {
   color: var(--red);
 }
 

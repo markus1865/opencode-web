@@ -28,11 +28,42 @@ export function ago(ms) {
   return `${Math.floor(diff / 7 / 86_400_000)}w`
 }
 
+const formatUnit = (value, suffix) => `${value.toFixed(1).replace(/\.0$/, "")}${suffix}`
+
 export function fmtNum(value) {
   const number = Number(value || 0)
   if (number < 1000) return String(number)
-  if (number < 1_000_000) return `${(number / 1000).toFixed(1)}k`
-  return `${(number / 1_000_000).toFixed(1)}m`
+  if (number < 1_000_000) return formatUnit(number / 1000, "k")
+  return formatUnit(number / 1_000_000, "m")
+}
+
+const tokenCount = (value) => {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? number : 0
+}
+
+export function contextTokens(tokens) {
+  const cache = tokens?.cache || {}
+  return (
+    tokenCount(tokens?.input) +
+    tokenCount(tokens?.output) +
+    tokenCount(tokens?.reasoning) +
+    tokenCount(cache.read) +
+    tokenCount(cache.write)
+  )
+}
+
+export function contextMeter(tokens, limit, name) {
+  const used = contextTokens(tokens)
+  const size = tokenCount(limit)
+  const percent = size ? Math.round((used / size) * 100) : 0
+  if (!percent) return ""
+  const tone = percent >= 90 ? " bad" : percent >= 70 ? " warn" : ""
+  const label = name ? ` · ${name}` : ""
+  const title = `${used} of ${size} tokens · ${percent}%${label}`
+  const sizeLabel = `${fmtNum(used)}/${fmtNum(size)}`
+  const openTag = `<span class="context${tone}" title="${escapeHtml(title)}">`
+  return `${openTag}${sizeLabel} · ${percent}%</span>`
 }
 
 export function fullStamp(ms) {
