@@ -11,7 +11,9 @@ import {
   isOlderThanWeek,
   markdown,
   mediaUrl,
+  promptPayload,
   promptTime,
+  runBlockedReason,
   snippet,
   sortByPrompted,
   stamp,
@@ -36,6 +38,8 @@ const state = {
   formCustom: {},
   formKey: null,
   attachments: [],
+  edit: null,
+  editRunning: false,
   mentions: [],
   commands: [],
   skills: [],
@@ -129,11 +133,39 @@ function attachmentHtml(file) {
   return `<span class="file-chip">${esc(file.name || file.uri || "file")}</span>`
 }
 
+function renderEditForm(draft) {
+  const reason = runBlockedReason(draft?.text, state.busy, Boolean(draft?.files?.length))
+  const title = reason || "Reset the history to this point and run the prompt"
+  return `<div class="msg-edit-form">
+    <textarea class="msg-edit-text" data-edit-text rows="3" spellcheck="false"
+      aria-label="Prompt text">${esc(draft?.text || "")}</textarea>
+    <div class="msg-edit-actions">
+      <button class="msg-edit-run" data-edit-run ${reason ? "disabled" : ""}
+        title="${esc(title)}">run</button>
+      <button class="msg-edit-cancel" data-edit-cancel>cancel</button>
+      <span class="msg-edit-hint">Ctrl+Enter to run · Esc to cancel</span>
+    </div>
+  </div>`
+}
+
 function renderUser(message) {
+  const editing = state.edit?.messageID === message.id
   const files = (message.files || []).map(attachmentHtml).join("")
-  return `<article class="msg user" data-id="${esc(message.id)}">
-    <div class="msg-head"><span class="role user">you</span><span class="stamp">${stamp(message.time?.created)}</span></div>
-    ${message.text ? `<div class="msg-text">${esc(message.text)}</div>` : ""}
+  const edit = editing
+    ? ""
+    : `<button class="msg-edit" data-edit="${esc(message.id)}"
+      title="Edit and run this prompt again">edit</button>`
+  const body = editing
+    ? renderEditForm(state.edit)
+    : message.text
+      ? `<div class="msg-text">${esc(message.text)}</div>`
+      : ""
+  const time = stamp(message.time?.created)
+  return `<article class="msg user${editing ? " editing" : ""}" data-id="${esc(message.id)}">
+    <div class="msg-head">${edit}
+      <span class="role user">you</span><span class="stamp">${time}</span>
+    </div>
+    ${body}
     ${files ? `<div class="msg-files">${files}</div>` : ""}
   </article>`
 }
@@ -368,6 +400,19 @@ function scrollBottom() {
   el.scrollTop = el.scrollHeight
 }
 
+function renderDraft() {
+  const draft = state.edit
+  if (!draft || messageById(draft.messageID)) return ""
+  const files = (draft.files || []).map(attachmentHtml).join("")
+  return `<article class="msg user editing" data-id="${esc(draft.messageID)}">
+    <div class="msg-head">
+      <span class="role user">you</span><span class="stamp">history reset</span>
+    </div>
+    ${renderEditForm(draft)}
+    ${files ? `<div class="msg-files">${files}</div>` : ""}
+  </article>`
+}
+
 function renderTimeline(forceBottom = false) {
   const el = $("#timeline")
   if (forceBottom) state.stick = true
@@ -379,7 +424,7 @@ function renderTimeline(forceBottom = false) {
     if (rendered) html.push(rendered)
     if (message.type !== "idle") previous = message
   }
-  el.innerHTML = html.join("") || emptyState()
+  el.innerHTML = [...html, renderDraft()].join("") || emptyState()
   if (follow) scrollBottom()
   renderJump()
 }
@@ -406,6 +451,105 @@ function renderMessageNode(message) {
   }
   node.replaceWith(next)
   if (stick) scrollBottom()
+}
+
+/* ------------------------------ prompt editing ----------------------------- */
+
+function focusEditText() {
+  const textarea = document.querySelector("[data-edit-text]")
+  if (!textarea) return
+  textarea.focus()
+  textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+}
+
+function updateEditRun() {
+  const button = document.querySelector("[data-edit-run]")
+  if (!button || !state.edit) return
+  const reason =
+    runBlockedReason(state.edit.text, state.busy, Boolean(state.edit.files?.length)) ||
+    (state.editRunning ? "The prompt is sending. Wait." : "")
+  button.disabled = Boolean(reason)
+  button.title = reason || "Reset the history to this point and run the prompt"
+}
+
+function openEdit(messageID) {
+  if (state.editRunning) return
+  const message = messageById(messageID)
+  if (!message || message.type !== "user") return
+  const previous = messageById(state.edit?.messageID)
+  state.edit = {
+    messageID,
+    text: message.text || "",
+    files: message.files || [],
+    agents: message.agents || [],
+    skills: message.skills || [],
+  }
+  if (previous && previous.id !== messageID) renderMessageNode(previous)
+  renderMessageNode(message)
+  focusEditText()
+}
+
+function cancelEdit() {
+  const draft = state.edit
+  if (!draft) return
+  state.edit = null
+  const message = messageById(draft.messageID)
+  if (message) {
+    renderMessageNode(message)
+    document.querySelector(`[data-edit="${CSS.escape(draft.messageID)}"]`)?.focus()
+    return
+  }
+  renderTimeline()
+}
+
+async function revertTo(sessionID, messageID) {
+  await api(`/api/session/${sessionID}/revert/stage`, {
+    method: "POST",
+    body: JSON.stringify({ messageID, files: false }),
+  })
+  try {
+    await api(`/api/session/${sessionID}/revert/commit`, { method: "POST" })
+  } catch (error) {
+    await api(`/api/session/${sessionID}/revert`, { method: "DELETE" }).catch(() => {})
+    throw error
+  }
+}
+
+async function runEdit() {
+  const draft = state.edit
+  const sessionID = state.currentId
+  if (!draft || !sessionID || state.editRunning) return
+  if (runBlockedReason(draft.text, state.busy, Boolean(draft.files?.length))) return
+  state.editRunning = true
+  updateEditRun()
+  if (messageById(draft.messageID)) {
+    try {
+      await revertTo(sessionID, draft.messageID)
+    } catch (error) {
+      state.editRunning = false
+      updateEditRun()
+      toast(`Cannot reset the history: ${error.message}`, "error")
+      return
+    }
+  }
+  await loadMessages(sessionID)
+  try {
+    await api(`/api/session/${sessionID}/prompt`, {
+      method: "POST",
+      body: JSON.stringify(promptPayload(draft, draft.text, state.skills)),
+    })
+  } catch (error) {
+    state.editRunning = false
+    loadActive().then(updateEditRun)
+    toast(`The history is reset, but the prompt did not send. ${error.message}`, "error")
+    return
+  }
+  setBusy(true, sessionID)
+  state.edit = null
+  state.editRunning = false
+  renderTimeline(true)
+  scrollBottom()
+  scheduleReload(200)
 }
 
 /* --------------------------------- jump rail -------------------------------- */
@@ -759,6 +903,7 @@ function setBusy(value, sessionID) {
   updateHeader()
   updateStatus()
   if (changed) renderSessions()
+  updateEditRun()
 }
 
 function setConnected(value) {
@@ -946,6 +1091,8 @@ async function selectSession(sessionID) {
   }
   if (target && isOlderThanWeek(target)) state.olderOpen = true
   state.messages = []
+  state.edit = null
+  state.editRunning = false
   state.permissions = []
   state.forms = []
   state.formKey = null
@@ -2388,6 +2535,7 @@ function setSidebar(open) {
 
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
+    if (state.editRunning) return
     if (event.target.closest("[data-older]")) {
       event.stopPropagation()
       toggleOlderSessions()
@@ -2738,6 +2886,21 @@ function wire() {
   })
 
   $("#timeline").addEventListener("click", (event) => {
+    const edit = event.target.closest("[data-edit]")
+    if (edit) {
+      openEdit(edit.dataset.edit)
+      return
+    }
+    const run = event.target.closest("[data-edit-run]")
+    if (run) {
+      runEdit()
+      return
+    }
+    const cancel = event.target.closest("[data-edit-cancel]")
+    if (cancel) {
+      cancelEdit()
+      return
+    }
     const image = event.target.closest("img")
     if (image && image.closest("#timeline")) {
       $("#lightbox-img").src = image.currentSrc || image.src
@@ -2772,6 +2935,26 @@ function wire() {
       const article = reason.closest("article[data-id]")
       const message = messageById(article?.dataset.id)
       if (message) renderMessageNode(message)
+    }
+  })
+
+  $("#timeline").addEventListener("input", (event) => {
+    const textarea = event.target.closest("[data-edit-text]")
+    if (!textarea || !state.edit) return
+    state.edit.text = textarea.value
+    updateEditRun()
+  })
+
+  $("#timeline").addEventListener("keydown", (event) => {
+    if (!event.target.closest("[data-edit-text]")) return
+    if (event.key === "Escape") {
+      event.preventDefault()
+      cancelEdit()
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault()
+      runEdit()
     }
   })
 
