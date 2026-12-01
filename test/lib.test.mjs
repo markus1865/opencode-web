@@ -2,6 +2,8 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {
   ago,
+  contextMeter,
+  contextTokens,
   effortLabel,
   effortOptions,
   escapeHtml,
@@ -44,6 +46,39 @@ test("fmtNum shortens large counts", () => {
   assert.equal(fmtNum(999), "999")
   assert.equal(fmtNum(1200), "1.2k")
   assert.equal(fmtNum(1_200_000), "1.2m")
+})
+
+test("fmtNum drops a trailing zero", () => {
+  assert.equal(fmtNum(200_000), "200k")
+  assert.equal(fmtNum(1_000_000), "1m")
+})
+
+test("contextTokens sums the request and the reply", () => {
+  assert.equal(
+    contextTokens({ input: 100, output: 40, reasoning: 5, cache: { read: 20, write: 5 } }),
+    170,
+  )
+  assert.equal(contextTokens({ cache: { read: 30 } }), 30)
+  assert.equal(contextTokens(null), 0)
+})
+
+test("contextMeter shows the size, the share, and the exact title", () => {
+  const tokens = { input: 45_234, cache: { read: 0, write: 0 } }
+  const html = contextMeter(tokens, 200_000, "Claude Sonnet")
+  assert.match(html, />45\.2k\/200k · 23%</)
+  assert.match(html, /title="45234 of 200000 tokens · 23% · Claude Sonnet"/)
+})
+
+test("contextMeter hides a share it cannot show", () => {
+  assert.equal(contextMeter({ input: 1200 }, 0, "x"), "")
+  assert.equal(contextMeter({ input: 1200 }, null, "x"), "")
+  assert.equal(contextMeter(null, 200_000, "x"), "")
+  assert.equal(contextMeter({ input: 1 }, 200_000, "x"), "")
+})
+
+test("contextMeter marks a high share with a tone", () => {
+  assert.match(contextMeter({ input: 140 }, 200, "m"), /class="context warn"/)
+  assert.match(contextMeter({ input: 180 }, 200, "m"), /class="context bad"/)
 })
 
 test("ago gives a short relative time", () => {

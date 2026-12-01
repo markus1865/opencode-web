@@ -1,5 +1,6 @@
 import {
   ago,
+  contextMeter,
   effortLabel,
   effortOptions,
   escapeHtml as esc,
@@ -73,10 +74,15 @@ function currentModel() {
   return last?.model || null
 }
 
+function modelEntry(model) {
+  if (!model) return null
+  return (
+    state.modelList.find((item) => item.providerID === model.providerID && item.id === model.id) || null
+  )
+}
+
 function modelVariants(model) {
-  if (!model) return []
-  const entry = state.modelList.find((item) => item.providerID === model.providerID && item.id === model.id)
-  return entry?.variants || []
+  return modelEntry(model)?.variants || []
 }
 
 function nodeFrom(html) {
@@ -682,6 +688,14 @@ function usageParts() {
     .join(`<span class="sep">·</span>`)
 }
 
+function contextPart() {
+  const last = [...state.messages]
+    .reverse()
+    .find((message) => message.type === "assistant" && message.tokens)
+  const entry = modelEntry(last?.model) || modelEntry(currentModel())
+  return contextMeter(last?.tokens, entry?.limit?.context, modelName(entry))
+}
+
 function updateStatus() {
   const last = [...state.messages].reverse().find((message) => message.type === "assistant")
   const tokens = last?.tokens ? (last.tokens.input || 0) + (last.tokens.output || 0) : 0
@@ -695,6 +709,8 @@ function updateStatus() {
         : `<span class="idle-dot"></span><span>idle</span>`,
   )
   if (tokens) parts.push(`<span>${fmtNum(tokens)} tok</span>`)
+  const context = contextPart()
+  if (context) parts.push(context)
   const usage = usageParts()
   if (usage) parts.push(usage)
   $("#status").innerHTML = parts.join(`<span class="sep">·</span>`)
@@ -1985,6 +2001,7 @@ async function selectModel(providerID, id) {
     if (session) session.model = ref
     rememberModel(ref)
     updateHeader()
+    updateStatus()
     closeModelMenu()
     toast(`Model: ${model.name || id}`)
   } catch (error) {
