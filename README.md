@@ -37,7 +37,7 @@ Set the variables below to change the default behavior:
 
 ## What it does
 
-1. It lists sessions, including subagent sessions, and shows the full timeline of the selected session. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group.
+1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
@@ -48,6 +48,7 @@ Set the variables below to change the default behavior:
 9. It sends blocking tools to the background.
 10. It has a jump rail on the left to move between your prompts.
 11. It shows the used context and the context window of the model in the status row, before the OpenCode Go usage.
+12. It lets you edit an old prompt. Run resets the session to that point, keeps your files, and sends the edited prompt.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste an
 image into the composer to attach it.

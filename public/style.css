@@ -950,7 +950,7 @@ button {
 
 .msg-edit-text {
   width: 100%;
-  min-height: 58px;
+  min-height: 76px;
   max-height: 280px;
   padding: 7px 9px;
   resize: vertical;
@@ -1002,6 +1002,7 @@ button {
 }
 
 .msg-edit-hint {
+  flex-basis: 100%;
   color: var(--faint);
   font-size: 10.5px;
 }

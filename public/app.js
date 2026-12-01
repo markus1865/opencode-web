@@ -143,7 +143,7 @@ function renderEditForm(draft) {
       <button class="msg-edit-run" data-edit-run ${reason ? "disabled" : ""}
         title="${esc(title)}">run</button>
       <button class="msg-edit-cancel" data-edit-cancel>cancel</button>
-      <span class="msg-edit-hint">Ctrl+Enter to run · Esc to cancel</span>
+      <span class="msg-edit-hint">ctrl+enter run · esc cancel</span>
     </div>
   </div>`
 }
