@@ -10,7 +10,6 @@ import {
   formatDuration,
   fullStamp,
   imageTag,
-  isOlderThanWeek,
   markdown,
   mediaUrl,
   mentionAt,
@@ -88,7 +87,7 @@ const state = {
   recentDirs: [],
   lastModel: null,
   collapsedSessions: new Set(),
-  olderProjects: new Set(),
+  olderOpen: false,
   connected: false,
   stick: true,
   agents: [],
@@ -129,15 +128,6 @@ function baseName(value) {
   if (!value) return ""
   const parts = String(value).split("/").filter(Boolean)
   return parts[parts.length - 1] || String(value)
-}
-
-function sessionProjectKey(session) {
-  return session?.projectID || session?.location?.directory || "other"
-}
-
-function projectLabel(key) {
-  const project = state.projectMap.get(key)
-  return project?.name || baseName(project?.canonical) || baseName(key) || "other"
 }
 
 function nodeFrom(html) {

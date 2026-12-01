@@ -353,10 +353,8 @@ function toggleSessionGroup(sessionID) {
   renderSessions()
 }
 
-function toggleOlderSessions(key) {
-  if (!key) return
-  if (state.olderProjects.has(key)) state.olderProjects.delete(key)
-  else state.olderProjects.add(key)
+function toggleOlderSessions() {
+  state.olderOpen = !state.olderOpen
   renderSessions()
 }
 

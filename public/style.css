@@ -417,30 +417,6 @@ button {
   color: var(--primary);
 }
 
-.project-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  margin-top: 6px;
-  padding: 7px 8px 4px;
-  color: var(--faint);
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.project-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.project-count {
-  color: #4a4a4a;
-  letter-spacing: 0;
-}
-
 .side-label.pinned-label {
   padding-top: 8px;
 }

@@ -46,7 +46,7 @@ variables below to change the default behavior:
 
 ## What it does
 
-1. It lists sessions, including subagent sessions, and sorts them by the last prompt. It groups sessions by project. You can collapse a subagent group. Sessions older than 7 days go under an expandable older group for each project.
+1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. The sidebar shows the 12 most recent sessions. The other sessions go under one expandable older group.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
