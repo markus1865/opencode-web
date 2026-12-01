@@ -514,37 +514,85 @@ function toggleKeys() {
   else closeKeys()
 }
 
-function renderSkillPicker() {
+let skillIndex = 0
+
+function skillSearchMatches() {
   const query = $("#skills-search").value.trim().toLowerCase()
-  const list = $("#skills-list")
-  const skills = state.skills.filter(
+  return state.skills.filter(
     (skill) =>
       !query ||
       skill.id.toLowerCase().includes(query) ||
       skill.name.toLowerCase().includes(query) ||
       skill.description.toLowerCase().includes(query),
   )
+}
+
+function renderSkillPicker() {
+  const list = $("#skills-list")
+  const skills = skillSearchMatches()
   if (!skills.length) {
+    skillIndex = 0
     list.innerHTML = `<div class="keys-empty">no skills</div>`
     return
   }
+  skillIndex = Math.min(skillIndex, skills.length - 1)
   list.innerHTML = skills
     .map(
-      (skill) => `<button class="skill-row" data-skill-id="${esc(skill.id)}" data-skill-name="${esc(skill.name)}">
+      (skill, index) => `<button class="skill-row${index === skillIndex ? " active" : ""}" data-skill-index="${index}" data-skill-id="${esc(skill.id)}" data-skill-name="${esc(skill.name)}">
         <span class="skill-name">${esc(skill.name)}<span class="skill-id">@${esc(skill.id)}</span></span>
         <span class="skill-desc">${esc(skill.description || "")}</span>
         ${skill.autoinvoke ? "" : `<span class="skill-tag">manual</span>`}
       </button>`,
     )
     .join("")
+  list.querySelector(".skill-row.active")?.scrollIntoView({ block: "nearest" })
 }
 
 function openSkills() {
   $("#skills-search").value = ""
-  renderSkillPicker()
+  skillIndex = 0
   $("#skills-wrap").hidden = false
+  renderSkillPicker()
   $("#skills-search").focus()
   loadSkills(currentSession()?.location?.directory || state.recentDirs[0]).then(renderSkillPicker)
+}
+
+function resetSkillSearch() {
+  skillIndex = 0
+  renderSkillPicker()
+}
+
+function moveSkillSelection(step) {
+  const skills = skillSearchMatches()
+  if (!skills.length) return
+  skillIndex = (skillIndex + step + skills.length) % skills.length
+  renderSkillPicker()
+}
+
+function selectSkillRow(index) {
+  const skill = skillSearchMatches()[index]
+  if (!skill) return
+  closeSkills()
+  insertSkillMention(skill.id, skill.name)
+}
+
+function handleSkillSearchKeys(event) {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault()
+    moveSkillSelection(event.key === "ArrowDown" ? 1 : -1)
+    return
+  }
+  if (event.key === "Enter") {
+    event.preventDefault()
+    selectSkillRow(skillIndex)
+    return
+  }
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    closeSkills()
+    $("#input").focus()
+  }
 }
 
 function closeSkills() {

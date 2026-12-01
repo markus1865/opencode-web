@@ -290,6 +290,7 @@ function openStash() {
   }
   renderStash()
   $("#stash-wrap").hidden = false
+  $("#stash-list .stash-row")?.focus()
 }
 
 function closeStash() {
