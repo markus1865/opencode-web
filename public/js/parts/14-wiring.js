@@ -3,6 +3,43 @@ function setSidebar(open) {
   $("#scrim").hidden = !open
 }
 
+function focusSessionRow(row) {
+  if (!row) return
+  row.focus()
+  row.scrollIntoView({ block: "nearest" })
+}
+
+function focusSessionList() {
+  if (window.innerWidth <= 820) setSidebar(true)
+  const list = $("#session-list")
+  const target = list.querySelector("[data-session].current") || list.querySelector("[data-session]")
+  if (target) focusSessionRow(target)
+  else list.focus()
+}
+
+function handleSessionListKeydown(event) {
+  const list = $("#session-list")
+  const rows = [...list.querySelectorAll("[data-session]")]
+  if (!rows.length) return
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault()
+    const step = event.key === "ArrowDown" ? 1 : -1
+    const index = rows.indexOf(event.target.closest("[data-session]"))
+    const edge = event.key === "ArrowDown" ? rows[0] : rows[rows.length - 1]
+    focusSessionRow(index === -1 ? edge : rows[index + step] || rows[index])
+    return
+  }
+  if (event.key === "Home" || event.key === "End") {
+    event.preventDefault()
+    focusSessionRow(event.key === "Home" ? rows[0] : rows[rows.length - 1])
+    return
+  }
+  if (event.key === "Enter" && event.target === list) {
+    event.preventDefault()
+    focusSessionRow(list.querySelector("[data-session].current") || rows[0])
+  }
+}
+
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
     if (state.editRunning) return
@@ -30,6 +67,7 @@ function wire() {
     selectSession(row.dataset.session)
     setSidebar(false)
   })
+  $("#session-list").addEventListener("keydown", handleSessionListKeydown)
 
   $("#new-session").addEventListener("click", () => createSession().catch((error) => toast(error.message, "error")))
   $("#toggle-sidebar").addEventListener("click", () => setSidebar(!$("#sidebar").classList.contains("open")))
@@ -456,6 +494,11 @@ function wire() {
     if (event.altKey && key === "k") {
       event.preventDefault()
       focusSessionSearch()
+      return
+    }
+    if (event.altKey && key === "l") {
+      event.preventDefault()
+      focusSessionList()
       return
     }
     if (event.altKey && key === "n") {

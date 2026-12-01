@@ -222,6 +222,11 @@ button {
   padding: 0 8px 8px;
 }
 
+.session-list:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .session-wrap {
   position: relative;
 }
@@ -274,6 +279,11 @@ button {
 .session.current {
   background: #1a1a1a;
   box-shadow: inset -2px 0 0 var(--primary);
+}
+
+.session:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
 }
 
 .session.sub {
