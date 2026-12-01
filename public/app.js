@@ -67,6 +67,11 @@ const state = {
   olderOpen: false,
   connected: false,
   stick: true,
+  agents: [],
+  olderCursor: null,
+  loadingOlder: false,
+  mcp: [],
+  todosOpen: true,
 }
 
 /* --------------------------------- helpers --------------------------------- */
@@ -157,7 +162,9 @@ function renderUser(message) {
   const edit = editing
     ? ""
     : `<button class="msg-edit" data-edit="${esc(message.id)}"
-      title="Edit and run this prompt again">edit</button>`
+      title="Edit and run this prompt again">edit</button>
+      <button class="msg-edit" data-fork="${esc(message.id)}"
+      title="Fork a new session from the history before this prompt">fork</button>`
   const body = editing
     ? renderEditForm(state.edit)
     : message.text
@@ -427,9 +434,16 @@ function renderTimeline(forceBottom = false) {
     if (rendered) html.push(rendered)
     if (message.type !== "idle") previous = message
   }
-  el.innerHTML = [...html, renderDraft()].join("") || emptyState()
+  const older = state.olderCursor
+    ? `<button class="load-older" data-load-older ${state.loadingOlder ? "disabled" : ""}>${
+        state.loadingOlder ? "loading…" : "load older messages"
+      }</button>`
+    : ""
+  const body = [...html, renderDraft()].join("")
+  el.innerHTML = body ? older + body : emptyState()
   if (follow) scrollBottom()
   renderJump()
+  renderTodos()
 }
 
 function previousMessage(message) {
@@ -454,6 +468,49 @@ function renderMessageNode(message) {
   }
   node.replaceWith(next)
   if (stick) scrollBottom()
+  if (message.type === "assistant") renderTodos()
+}
+
+/* ---------------------------------- todos ---------------------------------- */
+
+function currentTodos() {
+  for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+    const message = state.messages[i]
+    if (message.type !== "assistant") continue
+    const parts = message.content || []
+    for (let j = parts.length - 1; j >= 0; j -= 1) {
+      const part = parts[j]
+      if (part?.type !== "tool" || !/todo/i.test(part.name || "")) continue
+      const todos = part.state?.input?.todos
+      if (Array.isArray(todos)) return todos
+    }
+  }
+  return []
+}
+
+function renderTodos() {
+  const el = $("#todos")
+  const todos = currentTodos()
+  const done = todos.filter((todo) => todo.status === "completed" || todo.status === "cancelled").length
+  if (!todos.length || done === todos.length) {
+    el.hidden = true
+    el.innerHTML = ""
+    return
+  }
+  const marks = { completed: "✓", in_progress: "•", cancelled: "×" }
+  const items = state.todosOpen
+    ? `<ul class="todo-list">${todos
+        .map(
+          (todo) => `<li class="todo ${esc(todo.status || "pending")}">
+            <span class="todo-mark">[${marks[todo.status] || " "}]</span>
+            <span class="todo-text">${esc(todo.content || todo.text || "")}</span>
+          </li>`,
+        )
+        .join("")}</ul>`
+    : ""
+  el.innerHTML = `<button class="todo-head" data-todos-toggle>${state.todosOpen ? "▾" : "▸"} todos
+    <span class="muted">${done}/${todos.length}</span></button>${items}`
+  el.hidden = false
 }
 
 /* ------------------------------ prompt editing ----------------------------- */
@@ -828,6 +885,14 @@ function updateHeader() {
     effort.hidden = true
   }
   const lastAssistant = [...state.messages].reverse().find((message) => message.type === "assistant")
+  const agentPill = $("#agent-pill")
+  if (state.currentId && state.agents.length) {
+    agentPill.textContent = titleCase(currentAgent())
+    agentPill.hidden = false
+  } else {
+    agentPill.hidden = true
+  }
+  $("#changes-pill").hidden = !state.currentId
   const runningTool = lastAssistant?.content?.some(
     (part) => part.type === "tool" && part.state?.status === "running",
   )
@@ -885,6 +950,8 @@ function updateStatus() {
         : `<span class="idle-dot"></span><span>idle</span>`,
   )
   if (tokens) parts.push(`<span>${fmtNum(tokens)} tok</span>`)
+  const cost = currentSession()?.cost
+  if (cost > 0) parts.push(`<span title="Session cost">$${cost.toFixed(cost < 1 ? 3 : 2)}</span>`)
   const context = contextPart()
   if (context) parts.push(context)
   const usage = usageParts()
@@ -1039,13 +1106,99 @@ async function loadMessages(sessionID) {
   try {
     const body = await api(`/api/session/${sessionID}/message?limit=200&order=desc`)
     if (token !== state.loadToken || state.currentId !== sessionID) return
-    state.messages = (body.data || []).slice().reverse()
-    renderTimeline(true)
+    const fresh = (body.data || []).slice().reverse()
+    const oldest = fresh[0]?.time?.created
+    const loadedOlder = Boolean(state.loadedOlder && state.messages.length)
+    if (loadedOlder && oldest !== undefined) {
+      const ids = new Set(fresh.map((message) => message.id))
+      const kept = state.messages.filter(
+        (message) => !ids.has(message.id) && (message.time?.created || 0) < oldest,
+      )
+      state.messages = [...kept, ...fresh]
+    } else {
+      state.messages = fresh
+      state.olderCursor = fresh.length >= 200 ? body.cursor?.next || null : null
+    }
+    renderTimeline(!loadedOlder)
     updateHeader()
     updateStatus()
     if (state.active.has(sessionID)) setBusy(true, sessionID)
   } catch (error) {
     toast(error.message, "error")
+  }
+}
+
+async function loadOlderMessages() {
+  const sessionID = state.currentId
+  const cursor = state.olderCursor
+  if (!sessionID || !cursor || state.loadingOlder) return
+  state.loadingOlder = true
+  renderTimeline()
+  const el = $("#timeline")
+  const fromBottom = el.scrollHeight - el.scrollTop
+  try {
+    const body = await api(
+      `/api/session/${sessionID}/message?limit=200&cursor=${encodeURIComponent(cursor)}`,
+    )
+    if (state.currentId !== sessionID) return
+    const older = (body.data || []).slice().reverse()
+    const ids = new Set(state.messages.map((message) => message.id))
+    state.messages = [...older.filter((message) => !ids.has(message.id)), ...state.messages]
+    state.olderCursor = older.length >= 200 ? body.cursor?.next || null : null
+    state.loadedOlder = true
+  } catch (error) {
+    toast(error.message, "error")
+  } finally {
+    state.loadingOlder = false
+    if (state.currentId === sessionID) {
+      state.stick = false
+      renderTimeline()
+      el.scrollTop = el.scrollHeight - fromBottom
+    }
+  }
+}
+
+function locationQuery(directory) {
+  const params = new URLSearchParams()
+  if (directory) params.set("location[directory]", directory)
+  return params.toString() ? `?${params}` : ""
+}
+
+async function loadAgents(directory) {
+  try {
+    const body = await api(`/api/agent${locationQuery(directory)}`)
+    const list = body.data || body
+    if (!Array.isArray(list)) return
+    state.agents = list.filter((agent) => agent.mode !== "subagent" && !agent.hidden)
+  } catch {
+    state.agents = []
+  }
+  updateHeader()
+}
+
+async function loadMcp() {
+  try {
+    const body = await api(`/api/mcp${locationQuery(currentSession()?.location?.directory)}`)
+    state.mcp = body.data || []
+  } catch {
+    state.mcp = []
+  }
+  renderMcp()
+}
+
+async function refreshSession(sessionID) {
+  if (!sessionID) return
+  try {
+    const body = await api(`/api/session/${sessionID}`)
+    const fresh = body.data || body
+    const index = state.sessions.findIndex((item) => item.id === sessionID)
+    if (index !== -1 && fresh?.id) state.sessions[index] = { ...state.sessions[index], ...fresh }
+    if (sessionID === state.currentId) {
+      updateHeader()
+      updateStatus()
+    }
+  } catch {
+    /* ignore */
   }
 }
 
@@ -1090,6 +1243,11 @@ async function selectSession(sessionID) {
   }
   if (target && isOlderThanWeek(target)) state.olderOpen = true
   state.messages = []
+  state.olderCursor = null
+  state.loadedOlder = false
+  state.loadingOlder = false
+  closeAgentMenu()
+  closeDiff()
   state.edit = null
   state.editRunning = false
   state.permissions = []
@@ -1115,6 +1273,8 @@ async function selectSession(sessionID) {
     loadForms(sessionID),
     loadCommands(session?.location?.directory),
     loadSkills(session?.location?.directory),
+    loadAgents(session?.location?.directory),
+    loadMcp(),
   ])
   if (token !== state.selectToken) return
   updateHeader()
@@ -1240,7 +1400,10 @@ function handleEvent(event) {
       type === "session.idle"
     ) {
       setBusy(false, sessionID)
-      if (type === "session.execution.succeeded" || type === "session.execution.failed") loadLimits()
+      if (type === "session.execution.succeeded" || type === "session.execution.failed") {
+        loadLimits()
+        refreshSession(sessionID)
+      }
       if (sessionID === state.currentId) scheduleReload(120)
     }
     if (sessionID !== state.currentId) return
@@ -1485,8 +1648,13 @@ const LOCAL_COMMANDS = [
   { name: "new", description: "create a new session" },
   { name: "model", description: "select the model" },
   { name: "effort", description: "select the effort level" },
+  { name: "agent", description: "select the agent" },
   { name: "stop", description: "interrupt the current run" },
   { name: "background", description: "send blocking tools to the background" },
+  { name: "compact", description: "compact the session history" },
+  { name: "fork", description: "fork the current session" },
+  { name: "diff", description: "show the files this session changed" },
+  { name: "mcp", description: "show the MCP server status" },
   { name: "rename", description: "rename the current session" },
   { name: "delete", description: "delete the current session" },
   { name: "dir", description: "change the working directory" },
@@ -1531,6 +1699,21 @@ function runLocalCommand(name) {
       return true
     case "background":
       sendToBackground()
+      return true
+    case "agent":
+      if (state.currentId) openAgentMenu()
+      return true
+    case "compact":
+      compactSession(state.currentId)
+      return true
+    case "fork":
+      forkSession(state.currentId)
+      return true
+    case "diff":
+      openDiff()
+      return true
+    case "mcp":
+      openMcpMenu()
       return true
     case "rename":
       if (state.currentId) openSessionDialog("rename", state.currentId)
@@ -1882,6 +2065,8 @@ const HOTKEYS = [
   { combo: "Ctrl B", action: "Send blocking tools to the background", group: "session" },
   { combo: "Ctrl M", action: "Select the model", group: "model" },
   { combo: "Alt E", action: "Cycle the effort level", group: "model" },
+  { combo: "Alt A", action: "Cycle the agent", group: "model" },
+  { combo: "Alt D", action: "Show the changed files", group: "session" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },
   { combo: "Enter", action: "Send the prompt", group: "prompt" },
   { combo: "Shift Enter", action: "New line", group: "prompt" },
@@ -2245,6 +2430,221 @@ async function selectEffort(variant) {
   }
 }
 
+/* ---------------------------------- agents --------------------------------- */
+
+function currentAgent() {
+  const session = currentSession()
+  if (session?.agent) return session.agent
+  const last = [...state.messages].reverse().find((message) => message.type === "assistant" && message.agent)
+  return last?.agent || state.agents[0]?.id || "build"
+}
+
+function renderAgentMenu() {
+  const active = currentAgent()
+  $("#agent-menu").innerHTML = state.agents
+    .map(
+      (agent) => `<button class="effort-item ${agent.id === active ? "current" : ""}" data-agent="${esc(
+        agent.id,
+      )}" title="${esc(agent.description || "")}">
+        <span class="effort-check">${agent.id === active ? "✓" : ""}</span>
+        <span>${esc(agent.name || titleCase(agent.id))}</span>
+      </button>`,
+    )
+    .join("")
+}
+
+function openAgentMenu() {
+  if (!state.currentId || !state.agents.length) return
+  closeModelMenu()
+  closeEffortMenu()
+  renderAgentMenu()
+  $("#agent-menu").hidden = false
+}
+
+function closeAgentMenu() {
+  $("#agent-menu").hidden = true
+}
+
+function toggleAgentMenu() {
+  if ($("#agent-menu").hidden) openAgentMenu()
+  else closeAgentMenu()
+}
+
+function cycleAgent() {
+  if (!state.agents.length) return
+  const index = state.agents.findIndex((agent) => agent.id === currentAgent())
+  selectAgent(state.agents[(index + 1) % state.agents.length].id)
+}
+
+async function selectAgent(agentID) {
+  if (!state.currentId) return
+  if (currentAgent() === agentID) {
+    closeAgentMenu()
+    return
+  }
+  try {
+    await api(`/api/session/${state.currentId}/agent`, {
+      method: "POST",
+      body: JSON.stringify({ agent: agentID }),
+    })
+    const session = currentSession()
+    if (session) session.agent = agentID
+    closeAgentMenu()
+    updateHeader()
+    const agent = state.agents.find((item) => item.id === agentID)
+    toast(`Agent: ${agent?.name || titleCase(agentID)}`)
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
+/* ------------------------------- fork, compact ------------------------------ */
+
+async function forkSession(sessionID, before = null) {
+  if (!sessionID) return
+  try {
+    const body = await api(`/api/session/${sessionID}/fork`, {
+      method: "POST",
+      body: JSON.stringify(before ? { before } : {}),
+    })
+    const session = body.data || body
+    if (!session?.id) throw new Error("session was not forked")
+    const prompt = before ? messageById(before) : null
+    await loadSessions(false)
+    if (!state.sessions.some((item) => item.id === session.id)) state.sessions.unshift(session)
+    await selectSession(session.id)
+    if (prompt?.text) {
+      const input = $("#input")
+      input.value = prompt.text
+      autoGrow()
+      input.focus()
+    }
+    toast("Session forked")
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
+async function compactSession(sessionID) {
+  if (!sessionID) return
+  try {
+    await api(`/api/session/${sessionID}/compact`, { method: "POST", body: JSON.stringify({}) })
+    toast("Compaction queued")
+    if (sessionID === state.currentId) scheduleReload(300)
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
+/* ----------------------------------- diff ---------------------------------- */
+
+function patchHtml(patch) {
+  return patch
+    .split("\n")
+    .filter((line) => !/^(diff --git|index |--- |\+\+\+ |===)/.test(line))
+    .map((line) => {
+      const kind = line.startsWith("@@")
+        ? "hunk"
+        : line.startsWith("+")
+          ? "add"
+          : line.startsWith("-")
+            ? "del"
+            : ""
+      return `<div class="diff-line ${kind}">${esc(line) || " "}</div>`
+    })
+    .join("")
+}
+
+async function openDiff() {
+  const sessionID = state.currentId
+  if (!sessionID) return
+  closeAgentMenu()
+  $("#diff-wrap").hidden = false
+  $("#diff-summary").textContent = ""
+  const list = $("#diff-list")
+  list.innerHTML = `<div class="keys-empty">loading…</div>`
+  try {
+    const [first, last] = await Promise.all([
+      api(`/api/session/${sessionID}/message?type=user&order=asc&limit=1`),
+      api(`/api/session/${sessionID}/message?type=user&order=desc&limit=1`),
+    ])
+    const from = first.data?.[0]?.id
+    const to = last.data?.[0]?.id
+    if (!from) {
+      list.innerHTML = `<div class="keys-empty">no changes</div>`
+      return
+    }
+    const params = new URLSearchParams({ from, context: "3" })
+    if (to && to !== from) params.set("to", to)
+    const body = await api(`/api/session/${sessionID}/diff?${params}`)
+    if (state.currentId !== sessionID || $("#diff-wrap").hidden) return
+    const files = body.data || []
+    if (!files.length) {
+      list.innerHTML = `<div class="keys-empty">no changes</div>`
+      return
+    }
+    const adds = files.reduce((sum, file) => sum + (file.additions || 0), 0)
+    const dels = files.reduce((sum, file) => sum + (file.deletions || 0), 0)
+    $("#diff-summary").textContent = `${files.length} file${files.length === 1 ? "" : "s"} · +${adds} −${dels}`
+    list.innerHTML = files
+      .map(
+        (file) => `<details class="diff-file" ${files.length <= 3 ? "open" : ""}>
+          <summary>
+            <span class="diff-status ${esc(file.status)}">${esc(file.status[0].toUpperCase())}</span>
+            <span class="diff-name">${esc(file.file)}</span>
+            <span class="diff-count"><span class="add">+${file.additions}</span> <span class="del">−${file.deletions}</span></span>
+          </summary>
+          <div class="diff-patch">${patchHtml(file.patch || "")}${
+            file.more ? `<div class="diff-line hunk">… patch truncated</div>` : ""
+          }</div>
+        </details>`,
+      )
+      .join("")
+  } catch (error) {
+    list.innerHTML = `<div class="keys-empty">${esc(error.message)}</div>`
+  }
+}
+
+function closeDiff() {
+  $("#diff-wrap").hidden = true
+}
+
+/* ----------------------------------- mcp ----------------------------------- */
+
+function renderMcp() {
+  const button = $("#mcp-btn")
+  if (!state.mcp.length) {
+    button.hidden = true
+    $("#mcp-menu").hidden = true
+    return
+  }
+  const connected = state.mcp.filter((server) => server.status?.status === "connected").length
+  const failed = state.mcp.some((server) => ["failed", "needs_auth"].includes(server.status?.status))
+  button.textContent = `mcp ${connected}/${state.mcp.length}`
+  button.className = `mcp-btn${failed ? " bad" : connected === state.mcp.length ? " ok" : ""}`
+  button.hidden = false
+  $("#mcp-menu").innerHTML = state.mcp
+    .map((server) => {
+      const status = server.status?.status || "unknown"
+      return `<div class="mcp-row">
+        <span class="mcp-dot ${esc(status)}"></span>
+        <span class="mcp-name">${esc(server.title || server.name)}</span>
+        <span class="mcp-status">${esc(status.replace("_", " "))}</span>
+        ${server.status?.error ? `<div class="mcp-error">${esc(server.status.error)}</div>` : ""}
+      </div>`
+    })
+    .join("")
+}
+
+function openMcpMenu() {
+  if (!state.mcp.length) {
+    toast("No MCP servers")
+    return
+  }
+  if (window.innerWidth <= 820) setSidebar(true)
+  $("#mcp-menu").hidden = false
+}
+
 /* ------------------------------ session actions ----------------------------- */
 
 let sessionMenuTarget = null
@@ -2255,7 +2655,7 @@ function openSessionMenu(sessionID, anchor) {
   sessionMenuTarget = sessionID
   const menu = $("#session-menu")
   const rect = anchor.getBoundingClientRect()
-  menu.style.top = `${Math.min(Math.round(rect.bottom + 4), window.innerHeight - 88)}px`
+  menu.style.top = `${Math.min(Math.round(rect.bottom + 4), window.innerHeight - 150)}px`
   menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`
   menu.hidden = false
 }
@@ -2644,12 +3044,46 @@ function wire() {
     if (!event.target.closest(".effort-wrap")) closeEffortMenu()
   })
 
+  $("#agent-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleAgentMenu()
+  })
+  $("#agent-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-agent]")
+    if (item) selectAgent(item.dataset.agent)
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".agent-wrap")) closeAgentMenu()
+  })
+
+  $("#changes-pill").addEventListener("click", openDiff)
+  $("#diff-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#diff-wrap")) closeDiff()
+  })
+
+  $("#mcp-btn").addEventListener("click", (event) => {
+    event.stopPropagation()
+    $("#mcp-menu").hidden = !$("#mcp-menu").hidden
+  })
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#mcp-menu") && !event.target.closest("#mcp-btn")) $("#mcp-menu").hidden = true
+  })
+
+  $("#todos").addEventListener("click", (event) => {
+    if (!event.target.closest("[data-todos-toggle]")) return
+    state.todosOpen = !state.todosOpen
+    renderTodos()
+  })
+
   $("#session-menu").addEventListener("click", (event) => {
     const action = event.target.closest("[data-action]")
     if (!action) return
     const sessionID = sessionMenuTarget
     closeSessionMenu()
-    if (sessionID) openSessionDialog(action.dataset.action, sessionID)
+    if (!sessionID) return
+    if (action.dataset.action === "fork") forkSession(sessionID)
+    else if (action.dataset.action === "compact") compactSession(sessionID)
+    else openSessionDialog(action.dataset.action, sessionID)
   })
 
   $("#session-list").addEventListener("scroll", closeSessionMenu)
@@ -2882,6 +3316,17 @@ function wire() {
       cycleEffort()
       return
     }
+    if (event.altKey && key === "a") {
+      event.preventDefault()
+      cycleAgent()
+      return
+    }
+    if (event.altKey && !event.shiftKey && key === "d") {
+      event.preventDefault()
+      if ($("#diff-wrap").hidden) openDiff()
+      else closeDiff()
+      return
+    }
     if (event.altKey && key === "s") {
       event.preventDefault()
       toggleSkills()
@@ -2892,6 +3337,15 @@ function wire() {
     const edit = event.target.closest("[data-edit]")
     if (edit) {
       openEdit(edit.dataset.edit)
+      return
+    }
+    const fork = event.target.closest("[data-fork]")
+    if (fork) {
+      forkSession(state.currentId, fork.dataset.fork)
+      return
+    }
+    if (event.target.closest("[data-load-older]")) {
+      loadOlderMessages()
       return
     }
     const run = event.target.closest("[data-edit-run]")
@@ -3015,6 +3469,9 @@ function wire() {
       setSidebar(false)
       closeModelMenu()
       closeEffortMenu()
+      closeAgentMenu()
+      closeDiff()
+      $("#mcp-menu").hidden = true
       closeSessionMenu()
       closeSessionDialog()
       closeKeys()
@@ -3035,6 +3492,7 @@ function wire() {
     loadActive()
     loadQuestions()
     loadSessions(false)
+    loadMcp()
   }, 10_000)
 
   setInterval(() => {
@@ -3062,6 +3520,7 @@ async function boot() {
   await loadLimits()
   await loadCommands()
   await loadSkills()
+  if (!state.currentId) await Promise.all([loadAgents(), loadMcp()])
   await loadSessions(true)
   await loadQuestions()
   if (!state.lastModel) {

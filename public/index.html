@@ -25,6 +25,13 @@
                 <div id="dir-list"></div>
               </div>
             </div>
+            <button class="pill changes-pill" id="changes-pill" hidden title="Show the files this session changed">
+              changes
+            </button>
+            <div class="agent-wrap">
+              <button class="pill agent-pill" id="agent-pill" hidden title="Select agent (Alt+A cycles)"></button>
+              <div class="effort-menu agent-menu" id="agent-menu" hidden></div>
+            </div>
             <div class="model-wrap">
               <button class="pill" id="model-pill" hidden title="Select model"></button>
               <div class="model-menu" id="model-menu" hidden>
@@ -56,6 +63,7 @@
         </div>
 
         <footer class="composer" id="composer">
+          <div class="todos" id="todos" hidden></div>
           <div class="attachments" id="attachments"></div>
           <div class="composer-box">
             <span class="prompt-sign">›</span>
@@ -101,6 +109,8 @@
         <div class="session-list" id="session-list"></div>
         <div class="side-foot">
           <span class="conn" id="conn"><i></i><span>connecting</span></span>
+          <button class="mcp-btn" id="mcp-btn" hidden title="MCP servers"></button>
+          <div class="mcp-menu" id="mcp-menu" hidden></div>
         </div>
       </aside>
     </div>
@@ -138,7 +148,16 @@
 
     <div class="session-menu" id="session-menu" hidden>
       <button data-action="rename">rename</button>
+      <button data-action="fork">fork</button>
+      <button data-action="compact">compact</button>
       <button data-action="delete">delete</button>
+    </div>
+
+    <div class="keys-wrap" id="diff-wrap" hidden>
+      <div class="keys diff">
+        <div class="keys-head">changes <span class="muted" id="diff-summary"></span></div>
+        <div class="keys-list diff-list" id="diff-list"></div>
+      </div>
     </div>
 
     <div class="dialog-wrap" id="session-dialog" hidden>
