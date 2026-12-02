@@ -159,8 +159,8 @@ function renderPromptMenu() {
       }
       if (item.kind === "skill") {
         return `<button class="prompt-item skill${active}" data-index="${index}">
-          <span class="prompt-name">${esc(item.name)}</span>
-          <span class="prompt-desc">${esc(item.description || item.id)}</span>
+          <span class="prompt-name">@${esc(item.id)}${item.name !== item.id ? ` · ${esc(item.name)}` : ""}</span>
+          <span class="prompt-desc">${esc(item.description || "")}</span>
           <span class="prompt-tag">skill</span>
         </button>`
       }
@@ -197,8 +197,7 @@ function currentSession() {
   return state.sessions.find((item) => item.id === state.currentId) || null
 }
 
-async function fetchFileItems(query) {
-  const directory = currentSession()?.location?.directory || state.recentDirs[0] || ""
+async function fetchFileItems(query, directory = currentSession()?.location?.directory || state.recentDirs[0] || "") {
   let body
   if (query) {
     const params = new URLSearchParams({ query, type: "file", limit: "20" })
@@ -227,14 +226,13 @@ function skillMatches(query) {
 
 async function searchMentions(query, start, end, token) {
   const parsed = mentionQuery(query)
-  const skills = skillMatches(parsed.path).map((skill) => ({ kind: "skill", ...skill }))
-  let files = []
-  try {
-    files = await fetchFileItems(parsed.path)
-  } catch {
-    /* keep the skills */
-  }
-  if (token !== state.promptToken) return
+  const directory = currentSession()?.location?.directory || state.recentDirs[0] || ""
+  const [, files] = await Promise.all([
+    loadSkills(directory),
+    fetchFileItems(parsed.path, directory).catch(() => []),
+  ])
+  if (token !== state.promptToken || directory !== (currentSession()?.location?.directory || state.recentDirs[0] || "")) return
+  const skills = parsed.range ? [] : skillMatches(parsed.path).map((skill) => ({ kind: "skill", ...skill }))
   const items = [...skills, ...files]
   if (items.length) openPromptMenu("mention", items, { start, end, range: parsed.range })
   else closePromptMenu()
@@ -297,13 +295,14 @@ function insertMention(path) {
 
 function syncSkillMentions() {
   const text = $("#input").value
-  const next = state.skillMentions.filter((skill) => text.includes(`@${skill.id}`))
+  const next = state.skillMentions.filter((skill) => skillMention(text, skill.id))
   if (next.length === state.skillMentions.length) return
   state.skillMentions = next
   renderAttachments()
 }
 
-function insertSkillMention(id, name) {  const prompt = state.prompt
+function insertSkillMention(id, name) {
+  const prompt = state.prompt
   const input = $("#input")
   const token = `@${id}`
   const value = input.value
@@ -400,10 +399,9 @@ function collectMentions(text) {
 function collectSkillMentions(text) {
   const skills = []
   for (const skill of state.skillMentions) {
-    const token = `@${skill.id}`
-    const start = text.indexOf(token)
-    if (start === -1) continue
-    skills.push({ id: skill.id, mention: { start, end: start + token.length, text: token } })
+    const mention = skillMention(text, skill.id)
+    if (!mention) continue
+    skills.push({ id: skill.id, mention })
   }
   return skills
 }
@@ -451,6 +449,7 @@ const HOTKEYS = [
   { combo: "Ctrl K", action: "Open the command palette in browsers that allow it", group: "general" },
   { combo: "Alt K", action: "Focus the session search", group: "general" },
   { combo: "Alt B", action: "Show or hide the sidebar", group: "general" },
+  { combo: "Alt Shift O", action: "Open the working directory picker", group: "general" },
   { combo: "Alt L", action: "Focus the session list", group: "session" },
   { combo: "Alt N", action: "Create a new session", group: "session" },
   { combo: "Alt R", action: "Rename the current session", group: "session" },
@@ -464,8 +463,9 @@ const HOTKEYS = [
   { combo: "Alt W", action: "Close the current tab", group: "session" },
   { combo: "Ctrl B", action: "Send blocking tools to the background", group: "session" },
   { combo: "Ctrl M", action: "Select the model", group: "model" },
-  { combo: "Alt E", action: "Cycle the effort level", group: "model" },
-  { combo: "Alt A", action: "Cycle the agent", group: "model" },
+  { combo: "Alt E", action: "Open the effort picker", group: "model" },
+  { combo: "Alt Shift E", action: "Open the effort picker (browser menu alternative)", group: "model" },
+  { combo: "Alt A", action: "Open the agent picker", group: "model" },
   { combo: "Alt D", action: "Show the changed files", group: "session" },
   { combo: "Alt P", action: "Focus the prompt", group: "prompt" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },
@@ -475,7 +475,7 @@ const HOTKEYS = [
   { combo: "Shift Enter", action: "New line", group: "prompt" },
   { combo: "Up / Down", action: "Recall the prompt history, or move in a menu", group: "prompt" },
   { combo: "/", action: "List commands", group: "prompt" },
-  { combo: "@", action: "Mention a file", group: "prompt" },
+  { combo: "@", action: "Mention a file or skill", group: "prompt" },
   { combo: "Tab", action: "Complete a menu item", group: "prompt" },
   { combo: "Esc", action: "Close a menu or dialog", group: "general" },
 ]
@@ -555,12 +555,14 @@ function renderSkillPicker() {
 }
 
 function openSkills() {
+  closePromptMenu()
   $("#skills-search").value = ""
   skillIndex = 0
   $("#skills-wrap").hidden = false
+  const loading = loadSkills()
   renderSkillPicker()
   $("#skills-search").focus()
-  loadSkills(currentSession()?.location?.directory || state.recentDirs[0]).then(renderSkillPicker)
+  return loading
 }
 
 function resetSkillSearch() {
@@ -615,15 +617,5 @@ function focusSessionSearch() {
   const search = $("#session-search")
   search.focus()
   search.select()
-}
-
-function cycleEffort() {
-  const model = currentModel()
-  if (!model) return
-  const options = effortOptions(modelVariants(model).map((variant) => variant.id))
-  if (!options.length) return
-  const active = model.variant || "default"
-  const index = options.indexOf(active)
-  selectEffort(options[(index + 1) % options.length])
 }
 

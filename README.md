@@ -75,7 +75,7 @@ The client has a dark theme and a light theme:
 ## Screenshot
 
 1. Run `npm run screenshot`.
-2. The script uses fictional data and writes `docs/screenshot.png`, `docs/settings.png`, and `docs/light.png`.
+2. The script uses fictional data and writes `docs/screenshot.png`, `docs/settings.png`, `docs/light.png`, and `docs/mentions.png`.
 3. It needs Chromium. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## What it does
@@ -86,13 +86,13 @@ The client has a dark theme and a light theme:
 4. It shows user attachments, generated images, and markdown images.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.
 6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
-7. It runs `/` commands and attaches `@` files and `@` skills. Add a line range with `@file#20-45`.
+7. It runs `/` commands and attaches `@` files and `@` skills. Type `@` to search files and skills in the active session's working directory; use arrow keys and Enter or Tab to select. Skills show their exact `@skill-id` and display name, and selection attaches that ID to the prompt. Discovery comes from OpenCode, including `.opencode/skills`, `.claude/skills`, `.agents/skills`, ancestor directories, and configured sources. Add a file line range with `@file#20-45`.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
 9. It sends blocking tools to the background.
 10. It has a jump rail on the left to move between your prompts.
 11. It shows the used context and the context window of the model in the status row, before the OpenCode Go usage.
 12. It lets you edit an old prompt. Run resets the session to that point, keeps your files, and sends the edited prompt.
-13. It lets you pick the agent from the agent pill. Alt+A cycles the agents.
+13. It lets you pick an agent from the agent pill or with Alt+A; the picker discovers visible agents for the active session's working directory. Pick reasoning effort from its pill or with Alt+E when the model supports it. These shortcuts open the picker without changing the current choice. If the browser intercepts Alt+E for its Edit menu, try Alt+Shift+E, click the effort pill, or run `/effort`. A model without effort variants shows an explanation instead of an empty picker. Use Up/Down or Home/End to move, Enter to select, and Escape to close and return focus to the pill.
 14. It shows the files the session changed. Click `changes` or press Alt+D.
 15. It shows the current todo list above the composer while items are open.
 16. It forks a session from the session menu, or from a prompt with `fork`. A prompt fork copies the history before that prompt and puts the prompt in the composer.
@@ -104,12 +104,16 @@ The client has a dark theme and a light theme:
 22. It keeps session tabs. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Scroll the tab bar with the mouse wheel over it. A faded edge shows that more tabs are out of view. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
-25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
+25. It shows the Git branch above the status line and the review base in the changes view. Click the directory or press Alt+Shift+O to open its menu, which has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
 26. The top bar turns orange while any session works. A second bar shows large vertical orange and black zebra stripes while the open session thinks, then goes blank. One stripe is as high as the bar. Its width is the bar height times the `stripeRatio` value. The default ratio is 3, so each band is three times as wide as the bar is high. Both bars turn solid yellow while a session waits for an answer, and the session row and its tab turn yellow. The heights of both bars and the stripe ratio are configurable. The gear button opens the client settings.
 27. It shows a desktop notification when a background session finishes, and when a background session asks for permission. Click the notification to open that session. A session that you look at does not raise a notification. A hidden page still notifies for the open session. The setting name is `desktopNotifications`, and the settings panel calls it desktop notifications. The browser asks for permission when you save the setting with the toggle on. The client cannot notify when the browser permission is not granted.
 28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
 29. It has a dark theme and a light theme. Choose the theme in the settings panel. The choice stays in the browser and applies before the first paint, so the page does not flash.
 30. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
+
+The `@` menu lists matching skills and files:
+
+![skill and file mentions](docs/mentions.png)
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.

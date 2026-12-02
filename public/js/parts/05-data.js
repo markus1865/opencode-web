@@ -83,25 +83,32 @@ async function loadCommands(directory) {
   }
 }
 
-async function loadSkills(directory) {
+async function loadSkills(directory = currentSession()?.location?.directory || state.recentDirs[0]) {
+  const location = directory || ""
   const token = ++state.skillLoadToken
+  if (state.skillDirectory !== location) state.skills = []
+  state.skillDirectory = location
   try {
     const params = new URLSearchParams()
-    if (directory) params.set("location[directory]", directory)
+    if (location) params.set("location[directory]", location)
     const body = await api(`/api/skill${params.toString() ? `?${params}` : ""}`)
-    if (token !== state.skillLoadToken) return
+    if (token !== state.skillLoadToken) return []
     const list = body.data || body
-    if (!Array.isArray(list)) return
-    state.skills = list.map((skill) => ({
-      id: skill.id,
-      name: skill.name || skill.id,
-      description: skill.description || "",
-      autoinvoke: skill.autoinvoke !== false,
-      path: skill.path,
-    }))
+    state.skills = (Array.isArray(list) ? list : [])
+      .filter((skill) => typeof skill?.id === "string" && skill.id)
+      .map((skill) => ({
+        id: skill.id,
+        name: skill.name || skill.id,
+        description: skill.description || "",
+        autoinvoke: skill.autoinvoke !== false,
+        path: skill.path,
+      }))
   } catch {
-    /* ignore */
+    if (token !== state.skillLoadToken) return []
+    state.skills = []
   }
+  if (!$("#skills-wrap").hidden) renderSkillPicker()
+  return state.skills
 }
 
 async function loadQuestions() {
@@ -191,16 +198,36 @@ function locationQuery(directory) {
   return params.toString() ? `?${params}` : ""
 }
 
-async function loadAgents(directory) {
+async function loadAgents(directory = currentSession()?.location?.directory || state.recentDirs[0]) {
+  const location = directory || ""
+  const token = ++state.agentLoadToken
+  const sessionID = state.currentId
+  const activeDirectory = currentSession()?.location?.directory
+  const isCurrent = () =>
+    token === state.agentLoadToken && sessionID === state.currentId &&
+    activeDirectory === currentSession()?.location?.directory
+  if (state.agentDirectory !== location) {
+    state.agents = []
+    if (!$("#agent-menu").hidden) renderAgentMenu()
+    updateHeader()
+  }
+  state.agentDirectory = location
   try {
-    const body = await api(`/api/agent${locationQuery(directory)}`)
+    const body = await api(`/api/agent${locationQuery(location)}`)
+    if (!isCurrent()) return []
     const list = body.data || body
-    if (!Array.isArray(list)) return
-    state.agents = list.filter((agent) => agent.mode !== "subagent" && !agent.hidden)
+    state.agents = (Array.isArray(list) ? list : []).filter(
+      (agent) =>
+        typeof agent?.id === "string" && agent.id && !agent.hidden &&
+        (!agent.mode || agent.mode === "primary" || agent.mode === "all"),
+    )
   } catch {
+    if (!isCurrent()) return []
     state.agents = []
   }
+  if (!$("#agent-menu").hidden) renderAgentMenu()
   updateHeader()
+  return state.agents
 }
 
 async function loadMcp() {
@@ -332,6 +359,10 @@ async function refreshSession(sessionID) {
     const index = state.sessions.findIndex((item) => item.id === sessionID)
     if (index !== -1 && fresh?.id) state.sessions[index] = { ...state.sessions[index], ...fresh }
     if (sessionID === state.currentId) {
+      if (fresh?.id && fresh.location?.directory !== state.agentDirectory) {
+        await loadAgents(fresh.location?.directory)
+        if (sessionID !== state.currentId) return
+      }
       state.revert = fresh?.revert || null
       renderUndo()
       renderTabs()

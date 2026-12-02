@@ -29,7 +29,7 @@ function chartImage() {
     <text x="36" y="42" fill="#8a8a8a" font-family="${SANS}" font-size="13" letter-spacing="1.6">WEEKLY ORDERS</text>
     <text x="864" y="42" fill="#8a8a8a" font-family="${SANS}" font-size="13" text-anchor="end">Nov 25 – Dec 1</text>
     <text x="36" y="108" fill="#f2f2f2" font-family="${SANS}" font-size="56" font-weight="600">1,284</text>
-    <text x="200" y="108" fill="#8a8a8a" font-family="${SANS}" font-size="18">orders</text>
+    <text x="240" y="108" fill="#8a8a8a" font-family="${SANS}" font-size="18">orders</text>
     <text x="36" y="138" fill="#7fb98a" font-family="${SANS}" font-size="14">+12.4% vs last week</text>
     <text x="36" y="176" fill="#6a6a6a" font-family="${SANS}" font-size="12">avg 183</text>
     <line x1="36" y1="190" x2="864" y2="190" stroke="#2f2f2f" stroke-dasharray="4 6"/>
@@ -283,6 +283,32 @@ export function createDemo(now = Date.now()) {
   return {
     model,
     sessions,
+    skills: [
+      {
+        id: "release-checklist",
+        name: "Release checklist",
+        description: "Prepare and verify a production release",
+        autoinvoke: false,
+        path: `${roastery}/.opencode/skills/release-checklist/SKILL.md`,
+      },
+      {
+        id: "release-notes",
+        name: "Release notes",
+        description: "Draft clear customer-facing release notes",
+        path: `${roastery}/.opencode/skills/release-notes/SKILL.md`,
+      },
+      {
+        id: "test-plan",
+        name: "Test plan",
+        description: "Plan focused tests for a change",
+        path: `${roastery}/.opencode/skills/test-plan/SKILL.md`,
+      },
+    ],
+    files: [
+      { type: "file", path: "docs/release-checklist.md" },
+      { type: "file", path: "data/release-metrics.csv" },
+      { type: "file", path: "README.md" },
+    ],
     messages: { ses_demo_orders: [assistant, user] },
     limits: {
       go: {

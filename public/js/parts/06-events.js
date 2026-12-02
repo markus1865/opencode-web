@@ -25,6 +25,15 @@ function handleEvent(event) {
     }
     return
   }
+  if (type === "agent.updated") {
+    loadAgents()
+    return
+  }
+  if (type === "session.moved") {
+    refreshSession(sessionID)
+    scheduleSessions()
+    return
+  }
   if (type === "skill.updated") {
     loadSkills(currentSession()?.location?.directory || state.recentDirs[0])
     return

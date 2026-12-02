@@ -302,7 +302,7 @@ function updateHeader() {
   const variants = modelVariants(model)
   if (state.currentId && model && variants.length) {
     effort.textContent = effortLabel(model.variant || "default")
-    effort.title = "Reasoning effort"
+    effort.title = "Select reasoning effort (Alt+E)"
     effort.hidden = false
   } else {
     effort.hidden = true
@@ -310,7 +310,8 @@ function updateHeader() {
   const lastAssistant = [...state.messages].reverse().find((message) => message.type === "assistant")
   const agentPill = $("#agent-pill")
   if (state.currentId && state.agents.length) {
-    agentPill.textContent = titleCase(currentAgent())
+    const agentID = currentAgent()
+    agentPill.textContent = state.agents.find((agent) => agent.id === agentID)?.name || titleCase(agentID)
     agentPill.hidden = false
   } else {
     agentPill.hidden = true

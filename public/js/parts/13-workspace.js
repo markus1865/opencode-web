@@ -82,6 +82,10 @@ function handleDirInputKeys(event) {
 
 function startDirEdit() {
   if (!state.currentId || dirBusy) return
+  if (dirEditing) {
+    $("#dir-input").focus()
+    return
+  }
   const session = state.sessions.find((item) => item.id === state.currentId)
   const input = $("#dir-input")
   input.value = session?.location?.directory || ""

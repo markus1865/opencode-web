@@ -377,13 +377,16 @@ function wire() {
       state.skillMentions.splice(index, 1)
       if (mention) {
         const input = $("#input")
-        const token = `@${mention.id}`
-        const at = input.value.indexOf(token)
-        if (at !== -1) {
-          let end = at + token.length
+        const found = skillMention(input.value, mention.id)
+        let occurrence = found
+        while (occurrence) {
+          let end = occurrence.end
           if (input.value[end] === " ") end += 1
-          input.value = input.value.slice(0, at) + input.value.slice(end)
-          const caret = Math.min(at, input.value.length)
+          input.value = input.value.slice(0, occurrence.start) + input.value.slice(end)
+          occurrence = skillMention(input.value, mention.id, occurrence.start)
+        }
+        if (found) {
+          const caret = Math.min(found.start, input.value.length)
           input.setSelectionRange(caret, caret)
         }
       }
@@ -519,6 +522,11 @@ function wire() {
       togglePalette()
       return
     }
+    if (event.altKey && event.shiftKey && !mod && key === "o") {
+      event.preventDefault()
+      startDirEdit()
+      return
+    }
     if (mod && key === "p") {
       event.preventDefault()
       toggleKeys()
@@ -611,14 +619,16 @@ function wire() {
       if (sessionID) selectSession(sessionID)
       return
     }
-    if (event.altKey && key === "e") {
+    // Alt/Option can change event.key (for example, to "Dead").
+    // Keep Ctrl+Alt (AltGr) and composition available for text entry.
+    if (event.altKey && !mod && !event.isComposing && (key === "e" || event.code === "KeyE")) {
       event.preventDefault()
-      cycleEffort()
+      openEffortMenu()
       return
     }
     if (event.altKey && key === "a") {
       event.preventDefault()
-      cycleAgent()
+      openAgentMenu()
       return
     }
     if (event.altKey && !event.shiftKey && key === "d") {

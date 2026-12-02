@@ -12,6 +12,7 @@ const publicDir = path.join(root, "public")
 const output = path.join(root, "docs", "screenshot.png")
 const settingsOutput = path.join(root, "docs", "settings.png")
 const lightOutput = path.join(root, "docs", "light.png")
+const mentionsOutput = path.join(root, "docs", "mentions.png")
 const demo = createDemo()
 
 const MIME = {
@@ -83,7 +84,15 @@ function startServer() {
       if (pathname === "/api/model") return sendJson(res, { data: [demo.model] })
       if (pathname === "/api/experimental/usage/limits") return sendJson(res, { data: demo.limits })
       if (pathname === "/api/session") return sendJson(res, { data: demo.sessions })
-      if (pathname === "/api/command" || pathname === "/api/skill") return sendJson(res, { data: [] })
+      if (pathname === "/api/skill") return sendJson(res, { data: demo.skills })
+      if (pathname === "/api/fs/find") {
+        const query = (url.searchParams.get("query") || "").toLowerCase()
+        return sendJson(res, {
+          data: demo.files.filter((file) => file.path.toLowerCase().includes(query)),
+        })
+      }
+      if (pathname === "/api/fs/list") return sendJson(res, { data: demo.files })
+      if (pathname === "/api/command") return sendJson(res, { data: [] })
       if (pathname === "/api/permission/request" || pathname === "/api/form") {
         return sendJson(res, { data: [] })
       }
@@ -298,6 +307,27 @@ async function waitFor(check, label, timeout = 20_000) {
   throw new Error(`Timed out waiting for ${label}`)
 }
 
+async function stopBrowser(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
+  await new Promise((resolve) => {
+    let forceTimer
+    let finalTimer
+    const finish = () => {
+      clearTimeout(forceTimer)
+      clearTimeout(finalTimer)
+      child.off("exit", finish)
+      resolve()
+    }
+    child.once("exit", finish)
+    child.kill("SIGTERM")
+    forceTimer = setTimeout(() => {
+      child.kill("SIGKILL")
+      finalTimer = setTimeout(finish, 1_000)
+    }, 5_000)
+  })
+  await sleep(250)
+}
+
 async function main() {
   const server = await startServer()
   let child
@@ -415,6 +445,32 @@ async function main() {
     await evaluate("document.querySelector('#settings-btn')?.click()")
     await sleep(400)
     await capture(settingsOutput)
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.querySelector('#conn.on'))"),
+      "the timeline for the mention screenshot",
+    )
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = "@release-checklist"
+      input.setSelectionRange(input.value.length, input.value.length)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    await waitFor(() => evaluate("Boolean(document.querySelector('#prompt-menu .prompt-item.skill'))"), "the skill mention")
+    await evaluate(`document.querySelector("#prompt-menu .prompt-item.skill[data-index='0']")?.click()`)
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = "@release-checklist Compare the latest release @release"
+      input.setSelectionRange(input.value.length, input.value.length)
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('#attachments .skill-chip') && !document.querySelector('#prompt-menu').hidden && document.querySelector('#prompt-menu .prompt-item.skill') && document.querySelector('#prompt-menu .prompt-item.file'))"),
+      "the selected skill and matching file suggestions",
+    )
+    await capture(mentionsOutput)
     await evaluate(`(() => {
       localStorage.setItem("ocweb.settings", JSON.stringify({ theme: "light" }))
       return true
@@ -428,9 +484,9 @@ async function main() {
     await capture(lightOutput)
   } finally {
     cdp?.close()
-    child?.kill("SIGTERM")
+    await stopBrowser(child)
     await server.close()
-    if (userDataDir) fs.rmSync(userDataDir, { recursive: true, force: true })
+    if (userDataDir) fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 }
 

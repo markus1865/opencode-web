@@ -219,6 +219,23 @@ export function mentionAt(text, start, path) {
   return { text: `${token}#${match[1]}`, range }
 }
 
+export function skillMention(text, id, from = 0) {
+  const value = String(text ?? "")
+  if (!id) return null
+  const token = `@${id}`
+  let start = value.indexOf(token, from)
+  while (start !== -1) {
+    const end = start + token.length
+    const before = value.slice(0, start)
+    const after = value.slice(end)
+    if ((!before || /\s$/.test(before)) && !/^[\p{L}\p{N}_/\\.#@-]/u.test(after)) {
+      return { start, end, text: token }
+    }
+    start = value.indexOf(token, end)
+  }
+  return null
+}
+
 export function pushHistory(history, text, limit = 50) {
   const value = String(text ?? "").trim()
   if (!value) return history

@@ -43,6 +43,7 @@ function renderModelMenu() {
 function openModelMenu() {
   if (!state.currentId) return
   closeEffortMenu()
+  closeAgentMenu()
   $("#model-search").value = ""
   const current = currentModel()
   const index = state.modelList.findIndex(
@@ -149,9 +150,21 @@ function renderEffortMenu() {
 }
 
 function openEffortMenu() {
+  if (!state.currentId) {
+    toast("Open a session before choosing reasoning effort.")
+    return
+  }
   const model = currentModel()
-  if (!model || !modelVariants(model).length) return
+  if (!model) {
+    toast("Select a model before choosing reasoning effort.")
+    return
+  }
+  if (!modelVariants(model).length) {
+    toast("Reasoning effort is unavailable for the current model.")
+    return
+  }
   closeModelMenu()
+  closeAgentMenu()
   renderEffortMenu()
   const menu = $("#effort-menu")
   menu.hidden = false
@@ -160,7 +173,9 @@ function openEffortMenu() {
 }
 
 function closeEffortMenu() {
-  $("#effort-menu").hidden = true
+  const menu = $("#effort-menu")
+  if (menu.contains(document.activeElement)) $("#effort-pill").focus()
+  menu.hidden = true
 }
 
 function toggleEffortMenu() {
@@ -203,8 +218,10 @@ function currentAgent() {
 }
 
 function renderAgentMenu() {
+  const menu = $("#agent-menu")
+  const focusedID = menu.contains(document.activeElement) ? document.activeElement?.dataset?.agent : null
   const active = currentAgent()
-  $("#agent-menu").innerHTML = state.agents
+  menu.innerHTML = state.agents
     .map(
       (agent) => `<button class="effort-item ${agent.id === active ? "current" : ""}" data-agent="${esc(
         agent.id,
@@ -214,10 +231,15 @@ function renderAgentMenu() {
       </button>`,
     )
     .join("")
+  if (focusedID) {
+    const focused = [...menu.querySelectorAll("[data-agent]")].find((button) => button.dataset.agent === focusedID)
+    const target = focused || menu.querySelector(".current") || menu.querySelector("button") || $("#agent-pill")
+    target.focus()
+  }
 }
 
 function openAgentMenu() {
-  if (!state.currentId || !state.agents.length) return
+  if (!state.currentId) return
   closeModelMenu()
   closeEffortMenu()
   renderAgentMenu()
@@ -225,21 +247,18 @@ function openAgentMenu() {
   menu.hidden = false
   const current = menu.querySelector(".current") || menu.querySelector("button")
   current?.focus()
+  loadAgents()
 }
 
 function closeAgentMenu() {
-  $("#agent-menu").hidden = true
+  const menu = $("#agent-menu")
+  if (menu.contains(document.activeElement)) $("#agent-pill").focus()
+  menu.hidden = true
 }
 
 function toggleAgentMenu() {
   if ($("#agent-menu").hidden) openAgentMenu()
   else closeAgentMenu()
-}
-
-function cycleAgent() {
-  if (!state.agents.length) return
-  const index = state.agents.findIndex((agent) => agent.id === currentAgent())
-  selectAgent(state.agents[(index + 1) % state.agents.length].id)
 }
 
 async function selectAgent(agentID) {
