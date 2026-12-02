@@ -1,5 +1,7 @@
 # opencode-web
 
+[![test](https://github.com/markus1865/opencode-web/actions/workflows/test.yml/badge.svg)](https://github.com/markus1865/opencode-web/actions/workflows/test.yml)
+
 A small browser client for a local OpenCode server. It looks like the terminal
 UI, and it shows pictures inline.
 
