@@ -5,10 +5,10 @@
   "type": "module",
   "description": "A terminal-style browser client for a local OpenCode server, with inline images.",
   "bin": {
-    "opencode-web": "./server.mjs"
+    "opencode-web": "./opencodeweb-server.mjs"
   },
   "scripts": {
-    "start": "node server.mjs",
+    "start": "node opencodeweb-server.mjs",
     "test": "node --test test/*.test.mjs",
     "screenshot": "node scripts/screenshot.mjs"
   }

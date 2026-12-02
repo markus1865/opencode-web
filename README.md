@@ -16,7 +16,7 @@ The repository is `markus1865/opencode-web` on GitHub. Clone it with
 
    ```sh
    cd ~/src/opencode-web
-   node server.mjs
+   node opencodeweb-server.mjs
    ```
 
 2. Open `http://127.0.0.1:5173` in a browser.
@@ -111,7 +111,7 @@ file into the composer to attach it, or click +.
 
 ## Layout
 
-1. `server.mjs` serves the composed page and app and proxies `/api/*` to the
+1. `opencodeweb-server.mjs` serves the composed page and app and proxies `/api/*` to the
    OpenCode server with Basic auth. The browser never sees the password.
 2. `public/index.html` is the page shell. `public/partials/` holds the page
    sections. `public/js/parts/` holds the client code. `public/js/app.parts.json`

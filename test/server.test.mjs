@@ -5,7 +5,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { createServer, readPassword } from "../server.mjs"
+import { createServer, readPassword } from "../opencodeweb-server.mjs"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-test-"))
@@ -236,7 +236,7 @@ test("returns 404 for a missing file", async () => {
 })
 
 test("does not serve a file outside the public directory", async () => {
-  const response = await rawRequest("/%2e%2e%2fserver.mjs")
+  const response = await rawRequest("/%2e%2e%2fopencodeweb-server.mjs")
   assert.notEqual(response.status, 200)
   assert.doesNotMatch(response.body, /createServer/)
 })

@@ -55,7 +55,7 @@ test("composeIndex rejects a missing partial", () => {
 test("composeIndex rejects a path outside partials", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-compose-"))
   try {
-    fs.writeFileSync(path.join(dir, "index.html"), "<!-- include ../server.mjs -->")
+    fs.writeFileSync(path.join(dir, "index.html"), "<!-- include ../opencodeweb-server.mjs -->")
     assert.throws(() => composeIndex(dir), /Invalid page include/)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
