@@ -418,6 +418,34 @@ test("markdown does not render an unsafe image", () => {
   assert.doesNotMatch(html, /<img/)
 })
 
+test("markdown renders a table with a header and a body", () => {
+  const html = markdown("| name | score |\n| --- | ---: |\n| Ada | 9 |\n| Lin | 10 |")
+  assert.match(html, /<div class="table-wrap"><table><thead><tr>/)
+  assert.match(html, /<th>name<\/th><th style="text-align: right">score<\/th>/)
+  assert.match(html, /<td>Ada<\/td><td style="text-align: right">9<\/td>/)
+  assert.match(html, /<td>Lin<\/td><td style="text-align: right">10<\/td>/)
+})
+
+test("markdown keeps pipes in table cells that are escaped or in code", () => {
+  const html = markdown("| code | note |\n| --- | --- |\n| `a|b` | x \\| y |")
+  assert.match(html, /<code>a\|b<\/code>/)
+  assert.match(html, /x \| y/)
+  assert.equal((html.match(/<td/g) || []).length, 2)
+})
+
+test("markdown starts a table after a paragraph and pads short rows", () => {
+  const html = markdown("intro\n| a | b |\n| --- | --- |\n| one |\n| one | two | three |")
+  assert.ok(html.indexOf("<p>intro</p>") >= 0)
+  assert.ok(html.indexOf("<p>intro</p>") < html.indexOf("<table>"))
+  assert.match(html, /<tr><td>one<\/td><td><\/td><\/tr>/)
+  assert.doesNotMatch(html, /three/)
+})
+
+test("markdown does not treat a thematic break as a table", () => {
+  const html = markdown("intro\n\n---")
+  assert.match(html, /<p>intro<\/p><hr \/>/)
+})
+
 test("mediaUrl maps each supported source", () => {
   const hash = "b".repeat(64)
   assert.equal(mediaUrl(`media:${hash}`), `/api/experimental/media/${hash}`)

@@ -1469,6 +1469,35 @@ figure.img figcaption {
   color: var(--muted);
 }
 
+.md .table-wrap {
+  max-width: 100%;
+  margin: 10px 0;
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.md th,
+.md td {
+  padding: 5px 9px;
+  border: 1px solid var(--border-2);
+  vertical-align: top;
+}
+
+.md th {
+  background: var(--selected-bg);
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.md tbody tr:nth-child(even) {
+  background: var(--well);
+}
+
 .md a {
   color: var(--blue);
   text-decoration: none;

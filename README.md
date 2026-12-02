@@ -92,7 +92,7 @@ The client has a dark theme and a light theme:
 ## What it does
 
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group. Press Alt+L to focus the session list. Use Up and Down to move through the sessions, and press Enter to open the focused session.
-2. It streams text, reasoning, and tool output with server events.
+2. It streams text, reasoning, and tool output with server events. It renders tables in the reply.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.

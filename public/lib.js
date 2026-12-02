@@ -413,6 +413,75 @@ function inline(text) {
   return out
 }
 
+const tableDelimiter = /^:?-+:?$/
+const blockStart = /^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+)/
+
+function splitTableRow(line) {
+  let value = line.trim()
+  if (value.startsWith("|")) value = value.slice(1)
+  if (value.endsWith("|") && !value.endsWith("\\|")) value = value.slice(0, -1)
+  const cells = []
+  let cell = ""
+  let code = false
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index]
+    if (char === "\\" && value[index + 1] === "|") {
+      cell += "|"
+      index += 1
+      continue
+    }
+    if (char === "`") code = !code
+    if (char === "|" && !code) {
+      cells.push(cell.trim())
+      cell = ""
+      continue
+    }
+    cell += char
+  }
+  cells.push(cell.trim())
+  return cells
+}
+
+function tableAlignments(cells) {
+  if (!cells.length || !cells.every((cell) => tableDelimiter.test(cell))) return null
+  return cells.map((cell) => {
+    const left = cell.startsWith(":")
+    const right = cell.endsWith(":")
+    if (left && right) return "center"
+    if (right) return "right"
+    if (left) return "left"
+    return ""
+  })
+}
+
+function tableStart(lines, index) {
+  const header = lines[index]
+  const divider = lines[index + 1]
+  if (!header?.includes("|") || !divider?.includes("|")) return null
+  const cells = splitTableRow(header)
+  const alignments = tableAlignments(splitTableRow(divider))
+  if (!alignments || alignments.length !== cells.length) return null
+  return { cells, alignments }
+}
+
+function cellTag(name, value, alignment) {
+  const style = alignment ? ` style="text-align: ${alignment}"` : ""
+  return `<${name}${style}>${inline(value)}</${name}>`
+}
+
+function renderTable(header, alignments, rows) {
+  const head = header
+    .map((cell, index) => cellTag("th", cell, alignments[index]))
+    .join("")
+  const body = rows
+    .map((row) => {
+      const cells = header.map((_, index) => cellTag("td", row[index] ?? "", alignments[index]))
+      return `<tr>${cells.join("")}</tr>`
+    })
+    .join("")
+  return `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
+}
+
 export function markdown(source) {
   const lines = String(source ?? "").replace(/\r\n/g, "\n").split("\n")
   const out = []
@@ -483,11 +552,28 @@ export function markdown(source) {
       out.push(`<blockquote>${markdown(buffer.join("\n"))}</blockquote>`)
       continue
     }
+    const table = tableStart(lines, i)
+    if (table) {
+      const rows = []
+      i += 2
+      while (
+        i < lines.length &&
+        !/^\s*$/.test(lines[i]) &&
+        lines[i].includes("|") &&
+        !blockStart.test(lines[i])
+      ) {
+        rows.push(splitTableRow(lines[i]))
+        i += 1
+      }
+      out.push(renderTable(table.cells, table.alignments, rows))
+      continue
+    }
     const buffer = []
     while (
       i < lines.length &&
       !/^\s*$/.test(lines[i]) &&
-      !/^(#{1,6}\s|```|>\s?|\s*[-*+]\s+|\s*\d+[.)]\s+)/.test(lines[i])
+      !blockStart.test(lines[i]) &&
+      !tableStart(lines, i)
     ) {
       buffer.push(lines[i++])
     }
