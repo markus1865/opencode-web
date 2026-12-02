@@ -72,7 +72,29 @@ function renderTabs() {
     .join("")
   const active = el.querySelector(".tab.active")
   if (active && !el.hidden) active.scrollIntoView({ block: "nearest", inline: "nearest" })
+  document.documentElement.style.setProperty("--tabs-height", el.hidden ? "0px" : "32px")
+  updateTabOverflow()
 }
+
+function updateTabOverflow() {
+  const el = $("#tabs")
+  if (!el) return
+  el.classList.toggle("can-left", el.scrollLeft > 0)
+  el.classList.toggle("can-right", el.scrollLeft + el.clientWidth < el.scrollWidth - 1)
+}
+
+function scrollTabsByWheel(event) {
+  const el = event.currentTarget
+  if (el.scrollWidth <= el.clientWidth) return
+  const delta = event.deltaY || event.deltaX
+  if (!delta) return
+  event.preventDefault()
+  el.scrollLeft += delta
+}
+
+$("#tabs").addEventListener("wheel", scrollTabsByWheel, { passive: false })
+$("#tabs").addEventListener("scroll", updateTabOverflow, { passive: true })
+window.addEventListener("resize", updateTabOverflow)
 
 function clearCurrent() {
   state.currentId = null

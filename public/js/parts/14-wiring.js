@@ -78,7 +78,7 @@ function wire() {
   $("#session-list").addEventListener("keydown", handleSessionListKeydown)
 
   $("#new-session").addEventListener("click", () => createSession().catch((error) => toast(error.message, "error")))
-  $("#toggle-sidebar").addEventListener("click", () => setSidebar(!$("#sidebar").classList.contains("open")))
+  $("#toggle-sidebar").addEventListener("click", toggleSidebar)
   $("#scrim").addEventListener("click", () => setSidebar(false))
 
   $("#tabs").addEventListener("click", (event) => {

@@ -16,6 +16,7 @@
   --purple: #c099ff;
   --workbar-height: 18px;
   --thinkbar-height: 18px;
+  --tabs-height: 0px;
   --stripe-ratio: 3;
   --stripe-width: calc(var(--thinkbar-height) * var(--stripe-ratio));
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
@@ -731,6 +732,21 @@ html.side-dragging * {
   scrollbar-width: none;
 }
 
+.tabs.can-left {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22px);
+}
+
+.tabs.can-right {
+  -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 22px);
+  mask-image: linear-gradient(270deg, transparent 0, #000 22px);
+}
+
+.tabs.can-left.can-right {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+}
+
 .tabs::-webkit-scrollbar {
   display: none;
 }
@@ -993,10 +1009,6 @@ html.side-dragging * {
 
 .icon-btn:hover {
   color: var(--text);
-}
-
-.only-narrow {
-  display: none;
 }
 
 /* --------------------------------- timeline -------------------------------- */
@@ -3055,7 +3067,9 @@ figure.img figcaption {
 
   .sidebar {
     position: fixed;
-    inset: 0 0 0 auto;
+    top: calc(var(--workbar-height) + var(--thinkbar-height) + var(--tabs-height));
+    right: 0;
+    bottom: 0;
     width: min(var(--sidebar-width, 272px), 92vw);
     z-index: 25;
     transform: translateX(100%);
@@ -3066,12 +3080,12 @@ figure.img figcaption {
     transform: none;
   }
 
-  .side-grip {
-    display: none;
+  .scrim {
+    top: calc(var(--workbar-height) + var(--thinkbar-height) + var(--tabs-height));
   }
 
-  .only-narrow {
-    display: inline-block;
+  .side-grip {
+    display: none;
   }
 
   .timeline,
