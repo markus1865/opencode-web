@@ -2,14 +2,28 @@
 export const configDefaults = {
   workbarHeight: 18,
   thinkbarHeight: 18,
+  stripeRatio: 2,
   recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,
+  messageLimit: 400,
   maxAttachmentBytes: 20 * 1024 * 1024,
   maxClosedTabs: 20,
+  sidebarWidth: 272,
+  sidebarVisible: true,
+  theme: "dark",
+  desktopNotifications: true,
 }
 
 const STORAGE_KEY = "ocweb.settings"
+const THEMES = ["dark", "light"]
+const BOOLEAN_SETTINGS = ["desktopNotifications", "sidebarVisible"]
+
+function isStoredValue(name, value) {
+  if (name === "theme") return THEMES.includes(value)
+  if (BOOLEAN_SETTINGS.includes(name)) return typeof value === "boolean"
+  return Number.isFinite(value) && value > 0
+}
 
 function readOverrides() {
   if (typeof localStorage === "undefined") return {}
@@ -18,7 +32,7 @@ function readOverrides() {
     if (!stored || typeof stored !== "object") return {}
     const overrides = {}
     for (const name of Object.keys(configDefaults)) {
-      if (Number.isFinite(stored[name]) && stored[name] > 0) overrides[name] = stored[name]
+      if (isStoredValue(name, stored[name])) overrides[name] = stored[name]
     }
     return overrides
   } catch {

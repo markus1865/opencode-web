@@ -166,8 +166,8 @@ function sessionRow(session, childCount = 0, collapsed = false) {
     : ""
   return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
     <button class="session ${session.id === state.currentId ? "current" : ""} ${
-      sub ? "sub" : ""
-    } ${hasSubs ? "has-subs" : ""}" data-session="${esc(session.id)}">
+      waiting ? "waiting" : ""
+    } ${sub ? "sub" : ""} ${hasSubs ? "has-subs" : ""}" data-session="${esc(session.id)}">
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
@@ -317,10 +317,10 @@ let frame = 0
 function updateWorkbar() {
   const bar = $("#workbar")
   if (!bar) return
-  const waiting = state.currentId && state.questions.has(state.currentId)
+  const waiting = state.questions.size > 0
   bar.dataset.state = workbarState(state.active.size, waiting)
   const thinkbar = $("#thinkbar")
-  if (thinkbar) thinkbar.dataset.state = thinkbarState(state.busy)
+  if (thinkbar) thinkbar.dataset.state = thinkbarState(state.busy, waiting)
 }
 
 function usageParts() {

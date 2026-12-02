@@ -1,27 +1,42 @@
 /* --------------------------------- settings -------------------------------- */
 
 const SETTINGS_STORAGE_KEY = "ocweb.settings"
+const THEMES = ["dark", "light"]
 
 const settingsFields = [
   { selector: "#settings-workbar-height", name: "workbarHeight", label: "overall bar height", scale: 1 },
   { selector: "#settings-thinkbar-height", name: "thinkbarHeight", label: "current session bar height", scale: 1 },
+  { selector: "#settings-stripe-ratio", name: "stripeRatio", label: "stripe width ratio", scale: 1 },
   { selector: "#settings-recent-sessions", name: "recentSessions", label: "recent sessions", scale: 1 },
   { selector: "#settings-recent-directories", name: "recentDirectories", label: "recent directories", scale: 1 },
   { selector: "#settings-history-limit", name: "historyLimit", label: "prompt history limit", scale: 1 },
+  { selector: "#settings-message-limit", name: "messageLimit", label: "message history limit", scale: 1 },
   { selector: "#settings-attachment-mb", name: "maxAttachmentBytes", label: "max attachment size", scale: 1024 * 1024 },
   { selector: "#settings-closed-tabs", name: "maxClosedTabs", label: "closed-tab history", scale: 1 },
+  { selector: "#settings-sidebar-width", name: "sidebarWidth", label: "sidebar width", scale: 1 },
 ]
 
-function applyBarHeights() {
+function applyLayout() {
   const style = document.documentElement.style
   style.setProperty("--workbar-height", `${config.workbarHeight}px`)
   style.setProperty("--thinkbar-height", `${config.thinkbarHeight}px`)
+  style.setProperty("--stripe-ratio", String(config.stripeRatio))
+  style.setProperty("--sidebar-width", `${clampSidebarWidth(config.sidebarWidth)}px`)
+}
+
+function applyTheme(name) {
+  const theme = THEMES.includes(name) ? name : "dark"
+  document.documentElement.dataset.theme = theme
+  document.documentElement.style.colorScheme = theme
 }
 
 function openSettings() {
   for (const field of settingsFields) {
     $(field.selector).value = String(config[field.name] / field.scale)
   }
+  $("#settings-theme").value = config.theme
+  $("#settings-notifications").checked = config.desktopNotifications
+  $("#settings-sidebar-visible").checked = config.sidebarVisible
   $("#settings-wrap").hidden = false
   $("#settings-workbar-height").focus()
 }
@@ -30,7 +45,7 @@ function closeSettings() {
   $("#settings-wrap").hidden = true
 }
 
-function readSettings() {
+function readNumberSettings() {
   const values = {}
   for (const field of settingsFields) {
     const raw = $(field.selector).value.trim()
@@ -43,10 +58,50 @@ function readSettings() {
   return values
 }
 
-function saveSettings() {
-  const values = readSettings()
+function readTheme() {
+  const value = $("#settings-theme").value
+  return THEMES.includes(value) ? value : "dark"
+}
+
+function readDesktopNotifications() {
+  return $("#settings-notifications").checked
+}
+
+function readSidebarVisible() {
+  return $("#settings-sidebar-visible").checked
+}
+
+function storeClientSetting(values) {
+  let stored = {}
+  try {
+    stored = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}")
+  } catch {
+    stored = {}
+  }
+  const settings = stored && typeof stored === "object" ? stored : {}
+  localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ ...settings, ...values }))
+}
+
+async function requestNotifications(enabled) {
+  if (!enabled) return
+  const permission = notificationPermission()
+  if (permission === "denied") {
+    toast("The browser blocks notifications. Allow them in the browser site settings.", "error")
+    return
+  }
+  if (permission === "granted" || permission === "unsupported") return
+  await Notification.requestPermission()
+}
+
+async function saveSettings() {
+  const values = readNumberSettings()
   if (!values) return
+  values.sidebarWidth = clampSidebarWidth(values.sidebarWidth)
+  values.theme = readTheme()
+  values.desktopNotifications = readDesktopNotifications()
+  values.sidebarVisible = readSidebarVisible()
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(values))
+  await requestNotifications(values.desktopNotifications)
   location.reload()
 }
 
@@ -55,7 +110,8 @@ function resetSettings() {
   location.reload()
 }
 
-applyBarHeights()
+applyLayout()
+applyTheme(config.theme)
 
 $("#settings-btn").addEventListener("click", openSettings)
 $("#settings-save").addEventListener("click", saveSettings)

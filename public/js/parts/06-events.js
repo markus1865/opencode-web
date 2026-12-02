@@ -34,11 +34,12 @@ function handleEvent(event) {
     renderSessions()
     updateStatus()
     if (sessionID === state.currentId) loadPermissions(sessionID)
+    if (sessionID) notifyBackground(sessionID, "The session asks for permission.")
     return
   }
   if (type === "permission.replied") {
     state.permissions = state.permissions.filter((item) => item.id !== data.id)
-    renderPermissions()
+    renderQuestions()
     loadQuestions()
     return
   }
@@ -83,7 +84,9 @@ function handleEvent(event) {
       type === "session.execution.interrupted" ||
       type === "session.idle"
     ) {
+      const wasBusy = state.active.has(sessionID)
       setBusy(false, sessionID)
+      if (wasBusy) notifyBackground(sessionID, "The session finished.")
       if (sessionID === state.currentId) clearUnread(sessionID)
       else markUnread(sessionID)
       if (type === "session.execution.succeeded" || type === "session.execution.failed") {
@@ -146,6 +149,35 @@ function connect() {
   }
 }
 
+/* ------------------------------- notifications ------------------------------ */
+
+function notificationPermission() {
+  if (typeof Notification === "undefined") return "unsupported"
+  return Notification.permission
+}
+
+function notifySession(sessionID, body) {
+  const session = tabSession(sessionID)
+  const notification = new Notification(session.title || "session", { body, tag: sessionID })
+  notification.onclick = () => {
+    window.focus()
+    selectSession(sessionID)
+    notification.close()
+  }
+}
+
+function notifyBackground(sessionID, body) {
+  const allowed = shouldNotify({
+    enabled: config.desktopNotifications,
+    permission: notificationPermission(),
+    sessionID,
+    currentId: state.currentId,
+    hidden: document.hidden,
+  })
+  if (!allowed) return
+  notifySession(sessionID, body)
+}
+
 /* ------------------------------- permissions ------------------------------- */
 
 function syncCurrentQuestion() {
@@ -156,21 +188,25 @@ function syncCurrentQuestion() {
   updateStatus()
 }
 
-function renderPermissions() {
-  const wrap = $("#perm-wrap")
-  const permission = state.permissions[0]
-  if (!permission) {
-    wrap.hidden = true
-    syncCurrentQuestion()
-    return
-  }
-  wrap.hidden = false
-  $("#perm-action").textContent = permission.action || "unknown action"
-  $("#perm-resources").textContent = (permission.resources || []).join("\n")
-  $("#perm-message").textContent = permission.message || ""
-  $("#perm-queue").textContent =
-    state.permissions.length > 1 ? `${state.permissions.length - 1} more waiting` : ""
-  syncCurrentQuestion()
+function questionQueueText(count) {
+  return count > 1 ? `${count - 1} more waiting` : ""
+}
+
+function permissionCard(permission) {
+  const resources = (permission.resources || []).join("\n")
+  const queue = questionQueueText(state.permissions.length)
+  return `<div class="perm">
+    <div class="perm-head"><span class="perm-dot"></span> permission required</div>
+    <div class="perm-action">${esc(permission.action || "unknown action")}</div>
+    <div class="perm-resources">${esc(resources)}</div>
+    <div class="perm-message">${esc(permission.message || "")}</div>
+    <div class="perm-actions">
+      <button class="btn allow" data-decision="once">allow once</button>
+      <button class="btn" data-decision="always">always</button>
+      <button class="btn reject" data-decision="reject">reject</button>
+    </div>
+    ${queue ? `<div class="perm-queue muted">${esc(queue)}</div>` : ""}
+  </div>`
 }
 
 async function replyPermission(decision) {
@@ -182,7 +218,7 @@ async function replyPermission(decision) {
       body: JSON.stringify({ decision }),
     })
     state.permissions = state.permissions.filter((item) => item.id !== permission.id)
-    renderPermissions()
+    renderQuestions()
   } catch (error) {
     toast(error.message, "error")
   }
@@ -270,29 +306,44 @@ function renderFormField(field) {
   return ""
 }
 
-function renderForm() {
-  const wrap = $("#form-wrap")
+function resetFormAnswers(form) {
+  state.formKey = form.id
+  state.formAnswers = {}
+  state.formCustom = {}
+  for (const field of form.fields || []) {
+    if (field.default !== undefined) state.formAnswers[field.key] = field.default
+    else if (field.type === "boolean") state.formAnswers[field.key] = false
+    else if (field.type === "multiselect") state.formAnswers[field.key] = []
+    else state.formAnswers[field.key] = ""
+  }
+}
+
+function formCard(form) {
+  if (state.formKey !== form.id) resetFormAnswers(form)
+  const fields = (form.fields || []).map(renderFormField).join("")
+  const queue = questionQueueText(state.forms.length)
+  return `<div class="form">
+    <div class="form-head"><span class="form-dot"></span> <span id="form-title">${esc(
+      form.title || "question",
+    )}</span></div>
+    <div class="form-fields" id="form-fields">${fields}</div>
+    <div class="form-actions">
+      <button class="btn" id="form-cancel">cancel</button>
+      <button class="btn allow" id="form-submit">submit</button>
+    </div>
+    ${queue ? `<div class="form-queue muted">${esc(queue)}</div>` : ""}
+  </div>`
+}
+
+function renderQuestions() {
+  const el = $("#questions")
+  if (!el) return
+  const permission = state.permissions[0]
   const form = currentForm()
-  if (!form) {
-    wrap.hidden = true
-    syncCurrentQuestion()
-    return
-  }
-  if (state.formKey !== form.id) {
-    state.formKey = form.id
-    state.formAnswers = {}
-    state.formCustom = {}
-    for (const field of form.fields || []) {
-      if (field.default !== undefined) state.formAnswers[field.key] = field.default
-      else if (field.type === "boolean") state.formAnswers[field.key] = false
-      else if (field.type === "multiselect") state.formAnswers[field.key] = []
-      else state.formAnswers[field.key] = ""
-    }
-  }
-  wrap.hidden = false
-  $("#form-title").textContent = form.title || "question"
-  $("#form-fields").innerHTML = (form.fields || []).map(renderFormField).join("")
-  $("#form-queue").textContent = state.forms.length > 1 ? `${state.forms.length - 1} more waiting` : ""
+  const cards = []
+  if (permission) cards.push(permissionCard(permission))
+  if (form) cards.push(formCard(form))
+  el.innerHTML = cards.join("")
   syncCurrentQuestion()
 }
 
@@ -323,7 +374,7 @@ async function submitForm() {
     })
     state.forms = state.forms.filter((item) => item.id !== form.id)
     state.formKey = null
-    renderForm()
+    renderQuestions()
     toast("Answer sent")
     scheduleReload(120)
     loadQuestions()
@@ -339,7 +390,7 @@ async function cancelForm() {
     await api(`/api/session/${form.sessionID}/form/${form.id}`, { method: "DELETE" })
     state.forms = state.forms.filter((item) => item.id !== form.id)
     state.formKey = null
-    renderForm()
+    renderQuestions()
     loadQuestions()
   } catch (error) {
     toast(error.message, "error")

@@ -3,8 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
     <title>opencode</title>
+    <script>
+      // The storage key and the default theme live in public/config.js.
+      let theme = "dark"
+      try {
+        const stored = JSON.parse(localStorage.getItem("ocweb.settings") || "{}")
+        if (stored && stored.theme === "light") theme = "light"
+      } catch {
+        // A broken value must not stop the page. The dark theme is the fallback.
+      }
+      document.documentElement.dataset.theme = theme
+      document.documentElement.style.colorScheme = theme
+    </script>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
@@ -19,6 +31,7 @@
     </div>
 
     <!-- include partials/overlays.html -->
+    <!-- include partials/palette.html -->
 
     <script type="module" src="/app.js"></script>
   </body>

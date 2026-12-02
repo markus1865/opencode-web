@@ -1,30 +1,3 @@
-    <div class="form-wrap" id="form-wrap" hidden>
-      <div class="form">
-        <div class="form-head"><span class="form-dot"></span> <span id="form-title"></span></div>
-        <div class="form-fields" id="form-fields"></div>
-        <div class="form-actions">
-          <button class="btn" id="form-cancel">cancel</button>
-          <button class="btn allow" id="form-submit">submit</button>
-        </div>
-        <div class="form-queue muted" id="form-queue"></div>
-      </div>
-    </div>
-
-    <div class="perm-wrap" id="perm-wrap" hidden>
-      <div class="perm">
-        <div class="perm-head"><span class="perm-dot"></span> permission required</div>
-        <div class="perm-action" id="perm-action"></div>
-        <div class="perm-resources" id="perm-resources"></div>
-        <div class="perm-message" id="perm-message"></div>
-        <div class="perm-actions">
-          <button class="btn allow" data-decision="once">allow once</button>
-          <button class="btn" data-decision="always">always</button>
-          <button class="btn reject" data-decision="reject">reject</button>
-        </div>
-        <div class="perm-queue muted" id="perm-queue"></div>
-      </div>
-    </div>
-
     <div class="lightbox" id="lightbox" hidden>
       <img alt="" id="lightbox-img" />
     </div>
@@ -110,6 +83,17 @@
       <div class="keys settings">
         <div class="keys-head">settings</div>
         <div class="settings-row">
+          <label class="settings-label" for="settings-theme">theme</label>
+          <select class="settings-input" id="settings-theme">
+            <option value="dark">dark</option>
+            <option value="light">light</option>
+          </select>
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-notifications">desktop notifications</label>
+          <input class="settings-check" id="settings-notifications" type="checkbox" />
+        </div>
+        <div class="settings-row">
           <label class="settings-label" for="settings-workbar-height">overall bar height (px)</label>
           <input
             class="settings-input"
@@ -125,6 +109,17 @@
           <input
             class="settings-input"
             id="settings-thinkbar-height"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-stripe-ratio">stripe width ratio</label>
+          <input
+            class="settings-input"
+            id="settings-stripe-ratio"
             type="number"
             min="1"
             step="1"
@@ -165,6 +160,17 @@
           />
         </div>
         <div class="settings-row">
+          <label class="settings-label" for="settings-message-limit">message history limit</label>
+          <input
+            class="settings-input"
+            id="settings-message-limit"
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
           <label class="settings-label" for="settings-attachment-mb">max attachment size (MB)</label>
           <input
             class="settings-input"
@@ -185,6 +191,22 @@
             step="1"
             inputmode="numeric"
           />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-sidebar-width">sidebar width (px)</label>
+          <input
+            class="settings-input"
+            id="settings-sidebar-width"
+            type="number"
+            min="200"
+            max="640"
+            step="1"
+            inputmode="numeric"
+          />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-sidebar-visible">show the sidebar</label>
+          <input class="settings-check" id="settings-sidebar-visible" type="checkbox" />
         </div>
         <div class="settings-actions">
           <button class="btn" id="settings-cancel">cancel</button>

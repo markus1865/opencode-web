@@ -447,7 +447,10 @@ function submitPrompt(delivery = "steer") {
 
 const HOTKEYS = [
   { combo: "Ctrl P", action: "Open the keyboard shortcuts", group: "general" },
+  { combo: "Alt Shift P", action: "Open the command palette", group: "general" },
+  { combo: "Ctrl K", action: "Open the command palette in browsers that allow it", group: "general" },
   { combo: "Alt K", action: "Focus the session search", group: "general" },
+  { combo: "Alt B", action: "Show or hide the sidebar", group: "general" },
   { combo: "Alt L", action: "Focus the session list", group: "session" },
   { combo: "Alt N", action: "Create a new session", group: "session" },
   { combo: "Alt R", action: "Rename the current session", group: "session" },
@@ -457,6 +460,8 @@ const HOTKEYS = [
   { combo: "Alt 1…9", action: "Switch to an open tab", group: "session" },
   { combo: "Up / Down", action: "Move in the focused session list", group: "session" },
   { combo: "Alt Shift T", action: "Reopen the last closed tab", group: "session" },
+  { combo: "Ctrl W", action: "Close the current tab", group: "session" },
+  { combo: "Alt W", action: "Close the current tab", group: "session" },
   { combo: "Ctrl B", action: "Send blocking tools to the background", group: "session" },
   { combo: "Ctrl M", action: "Select the model", group: "model" },
   { combo: "Alt E", action: "Cycle the effort level", group: "model" },

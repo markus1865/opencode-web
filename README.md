@@ -40,11 +40,19 @@ change the browser behavior:
 
 1. `workbarHeight` is the overall bar height in pixels. The default is 18.
 2. `thinkbarHeight` is the current session bar height in pixels. The default is 18.
-3. `recentSessions` is the recent session limit. The default is 20.
-4. `recentDirectories` is the recent directory limit.
-5. `historyLimit` is the prompt history size.
-6. `maxAttachmentBytes` is the attachment size limit.
-7. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
+3. `stripeRatio` is the stripe width in multiples of the thinking bar height. The default is 2.
+4. `recentSessions` is the recent session limit. The default is 20.
+5. `recentDirectories` is the recent directory limit.
+6. `historyLimit` is the prompt history size.
+7. `messageLimit` is the number of messages in one history page. The default is 400.
+8. `maxAttachmentBytes` is the attachment size limit.
+9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
+10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
+11. `desktopNotifications` turns the desktop notifications on or off. The default
+    is `true`. The settings panel calls it desktop notifications.
+12. `sidebarWidth` is the sidebar width in pixels. The default is 272. The drag
+    handle keeps the width between 200 and 640.
+13. `sidebarVisible` shows or hides the sidebar. The default is `true`.
 
 You can also change the values in one browser. Click the gear button next to
 the composer to open the settings panel. The save button writes your values to
@@ -73,7 +81,7 @@ The server settings remain the environment variables above.
 2. It streams text, reasoning, and tool output with server events.
 3. It renders tool output as text or as an image.
 4. It shows user attachments, generated images, and markdown images.
-5. It answers permission requests and questions.
+5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.
 6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
 7. It runs `/` commands and attaches `@` files and `@` skills. Add a line range with `@file#20-45`.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
@@ -90,11 +98,14 @@ The server settings remain the environment variables above.
 19. It shows the MCP server status at the bottom of the sidebar.
 20. It queues a prompt while a run is active. Press Ctrl+Enter or click `queue`. The queue panel edits the text, changes the delivery, and cancels queued prompts.
 21. It undoes the last prompt and restores the files. Run `/undo` or press Alt+U. Run `/redo` or press Alt+Shift+U to cancel a staged undo.
-22. It keeps session tabs. Press Alt+1 to Alt+9 to switch tabs. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
+22. It keeps session tabs. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
-26. The top bar turns orange while any session works. A second bar shows a static orange and black checkerboard while the open session thinks, then goes blank. The heights of both bars are configurable. The gear button opens the client settings.
+26. The top bar turns orange while any session works. A second bar shows large vertical orange and black zebra stripes while the open session thinks, then goes blank. One stripe is as high as the bar. Its width is the bar height times the `stripeRatio` value. The default ratio is 2, so each band is twice as wide as the bar is high. Both bars turn solid yellow while a session waits for an answer, and the session row and its tab turn yellow. The heights of both bars and the stripe ratio are configurable. The gear button opens the client settings.
+27. It shows a desktop notification when a background session finishes, and when a background session asks for permission. Click the notification to open that session. A session that you look at does not raise a notification. A hidden page still notifies for the open session. The setting name is `desktopNotifications`, and the settings panel calls it desktop notifications. The browser asks for permission when you save the setting with the toggle on. The client cannot notify when the browser permission is not granted.
+28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
+29. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B to show or hide the sidebar. On a narrow screen Alt+B opens and closes the overlay. The browser keeps the width and the visible state.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.

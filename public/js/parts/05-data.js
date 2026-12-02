@@ -121,7 +121,9 @@ async function loadQuestions() {
 async function loadMessages(sessionID) {
   const token = ++state.loadToken
   try {
-    const body = await api(`/api/session/${sessionID}/message?limit=200&order=desc`)
+    const body = await api(
+      `/api/session/${sessionID}/message?limit=${config.messageLimit}&order=desc`,
+    )
     if (token !== state.loadToken || state.currentId !== sessionID) return
     const fresh = (body.data || []).slice().reverse()
     const oldest = fresh[0]?.time?.created
@@ -134,7 +136,7 @@ async function loadMessages(sessionID) {
       state.messages = [...kept, ...fresh]
     } else {
       state.messages = fresh
-      state.olderCursor = fresh.length >= 200 ? body.cursor?.next || null : null
+      state.olderCursor = fresh.length >= config.messageLimit ? body.cursor?.next || null : null
     }
     const lastUser = [...state.messages].reverse().find((message) => message.type === "user")
     if (lastUser) state.lastUser = lastUser
@@ -157,13 +159,13 @@ async function loadOlderMessages() {
   const fromBottom = el.scrollHeight - el.scrollTop
   try {
     const body = await api(
-      `/api/session/${sessionID}/message?limit=200&cursor=${encodeURIComponent(cursor)}`,
+      `/api/session/${sessionID}/message?limit=${config.messageLimit}&cursor=${encodeURIComponent(cursor)}`,
     )
     if (state.currentId !== sessionID) return
     const older = (body.data || []).slice().reverse()
     const ids = new Set(state.messages.map((message) => message.id))
     state.messages = [...older.filter((message) => !ids.has(message.id)), ...state.messages]
-    state.olderCursor = older.length >= 200 ? body.cursor?.next || null : null
+    state.olderCursor = older.length >= config.messageLimit ? body.cursor?.next || null : null
     state.loadedOlder = true
   } catch (error) {
     toast(error.message, "error")
@@ -340,7 +342,7 @@ async function loadPermissions(sessionID) {
     const body = await api(`/api/session/${sessionID}/permission`)
     if (state.currentId !== sessionID) return
     state.permissions = body.data || []
-    renderPermissions()
+    renderQuestions()
   } catch {
     /* ignore */
   }
@@ -351,7 +353,7 @@ async function loadForms(sessionID) {
     const body = await api(`/api/session/${sessionID}/form`)
     if (state.currentId !== sessionID) return
     state.forms = (body.data || []).filter((form) => !form.state || form.state.status === "pending")
-    renderForm()
+    renderQuestions()
   } catch {
     /* ignore */
   }
@@ -422,8 +424,7 @@ async function selectSession(sessionID) {
   renderUndo()
   updateHeader()
   updateStatus()
-  renderPermissions()
-  renderForm()
+  renderQuestions()
   const session = state.sessions.find((item) => item.id === sessionID)
   await Promise.all([
     loadMessages(sessionID),

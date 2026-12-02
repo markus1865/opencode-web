@@ -413,12 +413,20 @@ function wire() {
     addFiles([...event.dataTransfer.files])
   })
 
-  $("#perm-wrap").addEventListener("click", (event) => {
+  const questions = $("#questions")
+  questions.addEventListener("click", (event) => {
     const button = event.target.closest("[data-decision]")
-    if (button) replyPermission(button.dataset.decision)
+    if (button) {
+      replyPermission(button.dataset.decision)
+      return
+    }
+    if (event.target.closest("#form-submit")) {
+      submitForm()
+      return
+    }
+    if (event.target.closest("#form-cancel")) cancelForm()
   })
-
-  $("#form-fields").addEventListener("change", (event) => {
+  questions.addEventListener("change", (event) => {
     const input = event.target
     if (input.dataset.multi) {
       const key = input.dataset.multi
@@ -436,7 +444,7 @@ function wire() {
       state.formAnswers[input.dataset.key] = input.checked
     }
   })
-  $("#form-fields").addEventListener("input", (event) => {
+  questions.addEventListener("input", (event) => {
     const input = event.target
     if (input.dataset.custom) {
       const key = input.dataset.custom
@@ -449,13 +457,20 @@ function wire() {
     }
     if (input.dataset.key) state.formAnswers[input.dataset.key] = input.value
   })
-  $("#form-submit").addEventListener("click", submitForm)
-  $("#form-cancel").addEventListener("click", cancelForm)
 
   $("#hotkeys").addEventListener("click", toggleKeys)
   $("#keys-search").addEventListener("input", renderKeys)
   $("#keys-wrap").addEventListener("click", (event) => {
     if (event.target === $("#keys-wrap")) closeKeys()
+  })
+  $("#palette-search").addEventListener("input", paletteSearch)
+  $("#palette-search").addEventListener("keydown", paletteHandleKeys)
+  $("#palette-list").addEventListener("click", (event) => {
+    const row = event.target.closest("[data-palette-index]")
+    if (row) palettePick(Number(row.dataset.paletteIndex))
+  })
+  $("#palette-wrap").addEventListener("click", (event) => {
+    if (event.target === $("#palette-wrap")) closePalette()
   })
   $("#skills-search").addEventListener("input", resetSkillSearch)
   $("#skills-search").addEventListener("keydown", handleSkillSearchKeys)
@@ -499,9 +514,19 @@ function wire() {
   document.addEventListener("keydown", (event) => {
     const mod = event.ctrlKey || event.metaKey
     const key = event.key.toLowerCase()
+    if (event.altKey && event.shiftKey && key === "p") {
+      event.preventDefault()
+      togglePalette()
+      return
+    }
     if (mod && key === "p") {
       event.preventDefault()
       toggleKeys()
+      return
+    }
+    if (mod && key === "k") {
+      event.preventDefault()
+      togglePalette()
       return
     }
     if (mod && key === "m") {
@@ -512,6 +537,21 @@ function wire() {
     if (mod && key === "b") {
       event.preventDefault()
       sendToBackground()
+      return
+    }
+    if (mod && key === "w") {
+      event.preventDefault()
+      closeCurrentTab()
+      return
+    }
+    if (event.altKey && key === "w") {
+      event.preventDefault()
+      closeCurrentTab()
+      return
+    }
+    if (event.altKey && key === "b") {
+      event.preventDefault()
+      toggleSidebar()
       return
     }
     if (event.altKey && key === "k") {
@@ -744,6 +784,7 @@ function wire() {
       closeSessionMenu()
       closeSessionDialog()
       closeKeys()
+      closePalette()
       closeSkills()
       closeStash()
       closeBtw()

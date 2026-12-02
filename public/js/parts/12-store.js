@@ -62,7 +62,7 @@ function renderTabs() {
       const dot = waiting ? "waiting" : running ? "running" : unread ? "unread" : ""
       const title = session.title?.trim() || "untitled"
       const label = session.parentID ? `↳ ${title}` : title
-      return `<div class="tab${active ? " active" : ""}">
+      return `<div class="tab${active ? " active" : ""}${waiting ? " waiting" : ""}">
         <button class="tab-main" data-tab="${esc(session.id)}" title="${esc(label)} · Alt+${index + 1}">
           <span class="tab-dot ${dot}"></span><span class="tab-title">${esc(label)}</span>
         </button>
@@ -99,8 +99,7 @@ function clearCurrent() {
   renderQueue()
   renderUndo()
   renderVcs()
-  renderPermissions()
-  renderForm()
+  renderQuestions()
   updateHeader()
   updateStatus()
 }
@@ -129,6 +128,10 @@ function reopenTab() {
     return
   }
   toast("No closed tab")
+}
+
+function closeCurrentTab() {
+  if (state.currentId) closeTab(state.currentId)
 }
 
 function loadPins() {

@@ -3,12 +3,14 @@ import assert from "node:assert/strict"
 import {
   addRecentDir,
   ago,
+  clampSidebarWidth,
   compareModels,
   contextMeter,
   contextTokens,
   effortLabel,
   effortOptions,
   escapeHtml,
+  filterPalette,
   fmtNum,
   formatDuration,
   fullStamp,
@@ -27,6 +29,7 @@ import {
   rangeUri,
   runBlockedReason,
   selectableModels,
+  shouldNotify,
   snippet,
   sortByPrompted,
   thinkbarState,
@@ -38,6 +41,20 @@ test("escapeHtml escapes tags and quotes", () => {
     escapeHtml(`<img src="x" onerror='alert(1)'>`),
     "&lt;img src=&quot;x&quot; onerror=&#39;alert(1)&#39;&gt;",
   )
+})
+
+test("clampSidebarWidth lifts a width below the minimum", () => {
+  assert.equal(clampSidebarWidth(120), 200)
+  assert.equal(clampSidebarWidth(0), 200)
+})
+
+test("clampSidebarWidth caps a width above the maximum", () => {
+  assert.equal(clampSidebarWidth(900), 640)
+})
+
+test("clampSidebarWidth keeps a width inside the range", () => {
+  assert.equal(clampSidebarWidth(272), 272)
+  assert.equal(clampSidebarWidth(431.4), 431)
 })
 
 test("formatDuration uses a readable unit for each range", () => {
@@ -413,6 +430,14 @@ test("thinkbarState is thinking only while the open session is busy", () => {
   assert.equal(thinkbarState(false), "idle")
 })
 
+test("thinkbarState waits when a question is open", () => {
+  assert.equal(thinkbarState(false, true), "waiting")
+})
+
+test("thinkbarState lets waiting win over thinking", () => {
+  assert.equal(thinkbarState(true, true), "waiting")
+})
+
 test("workbarState is idle when no session is active and no question waits", () => {
   assert.equal(workbarState(0, false), "idle")
 })
@@ -425,6 +450,99 @@ test("workbarState works when another session is active", () => {
   assert.equal(workbarState(2, false), "working")
 })
 
-test("workbarState lets working win over waiting", () => {
-  assert.equal(workbarState(2, true), "working")
+test("workbarState lets waiting win over working", () => {
+  assert.equal(workbarState(2, true), "waiting")
+})
+
+test("shouldNotify allows a background session when notifications are on", () => {
+  const decision = { enabled: true, permission: "granted", sessionID: "a", currentId: "b", hidden: false }
+  assert.equal(shouldNotify(decision), true)
+})
+
+test("shouldNotify blocks the open session on a visible page", () => {
+  const decision = { enabled: true, permission: "granted", sessionID: "a", currentId: "a", hidden: false }
+  assert.equal(shouldNotify(decision), false)
+})
+
+test("shouldNotify blocks a session when the setting is off", () => {
+  const decision = { enabled: false, permission: "granted", sessionID: "a", currentId: "b", hidden: false }
+  assert.equal(shouldNotify(decision), false)
+})
+
+test("shouldNotify blocks a session when the browser has not granted permission", () => {
+  const decision = { enabled: true, permission: "default", sessionID: "a", currentId: "b", hidden: false }
+  assert.equal(shouldNotify(decision), false)
+})
+
+test("shouldNotify allows the open session on a hidden page", () => {
+  const decision = { enabled: true, permission: "granted", sessionID: "a", currentId: "a", hidden: true }
+  assert.equal(shouldNotify(decision), true)
+})
+
+const paletteEntries = [
+  { group: "sessions", label: "Fix login", detail: "/repo/app" },
+  { group: "commands", label: "compact", detail: "compact the session history" },
+  { group: "files", label: "src/app.js", detail: "" },
+  { group: "skills", label: "Review", detail: "review", keywords: ["check a diff"] },
+]
+
+test("filterPalette shows only sessions and commands for an empty query", () => {
+  const groups = filterPalette(paletteEntries, "")
+  assert.deepEqual(
+    groups.map((group) => group.group),
+    ["sessions", "commands"],
+  )
+})
+
+test("filterPalette matches the label without case", () => {
+  const groups = filterPalette(paletteEntries, "FIX")
+  assert.deepEqual(
+    groups.map((group) => group.items.map((entry) => entry.label)),
+    [["Fix login"]],
+  )
+})
+
+test("filterPalette matches the detail", () => {
+  const groups = filterPalette(paletteEntries, "history")
+  assert.deepEqual(
+    groups.map((group) => group.items.map((entry) => entry.label)),
+    [["compact"]],
+  )
+})
+
+test("filterPalette returns no group when nothing matches", () => {
+  assert.deepEqual(filterPalette(paletteEntries, "no-such-entry"), [])
+})
+
+test("filterPalette keeps the fixed group order", () => {
+  const entries = [
+    { group: "skills", label: "match skill" },
+    { group: "files", label: "match file" },
+    { group: "commands", label: "match command" },
+    { group: "sessions", label: "match session" },
+  ]
+  const groups = filterPalette(entries, "match")
+  assert.deepEqual(
+    groups.map((group) => group.group),
+    ["sessions", "commands", "files", "skills"],
+  )
+})
+
+test("filterPalette caps each group at 20 rows", () => {
+  const entries = Array.from({ length: 25 }, (_, index) => ({
+    group: "sessions",
+    label: `session ${index + 1}`,
+  }))
+  const [sessions] = filterPalette(entries, "session")
+  assert.equal(sessions.items.length, 20)
+  assert.equal(sessions.items[0].label, "session 1")
+  assert.equal(sessions.items[19].label, "session 20")
+})
+
+test("filterPalette matches a skill description", () => {
+  const groups = filterPalette(paletteEntries, "diff")
+  assert.deepEqual(
+    groups.map((group) => group.items.map((entry) => entry.label)),
+    [["Review"]],
+  )
 })

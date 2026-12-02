@@ -14,5 +14,7 @@
   "parts/13-workspace.js",
   "parts/14-wiring.js",
   "parts/14b-settings.js",
+  "parts/14c-palette.js",
+  "parts/14d-sidebar.js",
   "parts/15-boot.js"
 ]

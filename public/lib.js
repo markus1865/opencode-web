@@ -140,6 +140,30 @@ export function sortByPrompted(left, right) {
   return promptTime(right) - promptTime(left)
 }
 
+const paletteGroupOrder = ["sessions", "commands", "files", "skills"]
+const paletteGroupLimit = 20
+const paletteDefaultGroups = ["sessions", "commands"]
+
+const paletteMatches = (entry, query) => {
+  const fields = [entry.label, entry.detail, ...(entry.keywords || [])]
+  return fields.some((field) => String(field ?? "").toLowerCase().includes(query))
+}
+
+export function filterPalette(entries, query) {
+  const text = String(query ?? "").trim().toLowerCase()
+  const groups = paletteGroupOrder.map((group) => ({ group, items: [] }))
+  const buckets = new Map(groups.map((bucket) => [bucket.group, bucket]))
+  for (const entry of entries || []) {
+    const bucket = buckets.get(entry?.group)
+    if (!bucket) continue
+    if (!text && !paletteDefaultGroups.includes(bucket.group)) continue
+    if (text && !paletteMatches(entry, text)) continue
+    if (bucket.items.length >= paletteGroupLimit) continue
+    bucket.items.push(entry)
+  }
+  return groups.filter((bucket) => bucket.items.length)
+}
+
 const WEEK_MS = 7 * 86_400_000
 
 export function isOlderThanWeek(session, now = Date.now()) {
@@ -240,13 +264,29 @@ export function promptPayload(message, text, availableSkills = null) {
 }
 
 export function workbarState(activeCount, waiting = false) {
-  if (Number(activeCount) > 0) return "working"
   if (waiting) return "waiting"
+  if (Number(activeCount) > 0) return "working"
   return "idle"
 }
 
-export function thinkbarState(busy) {
+export function thinkbarState(busy, waiting = false) {
+  if (waiting) return "waiting"
   return busy ? "thinking" : "idle"
+}
+
+const SIDEBAR_MIN_WIDTH = 200
+const SIDEBAR_MAX_WIDTH = 640
+
+export function clampSidebarWidth(value) {
+  const width = Number(value)
+  if (!Number.isFinite(width)) return SIDEBAR_MIN_WIDTH
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)))
+}
+
+export function shouldNotify({ enabled, permission, sessionID, currentId, hidden }) {
+  if (!enabled) return false
+  if (permission !== "granted") return false
+  return sessionID !== currentId || Boolean(hidden)
 }
 
 export function runBlockedReason(text, busy, hasFiles = false) {

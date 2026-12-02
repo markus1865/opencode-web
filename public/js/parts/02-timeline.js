@@ -294,7 +294,7 @@ function renderDraft() {
 }
 
 function renderTimeline(forceBottom = false) {
-  const el = $("#timeline")
+  const el = $("#timeline-body")
   if (forceBottom) state.stick = true
   const follow = state.stick || isStuck()
   const html = []
