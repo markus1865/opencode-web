@@ -13,10 +13,12 @@ import {
   formatDuration,
   fullStamp,
   imageTag,
+  indexAtOffset,
   markdown,
   mediaUrl,
   mentionAt,
   mentionQuery,
+  offsetAt,
   promptPayload,
   promptTime,
   pushHistory,
@@ -29,6 +31,7 @@ import {
   stamp,
   thinkbarState,
   titleCase,
+  visibleRange,
   workbarState,
 } from "/lib.js"
 import { config } from "/config.js"
@@ -101,6 +104,10 @@ const state = {
   olderCursor: null,
   loadingOlder: false,
   loadedOlder: false,
+  rowHeights: new Map(),
+  renderedRange: null,
+  renderedRows: [],
+  renderedHeights: [],
   mcp: [],
   todosOpen: true,
 }

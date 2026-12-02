@@ -176,10 +176,9 @@ async function loadOlderMessages() {
   const sessionID = state.currentId
   const cursor = state.olderCursor
   if (!sessionID || !cursor || state.loadingOlder) return
+  const anchor = timelineAnchor()
   state.loadingOlder = true
-  renderTimeline()
-  const el = $("#timeline")
-  const fromBottom = el.scrollHeight - el.scrollTop
+  renderTimeline(false, anchor)
   try {
     const page = await fetchMessagePage(sessionID, cursor)
     if (state.currentId !== sessionID) return
@@ -194,8 +193,7 @@ async function loadOlderMessages() {
     state.loadingOlder = false
     if (state.currentId === sessionID) {
       state.stick = false
-      renderTimeline()
-      el.scrollTop = el.scrollHeight - fromBottom
+      renderTimeline(false, anchor)
     }
   }
 }
@@ -417,6 +415,10 @@ async function selectSession(sessionID) {
   state.olderCursor = null
   state.loadedOlder = false
   state.loadingOlder = false
+  state.rowHeights = new Map()
+  state.renderedRange = null
+  state.renderedRows = []
+  state.renderedHeights = []
   state.queueItems = []
   state.revert = target?.revert || null
   state.undoText = ""

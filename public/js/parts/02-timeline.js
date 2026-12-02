@@ -293,25 +293,202 @@ function renderDraft() {
   </article>`
 }
 
-function renderTimeline(forceBottom = false) {
-  const el = $("#timeline-body")
-  if (forceBottom) state.stick = true
-  const follow = state.stick || isStuck()
-  const html = []
+const MESSAGE_ROW_ESTIMATE = 96
+const OLDER_ROW_ESTIMATE = 32
+const OLDER_ROW_ID = "@older"
+const VISIBLE_ROW_OVERSCAN = 6
+const OLDER_TRIGGER_PX = 600
+
+function timelineRows() {
+  const rows = []
   let previous = null
+  if (state.loadingOlder) rows.push({ id: OLDER_ROW_ID, older: true })
   for (const message of state.messages) {
-    const rendered = renderMessage(message, previous)
-    if (rendered) html.push(rendered)
-    if (message.type !== "idle") previous = message
+    if (message.type === "idle") continue
+    rows.push({ id: message.id, message, previous })
+    previous = message
   }
-  const older = state.olderCursor
-    ? `<button class="load-older" data-load-older ${state.loadingOlder ? "disabled" : ""}>${
-        state.loadingOlder ? "loading…" : "load older messages"
-      }</button>`
-    : ""
-  const body = [...html, renderDraft()].join("")
-  el.innerHTML = body ? older + body : emptyState()
-  if (follow) scrollBottom()
+  if (state.edit && !messageById(state.edit.messageID)) rows.push({ id: state.edit.messageID, draft: true })
+  return rows
+}
+
+function rowHeight(row) {
+  const estimate = row.older ? OLDER_ROW_ESTIMATE : MESSAGE_ROW_ESTIMATE
+  return state.rowHeights.get(row.id) ?? estimate
+}
+
+function timelineHeights(rows) {
+  return rows.map(rowHeight)
+}
+
+function renderTimelineRow(row) {
+  if (row.older) return `<div class="timeline-progress" data-row-id="${OLDER_ROW_ID}">loading older…</div>`
+  if (row.draft) return renderDraft()
+  return renderMessage(row.message, row.previous)
+}
+
+function isTimelineRowNode(node) {
+  return node.matches("article.msg, .timeline-progress")
+}
+
+function paintEmptyTimeline() {
+  $("#timeline-body").innerHTML = emptyState()
+  state.renderedRange = null
+  state.renderedRows = []
+  state.renderedHeights = []
+}
+
+function paintTimelineRows(rows, heights, range) {
+  const body = $("#timeline-body")
+  const topHeight = offsetAt(heights, range.start)
+  const bottomHeight = offsetAt(heights, heights.length) - offsetAt(heights, range.end)
+  const html = [`<div class="timeline-spacer" data-spacer="top" style="height:${topHeight}px"></div>`]
+  for (let index = range.start; index < range.end; index += 1) {
+    html.push(renderTimelineRow(rows[index]))
+  }
+  html.push(`<div class="timeline-spacer" data-spacer="bottom" style="height:${bottomHeight}px"></div>`)
+  body.innerHTML = html.join("")
+  state.renderedRows = rows
+  state.renderedHeights = heights.slice()
+  state.renderedRange = range
+  markFlashRow()
+}
+
+function timelineScrollTopForAnchor(anchor, rows, heights) {
+  const timeline = $("#timeline")
+  if (!anchor) return timeline.scrollTop
+  const index = rows.findIndex((row) => row.id === anchor.id)
+  if (index === -1) return timeline.scrollTop
+  const body = $("#timeline-body")
+  const bodyTop = body.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop
+  return Math.max(0, bodyTop + offsetAt(heights, index) - anchor.viewportOffset)
+}
+
+function paintTimelineAtAnchor(anchor) {
+  const rows = timelineRows()
+  if (!rows.length) {
+    paintEmptyTimeline()
+    return
+  }
+  const heights = timelineHeights(rows)
+  const timeline = $("#timeline")
+  const scrollTop = timelineScrollTopForAnchor(anchor, rows, heights)
+  const range = visibleRange(heights, scrollTop, timeline.clientHeight, VISIBLE_ROW_OVERSCAN)
+  paintTimelineRows(rows, heights, range)
+  timeline.scrollTop = scrollTop
+  measureTimelineRows(anchor)
+  scheduleTimelineMeasure()
+}
+
+function paintTimelineAtBottom() {
+  const rows = timelineRows()
+  if (!rows.length) {
+    paintEmptyTimeline()
+    return
+  }
+  const heights = timelineHeights(rows)
+  const timeline = $("#timeline")
+  const total = offsetAt(heights, heights.length)
+  const scrollTop = Math.max(0, total - timeline.clientHeight)
+  const range = visibleRange(heights, scrollTop, timeline.clientHeight, VISIBLE_ROW_OVERSCAN)
+  paintTimelineRows(rows, heights, range)
+  scrollBottom()
+  measureTimelineRows()
+  scrollBottom()
+  scheduleTimelineMeasure()
+}
+
+function paintTimelineAtScroll() {
+  const rows = timelineRows()
+  if (!rows.length) return
+  const heights = timelineHeights(rows)
+  const timeline = $("#timeline")
+  const range = visibleRange(heights, timeline.scrollTop, timeline.clientHeight, VISIBLE_ROW_OVERSCAN)
+  const current = state.renderedRange
+  if (current && current.start === range.start && current.end === range.end) return
+  const scrollTop = timeline.scrollTop
+  paintTimelineRows(rows, heights, range)
+  timeline.scrollTop = scrollTop
+  measureTimelineRows()
+  scheduleTimelineMeasure()
+}
+
+function timelineAnchor() {
+  const range = state.renderedRange
+  const rows = state.renderedRows
+  if (!range || !rows.length) return null
+  const timeline = $("#timeline")
+  const nodes = [...$("#timeline-body").children].filter(isTimelineRowNode)
+  const timelineTop = timeline.getBoundingClientRect().top
+  for (let index = 0; index < nodes.length; index += 1) {
+    const box = nodes[index].getBoundingClientRect()
+    if (box.bottom > timelineTop + 1) {
+      const row = rows[range.start + index]
+      if (!row) return null
+      return { id: row.id, viewportOffset: box.top - timelineTop }
+    }
+  }
+  return null
+}
+
+function restoreTimelineAnchor(anchor) {
+  const node = timelineRowNode(anchor.id)
+  if (!node) return
+  const timeline = $("#timeline")
+  const offset = node.getBoundingClientRect().top - timeline.getBoundingClientRect().top
+  timeline.scrollTop += offset - anchor.viewportOffset
+}
+
+function measureTimelineRows(anchor = null) {
+  const body = $("#timeline-body")
+  const timeline = $("#timeline")
+  const rows = state.renderedRows
+  const range = state.renderedRange
+  if (!range || !rows.length) return
+  const nodes = [...body.children].filter(isTimelineRowNode)
+  if (nodes.length !== range.end - range.start) return
+  const timelineTop = timeline.getBoundingClientRect().top
+  const anchorIndex = anchor ? rows.findIndex((row) => row.id === anchor.id) : -1
+  const anchorPosition =
+    anchorIndex >= range.start && anchorIndex < range.end ? anchorIndex - range.start : -1
+  const visible = nodes.findIndex((node) => node.getBoundingClientRect().bottom > timelineTop + 1)
+  const boundary = anchorPosition === -1 ? (visible === -1 ? nodes.length : visible) : anchorPosition
+  let above = 0
+  let total = 0
+  nodes.forEach((node, position) => {
+    const height = Math.round(node.getBoundingClientRect().height)
+    const index = range.start + position
+    const old = state.renderedHeights[index]
+    state.rowHeights.set(rows[index].id, height)
+    if (Math.abs(height - old) < 1) return
+    const delta = height - old
+    state.renderedHeights[index] = height
+    total += delta
+    if (position < boundary) above += delta
+  })
+  if (!total) return
+  if (state.stick) scrollBottom()
+  else if (anchorPosition === -1) timeline.scrollTop += above
+  else {
+    const node = nodes[anchorPosition]
+    timeline.scrollTop += node.getBoundingClientRect().top - timelineTop - anchor.viewportOffset
+  }
+}
+
+let timelineMeasureFrame = 0
+function scheduleTimelineMeasure() {
+  if (timelineMeasureFrame) return
+  timelineMeasureFrame = requestAnimationFrame(() => {
+    timelineMeasureFrame = 0
+    measureTimelineRows()
+  })
+}
+
+function renderTimeline(forceBottom = false, anchor = null) {
+  if (forceBottom) state.stick = true
+  const follow = !anchor && (state.stick || isStuck())
+  if (follow) paintTimelineAtBottom()
+  else paintTimelineAtAnchor(anchor || timelineAnchor())
   renderJump()
   renderTodos()
 }
@@ -324,21 +501,89 @@ function previousMessage(message) {
   return null
 }
 
+function timelineRowNode(id) {
+  const body = $("#timeline-body")
+  return (
+    body.querySelector(`article[data-id="${CSS.escape(id)}"]`) ||
+    body.querySelector(`[data-row-id="${CSS.escape(id)}"]`)
+  )
+}
+
+let flashRowID = null
+let flashRowTimer = 0
+
+function markFlashRow() {
+  if (!flashRowID) return
+  const node = timelineRowNode(flashRowID)
+  if (node) node.classList.add("flash")
+}
+
+function flashTimelineRow(id) {
+  if (flashRowID) timelineRowNode(flashRowID)?.classList.remove("flash")
+  flashRowID = id
+  clearTimeout(flashRowTimer)
+  markFlashRow()
+  flashRowTimer = setTimeout(() => {
+    timelineRowNode(id)?.classList.remove("flash")
+    flashRowID = null
+  }, 1000)
+}
+
+function renderedRowIndex(id) {
+  const range = state.renderedRange
+  if (!range) return -1
+  const index = state.renderedRows.findIndex((row) => row.id === id)
+  return index >= range.start && index < range.end ? index : -1
+}
+
 function renderMessageNode(message) {
-  const node = document.querySelector(`article[data-id="${CSS.escape(message.id)}"]`)
+  const node = timelineRowNode(message.id)
   if (!node) {
-    renderTimeline()
+    if (!state.rowHeights.has(message.id)) state.rowHeights.set(message.id, MESSAGE_ROW_ESTIMATE)
     return
   }
   const stick = state.stick || isStuck()
+  const anchor = stick ? null : timelineAnchor()
+  const index = renderedRowIndex(message.id)
   const next = nodeFrom(renderMessage(message, previousMessage(message)))
   if (!next) {
     node.remove()
+    if (stick) renderTimeline(true)
+    else renderTimeline(false, anchor)
     return
   }
   node.replaceWith(next)
+  if (index !== -1) {
+    const height = Math.round(next.getBoundingClientRect().height)
+    state.rowHeights.set(message.id, height)
+    state.renderedHeights[index] = height
+  }
   if (stick) scrollBottom()
+  else if (anchor) restoreTimelineAnchor(anchor)
+  scheduleTimelineMeasure()
   if (message.type === "assistant") renderTodos()
+}
+
+function maybeLoadOlder() {
+  if (!state.olderCursor || state.loadingOlder) return
+  if ($("#timeline").scrollTop > OLDER_TRIGGER_PX) return
+  loadOlderMessages()
+}
+
+let timelineScrollFrame = 0
+function scheduleTimelineScroll() {
+  if (timelineScrollFrame) return
+  timelineScrollFrame = requestAnimationFrame(() => {
+    timelineScrollFrame = 0
+    paintTimelineAtScroll()
+    maybeLoadOlder()
+  })
+}
+
+$("#timeline").addEventListener("scroll", scheduleTimelineScroll, { passive: true })
+
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => scheduleTimelineMeasure()).observe($("#timeline-body"))
 }
 
 /* ---------------------------------- todos ---------------------------------- */

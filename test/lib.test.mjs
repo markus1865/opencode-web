@@ -16,11 +16,13 @@ import {
   formatDuration,
   fullStamp,
   imageTag,
+  indexAtOffset,
   isOlderThanWeek,
   markdown,
   mediaUrl,
   mentionAt,
   mentionQuery,
+  offsetAt,
   parseLineRange,
   promptFile,
   promptFiles,
@@ -34,6 +36,7 @@ import {
   snippet,
   sortByPrompted,
   thinkbarState,
+  visibleRange,
   workbarState,
 } from "../public/lib.js"
 
@@ -70,6 +73,87 @@ test("clampMessageLimit caps a limit above the maximum", () => {
 test("clampMessageLimit keeps a limit inside the range", () => {
   assert.equal(clampMessageLimit(400), 400)
   assert.equal(clampMessageLimit(200.6), 201)
+})
+
+test("offsetAt sums the heights before an index", () => {
+  const heights = [10, 20, 30]
+  assert.equal(offsetAt(heights, 0), 0)
+  assert.equal(offsetAt(heights, 1), 10)
+  assert.equal(offsetAt(heights, 3), 60)
+  assert.equal(offsetAt(heights, 9), 60)
+  assert.equal(offsetAt([], 4), 0)
+})
+
+test("indexAtOffset finds the row that holds an offset", () => {
+  const heights = [10, 20, 30]
+  assert.equal(indexAtOffset(heights, 5), 0)
+  assert.equal(indexAtOffset(heights, 15), 1)
+  assert.equal(indexAtOffset(heights, 40), 2)
+})
+
+test("indexAtOffset returns the next row at an exact boundary", () => {
+  assert.equal(indexAtOffset([10, 20, 30], 10), 1)
+  assert.equal(indexAtOffset([10, 20, 30], 30), 2)
+})
+
+test("indexAtOffset clamps both ends and an empty list", () => {
+  assert.equal(indexAtOffset([10, 20, 30], -5), 0)
+  assert.equal(indexAtOffset([10, 20, 30], 500), 2)
+  assert.equal(indexAtOffset([], 5), -1)
+})
+
+test("visibleRange returns an empty range for an empty list", () => {
+  assert.deepEqual(visibleRange([], 0, 500), { start: 0, end: 0, topHeight: 0, bottomHeight: 0 })
+})
+
+test("visibleRange shows all rows that fit in the viewport", () => {
+  assert.deepEqual(visibleRange([50, 50], 0, 500), { start: 0, end: 2, topHeight: 0, bottomHeight: 0 })
+})
+
+test("visibleRange includes the rows around the middle of a long list", () => {
+  const heights = Array.from({ length: 10 }, () => 100)
+  assert.deepEqual(visibleRange(heights, 250, 200, 1), {
+    start: 1,
+    end: 6,
+    topHeight: 100,
+    bottomHeight: 400,
+  })
+})
+
+test("visibleRange keeps six rows around the viewport by default", () => {
+  const heights = Array.from({ length: 30 }, () => 100)
+  assert.deepEqual(visibleRange(heights, 1000, 500), {
+    start: 4,
+    end: 22,
+    topHeight: 400,
+    bottomHeight: 800,
+  })
+})
+
+test("visibleRange puts an exact bottom boundary in the next row", () => {
+  const heights = [100, 100, 100, 100]
+  assert.deepEqual(visibleRange(heights, 100, 100, 0), {
+    start: 1,
+    end: 3,
+    topHeight: 100,
+    bottomHeight: 100,
+  })
+})
+
+test("visibleRange clamps the range at the top and the bottom", () => {
+  const heights = Array.from({ length: 10 }, () => 100)
+  assert.deepEqual(visibleRange(heights, -50, 200, 2), {
+    start: 0,
+    end: 5,
+    topHeight: 0,
+    bottomHeight: 500,
+  })
+  assert.deepEqual(visibleRange(heights, 10_000, 200, 2), {
+    start: 7,
+    end: 10,
+    topHeight: 700,
+    bottomHeight: 0,
+  })
 })
 
 test("formatDuration uses a readable unit for each range", () => {

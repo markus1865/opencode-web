@@ -38,16 +38,20 @@ function renderJump() {
 function updateJumpCurrent() {
   const users = userMessages()
   if (!users.length) return
+  const rows = timelineRows()
+  const heights = timelineHeights(rows)
+  const positions = new Map(rows.map((row, index) => [row.id, index]))
   const timeline = $("#timeline")
-  const rect = timeline.getBoundingClientRect()
-  const center = rect.top + rect.height / 2
+  const body = $("#timeline-body")
+  const bodyTop = body.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop
+  const center = timeline.scrollTop + timeline.clientHeight / 2 - bodyTop
   let current = 0
   let best = Infinity
   users.forEach((message, index) => {
-    const node = document.querySelector(`article[data-id="${CSS.escape(message.id)}"]`)
-    if (!node) return
-    const box = node.getBoundingClientRect()
-    const distance = Math.abs(box.top + box.height / 2 - center)
+    const position = positions.get(message.id)
+    if (position === undefined) return
+    const middle = offsetAt(heights, position) + heights[position] / 2
+    const distance = Math.abs(middle - center)
     if (distance < best) {
       best = distance
       current = index
@@ -89,14 +93,24 @@ function highlightJump(index) {
 function jumpTo(index) {
   const message = userMessages()[index]
   if (!message) return
-  const node = document.querySelector(`article[data-id="${CSS.escape(message.id)}"]`)
-  if (!node) return
+  const rows = timelineRows()
+  const heights = timelineHeights(rows)
+  const position = rows.findIndex((row) => row.id === message.id)
+  if (position === -1) return
   const timeline = $("#timeline")
-  const top = node.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop - 14
-  timeline.scrollTo({ top: Math.max(0, top), behavior: "smooth" })
-  node.classList.add("flash")
-  setTimeout(() => node.classList.remove("flash"), 1000)
+  const body = $("#timeline-body")
+  const topSpacer = body.querySelector("[data-spacer='top']")
+  const range = state.renderedRange
+  if (!topSpacer || !range) return
+  const timelineTop = timeline.getBoundingClientRect().top
+  const spacerBox = topSpacer.getBoundingClientRect()
+  const spacerTop = spacerBox.top - timelineTop + timeline.scrollTop
+  const offset = offsetAt(heights, position) - offsetAt(heights, range.start)
+  const target = spacerTop + spacerBox.height + offset
   state.stick = false
+  timeline.scrollTop = Math.max(0, target - 14)
+  paintTimelineAtScroll()
+  flashTimelineRow(message.id)
   hideJumpList()
 }
 

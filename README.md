@@ -44,7 +44,7 @@ change the browser behavior:
 4. `recentSessions` is the recent session limit. The default is 20.
 5. `recentDirectories` is the recent directory limit.
 6. `historyLimit` is the prompt history size.
-7. `messageLimit` is the number of messages to load at the start. The default is 400. The client loads the history in pages of 200 messages, because the server accepts at most 200 per request. The settings panel calls it message history limit.
+7. `messageLimit` is the number of messages to load at the start. The default is 400. The client loads the history in pages of 200 messages, because the server accepts at most 200 per request. It loads older pages when you scroll near the top. The settings panel calls it message history limit.
 8. `maxAttachmentBytes` is the attachment size limit.
 9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
 10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
@@ -124,6 +124,6 @@ file into the composer to attach it, or click +.
 
 ## Limits
 
-1. The client loads the newest 200 messages of a session. Click `load older messages` at the top to load 200 more.
+1. The client loads the newest messages of a session first. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM.
 2. The OS directory picker needs a desktop session on the server machine. Type the path when it is not available.
 3. The media routes are experimental OpenCode routes. They can change.

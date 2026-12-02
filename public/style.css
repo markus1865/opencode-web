@@ -1007,6 +1007,7 @@ html.side-dragging * {
   padding: 20px 26px 36px;
   min-height: 0;
   scroll-behavior: auto;
+  overflow-anchor: none;
 }
 
 .timeline > *,
@@ -1026,6 +1027,21 @@ html.side-dragging * {
 
 .timeline-questions:empty {
   padding-top: 0;
+}
+
+.timeline-spacer {
+  pointer-events: none;
+}
+
+.timeline-progress {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 6px 0;
+  background: var(--bg);
+  color: var(--faint);
+  font-size: 11px;
+  text-align: center;
 }
 
 /* ------------------------------- jump rail --------------------------------- */
@@ -3105,24 +3121,6 @@ figure.img figcaption {
 
 .changes-pill {
   color: var(--muted);
-}
-
-.load-older {
-  display: block;
-  margin: 0 auto 14px;
-  padding: 4px 12px;
-  background: none;
-  border: 1px solid var(--border-2);
-  border-radius: 4px;
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.load-older:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-hover);
 }
 
 .keys.diff {

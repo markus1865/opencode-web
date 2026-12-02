@@ -290,6 +290,49 @@ export function clampMessageLimit(value) {
   return Math.min(MESSAGE_HISTORY_MAX, Math.max(1, Math.round(limit)))
 }
 
+const boundedNumber = (value, min, max) => {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return min
+  return Math.min(max, Math.max(min, number))
+}
+
+export function offsetAt(heights, index) {
+  const count = Math.min(Math.max(0, Math.round(index)), heights.length)
+  let offset = 0
+  for (let current = 0; current < count; current += 1) offset += heights[current]
+  return offset
+}
+
+export function indexAtOffset(heights, offset) {
+  const count = heights.length
+  if (!count) return -1
+  if (offset <= 0) return 0
+  let end = 0
+  for (let index = 0; index < count; index += 1) {
+    end += heights[index]
+    if (offset < end) return index
+  }
+  return count - 1
+}
+
+export function visibleRange(heights, scrollTop, viewportHeight, overscan = 6) {
+  const count = heights.length
+  if (!count) return { start: 0, end: 0, topHeight: 0, bottomHeight: 0 }
+  const total = offsetAt(heights, count)
+  const top = boundedNumber(scrollTop, 0, total)
+  const height = Math.max(0, Number(viewportHeight) || 0)
+  const first = indexAtOffset(heights, top)
+  const last = indexAtOffset(heights, top + height)
+  const start = Math.max(0, first - Math.max(0, overscan))
+  const end = Math.min(count, Math.max(start, last + 1 + Math.max(0, overscan)))
+  return {
+    start,
+    end,
+    topHeight: offsetAt(heights, start),
+    bottomHeight: total - offsetAt(heights, end),
+  }
+}
+
 export function shouldNotify({ enabled, permission, sessionID, currentId, hidden }) {
   if (!enabled) return false
   if (permission !== "granted") return false
