@@ -130,25 +130,12 @@ async function fetchMessagePage(sessionID, cursor) {
   return { messages, cursor: more ? body.cursor?.next || null : null }
 }
 
-async function fetchRecentMessages(sessionID) {
-  const wanted = clampMessageLimit(config.messageLimit)
-  const messages = []
-  let cursor = null
-  while (messages.length < wanted) {
-    const page = await fetchMessagePage(sessionID, cursor)
-    messages.push(...page.messages)
-    cursor = page.cursor
-    if (!page.messages.length || !cursor) break
-  }
-  return { messages, cursor }
-}
-
 async function loadMessages(sessionID) {
   const token = ++state.loadToken
   try {
-    const { messages, cursor } = await fetchRecentMessages(sessionID)
+    const page = await fetchMessagePage(sessionID, null)
     if (token !== state.loadToken || state.currentId !== sessionID) return
-    const fresh = messages.slice().reverse()
+    const fresh = page.messages.slice().reverse()
     const oldest = fresh[0]?.time?.created
     const loadedOlder = Boolean(state.loadedOlder && state.messages.length)
     if (loadedOlder && oldest !== undefined) {
@@ -159,7 +146,7 @@ async function loadMessages(sessionID) {
       state.messages = [...kept, ...fresh]
     } else {
       state.messages = fresh
-      state.olderCursor = cursor
+      state.olderCursor = page.cursor
     }
     const lastUser = [...state.messages].reverse().find((message) => message.type === "user")
     if (lastUser) state.lastUser = lastUser

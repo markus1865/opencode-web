@@ -10,7 +10,6 @@ const settingsFields = [
   { selector: "#settings-recent-sessions", name: "recentSessions", label: "recent sessions", scale: 1 },
   { selector: "#settings-recent-directories", name: "recentDirectories", label: "recent directories", scale: 1 },
   { selector: "#settings-history-limit", name: "historyLimit", label: "prompt history limit", scale: 1 },
-  { selector: "#settings-message-limit", name: "messageLimit", label: "message history limit", scale: 1 },
   { selector: "#settings-attachment-mb", name: "maxAttachmentBytes", label: "max attachment size", scale: 1024 * 1024 },
   { selector: "#settings-closed-tabs", name: "maxClosedTabs", label: "closed-tab history", scale: 1 },
   { selector: "#settings-sidebar-width", name: "sidebarWidth", label: "sidebar width", scale: 1 },
@@ -97,7 +96,6 @@ async function saveSettings() {
   const values = readNumberSettings()
   if (!values) return
   values.sidebarWidth = clampSidebarWidth(values.sidebarWidth)
-  values.messageLimit = clampMessageLimit(values.messageLimit)
   values.theme = readTheme()
   values.desktopNotifications = readDesktopNotifications()
   values.sidebarVisible = readSidebarVisible()

@@ -9,7 +9,6 @@ const defaults = {
   recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,
-  messageLimit: 400,
   maxAttachmentBytes: 20 * 1024 * 1024,
   maxClosedTabs: 20,
   sidebarWidth: 272,

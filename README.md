@@ -44,15 +44,14 @@ change the browser behavior:
 4. `recentSessions` is the recent session limit. The default is 20.
 5. `recentDirectories` is the recent directory limit.
 6. `historyLimit` is the prompt history size.
-7. `messageLimit` is the number of messages to load at the start. The default is 400. The client loads the history in pages of 200 messages, because the server accepts at most 200 per request. It loads older pages when you scroll near the top. The settings panel calls it message history limit.
-8. `maxAttachmentBytes` is the attachment size limit.
-9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
-10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
-11. `desktopNotifications` turns the desktop notifications on or off. The default
+7. `maxAttachmentBytes` is the attachment size limit.
+8. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
+9. `theme` is the colour theme. The default is `dark`. The other value is `light`.
+10. `desktopNotifications` turns the desktop notifications on or off. The default
     is `true`. The settings panel calls it desktop notifications.
-12. `sidebarWidth` is the sidebar width in pixels. The default is 272. The drag
+11. `sidebarWidth` is the sidebar width in pixels. The default is 272. The drag
     handle keeps the width between 200 and 640.
-13. `sidebarVisible` shows or hides the sidebar. The default is `true`.
+12. `sidebarVisible` shows or hides the sidebar. The default is `true`.
 
 You can also change the values in one browser. Click the gear button next to
 the composer to open the settings panel. The save button writes your values to
