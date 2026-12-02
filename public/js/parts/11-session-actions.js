@@ -1,14 +1,17 @@
 /* ------------------------------ session actions ----------------------------- */
 
 let sessionMenuTarget = null
+let sessionMenuAnchor = null
 let dialogMode = null
 let dialogSessionID = null
 let dialogWorktree = null
 let dialogProjectID = null
 let dialogBusy = false
+let dialogReturnFocus = null
 
 function openSessionMenu(sessionID, anchor) {
   sessionMenuTarget = sessionID
+  sessionMenuAnchor = anchor
   const session = state.sessions.find((item) => item.id === sessionID)
   const pin = $("#session-pin")
   pin.hidden = Boolean(session?.parentID)
@@ -22,13 +25,74 @@ function openSessionMenu(sessionID, anchor) {
 }
 
 function closeSessionMenu() {
+  const menu = $("#session-menu")
+  const hadFocus = menu.contains(document.activeElement)
   sessionMenuTarget = null
-  $("#session-menu").hidden = true
+  menu.hidden = true
+  if (hadFocus) sessionMenuAnchor?.focus()
+  sessionMenuAnchor = null
 }
 
-function openSessionDialog(mode, sessionID) {
+function rememberDialogFocus(returnFocus = null) {
+  const active = document.activeElement
+  dialogReturnFocus =
+    returnFocus || (active instanceof HTMLElement && active !== document.body ? active : null)
+}
+
+function restoreDialogFocus(mode) {
+  const target = dialogReturnFocus
+  dialogReturnFocus = null
+  if (target && target.isConnected && target.offsetParent !== null) {
+    target.focus()
+    return
+  }
+  if (mode === "worktree" || mode === "worktree-remove") {
+    $("#session-dir").focus()
+    return
+  }
+  if (state.currentId) {
+    $("#input").focus()
+    return
+  }
+  $("#session-list").focus()
+}
+
+function dialogFocusables() {
+  return [...$("#session-dialog").querySelectorAll("button, input, select, textarea")].filter(
+    (node) => !node.disabled && !node.hidden,
+  )
+}
+
+function handleDialogKeys(event) {
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    closeSessionDialog()
+    return
+  }
+  if (event.key !== "Tab") return
+  const items = dialogFocusables()
+  if (!items.length) return
+  const last = items.length - 1
+  const index = items.indexOf(document.activeElement)
+  if (event.shiftKey) {
+    if (index <= 0) {
+      event.preventDefault()
+      items[last].focus()
+    }
+    return
+  }
+  if (index === -1 || index === last) {
+    event.preventDefault()
+    items[0].focus()
+  }
+}
+
+function openSessionDialog(mode, sessionID, returnFocus = null) {
   const session = state.sessions.find((item) => item.id === sessionID)
   if (!session) return
+  closeSessionMenu()
+  rememberDialogFocus(returnFocus)
   dialogMode = mode
   dialogSessionID = sessionID
   dialogWorktree = null
@@ -54,6 +118,7 @@ function openSessionDialog(mode, sessionID) {
     text.textContent = `Delete "${session.title || "untitled"}"? This cannot be undone.`
     confirm.textContent = "delete"
     confirm.classList.add("danger")
+    $("#dialog-cancel").focus()
   }
 }
 
@@ -65,6 +130,7 @@ function openWorktreeDialog() {
   }
   closeSessionMenu()
   stopDirEdit()
+  rememberDialogFocus()
   dialogMode = "worktree"
   dialogSessionID = null
   dialogWorktree = null
@@ -92,6 +158,7 @@ function openRemoveWorktreeDialog(directory) {
   }
   closeSessionMenu()
   stopDirEdit()
+  rememberDialogFocus()
   dialogMode = "worktree-remove"
   dialogSessionID = null
   dialogWorktree = directory
@@ -106,14 +173,17 @@ function openRemoveWorktreeDialog(directory) {
   const confirm = $("#dialog-confirm")
   confirm.textContent = "remove"
   confirm.classList.add("danger")
+  $("#dialog-cancel").focus()
 }
 
 function closeSessionDialog() {
+  const mode = dialogMode
   dialogMode = null
   dialogSessionID = null
   dialogWorktree = null
   dialogProjectID = null
   $("#session-dialog").hidden = true
+  restoreDialogFocus(mode)
 }
 
 async function applySessionDialog() {
@@ -181,6 +251,7 @@ async function applySessionDialog() {
       if (session) session.title = title
       const result = state.searchResults?.find((item) => item.id === sessionID)
       if (result) result.title = title
+      dialogReturnFocus = null // The session list re-renders below and replaces the opener.
       closeSessionDialog()
       renderSessions()
       updateHeader()
@@ -202,6 +273,7 @@ async function applySessionDialog() {
     persistTabs()
     persistPins()
     updateDocumentTitle()
+    dialogReturnFocus = null // The session list re-renders below and removes the opener.
     closeSessionDialog()
     if (state.currentId === sessionID) {
       const nextTab = state.tabs[0] || null

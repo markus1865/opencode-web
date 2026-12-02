@@ -1,0 +1,385 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import http from "node:http"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { spawn } from "node:child_process"
+import { fileURLToPath } from "node:url"
+import { createServer } from "../opencodeweb-server.mjs"
+
+const publicDir = fileURLToPath(new URL("../public", import.meta.url))
+const tempRoot = fs.existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir()
+
+const SESSION_ID = "ses_browser_smoke"
+const SESSION_TITLE = "Browser smoke session"
+const PROMPT_TEXT = "Check the browser path."
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function sendJson(res, status, body) {
+  const data = JSON.stringify(body)
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(data),
+    "cache-control": "no-cache",
+  })
+  res.end(data)
+}
+
+function createMockUpstream() {
+  const streams = new Set()
+  const prompts = []
+  const session = {
+    id: SESSION_ID,
+    title: SESSION_TITLE,
+    location: { directory: tempRoot },
+    time: { created: 1, updated: 1 },
+  }
+  const emptyRoutes = new Set([
+    "/api/model",
+    "/api/experimental/usage/limits",
+    "/api/skill",
+    "/api/agent",
+    "/api/command",
+    "/api/permission/request",
+    "/api/form",
+    "/api/project",
+    "/api/vcs",
+    "/api/worktree",
+    "/api/mcp",
+  ])
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://127.0.0.1")
+    let body = ""
+    req.on("data", (chunk) => {
+      body += chunk
+    })
+    req.on("end", () => {
+      if (req.method === "GET" && url.pathname === "/api/event") {
+        res.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "keep-alive",
+        })
+        res.write(": connected\n\n")
+        streams.add(res)
+        req.on("close", () => streams.delete(res))
+        return
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/info") {
+        return sendJson(res, 200, { version: "0.0.0-test" })
+      }
+      if (req.method === "GET" && url.pathname === "/api/session/active") {
+        return sendJson(res, 200, { data: {} })
+      }
+      if (req.method === "GET" && url.pathname === "/api/session") {
+        return sendJson(res, 200, { data: [session] })
+      }
+      if (emptyRoutes.has(url.pathname)) {
+        return sendJson(res, 200, { data: [] })
+      }
+
+      const promptMatch = url.pathname.match(/^\/api\/session\/([^/]+)\/prompt$/)
+      if (promptMatch && req.method === "POST") {
+        prompts.push({ url: req.url, body })
+        return sendJson(res, 200, { data: {} })
+      }
+      if (req.method === "GET" && url.pathname === `/api/session/${SESSION_ID}`) {
+        return sendJson(res, 200, { data: session })
+      }
+      if (req.method === "GET" && url.pathname === `/api/session/${SESSION_ID}/message`) {
+        return sendJson(res, 200, { data: [] })
+      }
+      if (url.pathname.startsWith(`/api/session/${SESSION_ID}/`)) {
+        return sendJson(res, 200, { data: [] })
+      }
+      if (url.pathname.startsWith("/api/")) {
+        return sendJson(res, 200, { data: [] })
+      }
+      return sendJson(res, 404, { error: "not found" })
+    })
+  })
+
+  return {
+    server,
+    prompts,
+    close() {
+      for (const stream of streams) stream.end()
+      streams.clear()
+      return closeServer(server)
+    },
+  }
+}
+
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    const onError = (error) => reject(error)
+    server.once("error", onError)
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", onError)
+      resolve(server.address().port)
+    })
+  })
+}
+
+function closeServer(server) {
+  if (!server || !server.listening) return Promise.resolve()
+  return new Promise((resolve) => {
+    server.close(resolve)
+    server.closeAllConnections?.()
+  })
+}
+
+function findChrome() {
+  const names = [
+    process.env.CHROME_BIN,
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "/snap/bin/chromium",
+  ].filter(Boolean)
+  for (const name of names) {
+    if (name.includes(path.sep)) {
+      if (fs.existsSync(name)) return name
+      continue
+    }
+    for (const dir of (process.env.PATH || "").split(path.delimiter)) {
+      if (!dir) continue
+      const file = path.join(dir, name)
+      try {
+        fs.accessSync(file, fs.constants.X_OK)
+        return file
+      } catch {
+        // Try the next PATH entry.
+      }
+    }
+  }
+  return null
+}
+
+function launchBrowser(chrome, userDataDir) {
+  const child = spawn(
+    chrome,
+    [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-background-networking",
+      "--mute-audio",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${userDataDir}`,
+      "about:blank",
+    ],
+    { stdio: ["ignore", "ignore", "pipe"] },
+  )
+
+  return new Promise((resolve, reject) => {
+    let log = ""
+    let done = false
+    let timer
+    const finish = (error, port) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      child.stderr.off("data", onData)
+      child.off("exit", onExit)
+      if (error) {
+        reject(error)
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL")
+        return
+      }
+      child.stderr.resume()
+      resolve({ child, port })
+    }
+    const onData = (chunk) => {
+      log += chunk
+      const match = log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)
+      if (match) finish(null, Number(match[1]))
+    }
+    const onExit = () => finish(new Error(`Chromium exited before the debug port opened\n${log.slice(-400)}`))
+    child.stderr.on("data", onData)
+    child.on("exit", onExit)
+    timer = setTimeout(() => finish(new Error(`Chromium did not open the debug port\n${log.slice(-400)}`)), 20_000)
+  })
+}
+
+function connect(webSocketUrl) {
+  const socket = new WebSocket(webSocketUrl)
+  const pending = new Map()
+  const events = []
+  let nextID = 0
+
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data)
+    if (!message.id) {
+      events.push(message)
+      return
+    }
+    const callback = pending.get(message.id)
+    if (!callback) return
+    pending.delete(message.id)
+    callback(message)
+  })
+
+  return new Promise((resolve, reject) => {
+    socket.addEventListener("error", () => reject(new Error("CDP socket failed")), { once: true })
+    socket.addEventListener(
+      "open",
+      () => {
+        resolve({
+          send: (method, params = {}) =>
+            new Promise((done, fail) => {
+              const id = ++nextID
+              pending.set(id, (message) =>
+                message.error ? fail(new Error(JSON.stringify(message.error))) : done(message.result),
+              )
+              socket.send(JSON.stringify({ id, method, params }))
+            }),
+          close: () => socket.close(),
+          events,
+        })
+      },
+      { once: true },
+    )
+  })
+}
+
+async function waitFor(check, label, timeout = 20_000) {
+  const start = Date.now()
+  while (Date.now() - start < timeout) {
+    if (await check()) return
+    await sleep(100)
+  }
+  throw new Error(`Timed out waiting for ${label}`)
+}
+
+async function stopBrowser(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
+  await new Promise((resolve) => {
+    let forceTimer
+    let finalTimer
+    const finish = () => {
+      clearTimeout(forceTimer)
+      clearTimeout(finalTimer)
+      child.off("exit", finish)
+      resolve()
+    }
+    child.once("exit", finish)
+    child.kill("SIGTERM")
+    forceTimer = setTimeout(() => {
+      child.kill("SIGKILL")
+      finalTimer = setTimeout(finish, 1_000)
+    }, 5_000)
+  })
+  await sleep(250)
+}
+
+const chrome = findChrome()
+const skipReason = chrome
+  ? false
+  : "Chromium is not installed; set CHROME_BIN to run the browser smoke test"
+
+test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skipReason }, async () => {
+  const userDataDir = fs.mkdtempSync(path.join(tempRoot, "opencode-browser-"))
+  const mock = createMockUpstream()
+  let web
+  let child
+  let cdp
+
+  try {
+    const mockPort = await listen(mock.server)
+    web = createServer({
+      publicDir,
+      upstreamUrl: `http://127.0.0.1:${mockPort}`,
+      password: null,
+      pickDirectory: async () => null,
+    })
+    const webPort = await listen(web)
+
+    const launched = await launchBrowser(chrome, userDataDir)
+    child = launched.child
+    const target = await (
+      await fetch(`http://127.0.0.1:${launched.port}/json/new?about:blank`, { method: "PUT" })
+    ).json()
+    cdp = await connect(target.webSocketDebuggerUrl)
+    const send = cdp.send
+    const evaluate = async (expression) => {
+      const result = await send("Runtime.evaluate", {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+      })
+      if (result.exceptionDetails) {
+        throw new Error(
+          `${result.exceptionDetails.text} ${result.exceptionDetails.exception?.description || ""}`.trim(),
+        )
+      }
+      return result.result.value
+    }
+
+    await send("Page.enable")
+    await send("Runtime.enable")
+    await send("Page.navigate", { url: `http://127.0.0.1:${webPort}/` })
+
+    await waitFor(
+      () =>
+        evaluate(
+          `Boolean(document.querySelector("#session-list")?.textContent.includes(${JSON.stringify(SESSION_TITLE)}))`,
+        ),
+      "the session title",
+    )
+
+    await evaluate(`(() => {
+      const row = document.querySelector('[data-session="${SESSION_ID}"]')
+      row?.click()
+      return Boolean(row)
+    })()`)
+    await waitFor(
+      () => evaluate(`Boolean(document.querySelector('[data-session="${SESSION_ID}"].current'))`),
+      "the selected session",
+    )
+
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = ${JSON.stringify(PROMPT_TEXT)}
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      document.querySelector("#send").click()
+      return true
+    })()`)
+
+    await waitFor(() => mock.prompts.length > 0, "the prompt request")
+    const received = mock.prompts[0]
+    assert.match(received.url, new RegExp(`/api/session/${SESSION_ID}/prompt$`))
+    assert.equal(JSON.parse(received.body).text, PROMPT_TEXT)
+
+    await sleep(300)
+    const exceptions = cdp.events
+      .filter((event) => event.method === "Runtime.exceptionThrown")
+      .map(
+        (event) =>
+          event.params.exceptionDetails.exception?.description || event.params.exceptionDetails.text,
+      )
+    const consoleErrors = cdp.events
+      .filter(
+        (event) =>
+          event.method === "Runtime.consoleAPICalled" && ["error", "assert"].includes(event.params.type),
+      )
+      .map((event) => event.params.args.map((argument) => argument.value || argument.description).join(" "))
+      .filter((message) => !/favicon/i.test(message))
+    assert.deepEqual(exceptions, [])
+    assert.deepEqual(consoleErrors, [])
+  } finally {
+    cdp?.close()
+    await stopBrowser(child)
+    await closeServer(web)
+    await mock.close()
+    fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})

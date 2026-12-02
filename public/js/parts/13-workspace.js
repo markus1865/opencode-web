@@ -65,6 +65,7 @@ function handleDirInputKeys(event) {
   }
   if (event.key === "Escape") {
     event.preventDefault()
+    event.stopPropagation()
     stopDirEdit()
     $("#session-dir").focus()
     return

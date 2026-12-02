@@ -2629,7 +2629,7 @@ figure.img figcaption {
   align-items: center;
   justify-content: center;
   padding: 22px;
-  z-index: 30;
+  z-index: 55;
 }
 
 .dialog {
@@ -3028,6 +3028,28 @@ figure.img figcaption {
   background: var(--hover-menu);
 }
 
+.pill:focus-visible,
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.send-btn:focus-visible,
+.stop-btn:focus-visible,
+.dir:focus-visible,
+.bg-btn:focus-visible,
+.mcp-btn:focus-visible,
+.search-clear:focus-visible,
+.session-more:focus-visible,
+.session-fold:focus-visible,
+.older-head:focus-visible,
+.tab-main:focus-visible,
+.tab-close:focus-visible,
+.queue-action:focus-visible,
+.queue-send:focus-visible,
+.jump-dot:focus-visible,
+.jump-item:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+
 /* ---------------------------------- toast ---------------------------------- */
 
 .toast {
@@ -3041,7 +3063,7 @@ figure.img figcaption {
   padding: 7px 12px;
   font-size: 11.5px;
   color: var(--text);
-  z-index: 30;
+  z-index: 70;
   max-width: 80vw;
 }
 

@@ -26,11 +26,16 @@ function renderJump() {
       const top = start + index * gap
       return `<button class="jump-dot" style="top:${top}px" data-jump="${index}" title="${esc(
         snippet(message, 90),
-      )}"></button>`
+      )}" aria-label="Message ${index + 1}: ${esc(snippet(message, 90))}"></button>`
     })
     .join("")
   list.innerHTML = users
-    .map((message, index) => `<button class="jump-item" data-jump="${index}">${esc(snippet(message, 110))}</button>`)
+    .map(
+      (message, index) =>
+        `<button class="jump-item" data-jump="${index}" aria-label="Message ${index + 1}: ${esc(
+          snippet(message, 110),
+        )}">${esc(snippet(message, 110))}</button>`,
+    )
     .join("")
   updateJumpCurrent()
 }
@@ -112,6 +117,17 @@ function jumpTo(index) {
   paintTimelineAtScroll()
   flashTimelineRow(message.id)
   hideJumpList()
+}
+
+function currentJumpIndex() {
+  return [...document.querySelectorAll(".jump-dot")].findIndex((dot) => dot.classList.contains("current"))
+}
+
+function jumpBy(step) {
+  const total = userMessages().length
+  if (!total) return
+  const current = Math.max(0, currentJumpIndex())
+  jumpTo(Math.max(0, Math.min(total - 1, current + step)))
 }
 
 function visibleSessions() {

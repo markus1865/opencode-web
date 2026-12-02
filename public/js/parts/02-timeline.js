@@ -198,7 +198,11 @@ function replyFooter(message) {
 function renderAssistant(message, previous) {
   const parts = (message.content || []).map((part, index) => renderPart(message, part, index)).join("")
   const model = message.model ? `${message.model.providerID}/${message.model.id}` : ""
-  const sameAgent = previous?.type === "assistant" && previous.agent === message.agent && previous.model?.id === message.model?.id
+  const sameAgent =
+    previous?.type === "assistant" &&
+    previous.agent === message.agent &&
+    previous.model?.id === message.model?.id &&
+    previous.model?.providerID === message.model?.providerID
   const meta = []
   if (model) meta.push(`<span class="muted small">${esc(model)}</span>`)
   if (message.finish && message.finish !== "stop" && message.finish !== "tool-calls") {
@@ -239,9 +243,9 @@ function renderNotice(message) {
     )}</div></article>`
   }
   if (type === "compaction") {
-    return `<article class="msg" data-id="${esc(message.id)}"><div class="notice"><span class="notice-type">compaction</span> ${
-      message.status || ""
-    }</div></article>`
+    return `<article class="msg" data-id="${esc(message.id)}"><div class="notice"><span class="notice-type">compaction</span> ${esc(
+      message.status || "",
+    )}</div></article>`
   }
   const label = message.description || text.replace(/\s+/g, " ").slice(0, 90)
   if (text.length > 280) {

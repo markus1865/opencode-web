@@ -174,6 +174,8 @@ test("picker shortcuts are discoverable in help, pill titles, and the README", (
   const html = composeIndex(publicDir)
   assert.match(app, /combo: "Alt A", action: "Open the agent picker"/)
   assert.match(app, /combo: "Alt E", action: "Open the effort picker"/)
+  assert.match(app, /combo: "Alt M", action: "Select the model"/)
+  assert.doesNotMatch(app, /combo: "Ctrl M", action: "Select the model"/)
   assert.match(app, /effort.title = "Select reasoning effort \(Alt\+E\)"/)
   assert.match(html, /id="agent-pill"[^>]*title="Select agent \(Alt\+A\)"/)
   assert.match(html, /id="effort-pill"[^>]*title="Select reasoning effort \(Alt\+E\)"/)

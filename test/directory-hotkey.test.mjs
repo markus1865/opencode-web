@@ -57,7 +57,7 @@ function directoryShortcutHarness() {
       return event
     },
     escapeInput() {
-      vm.runInContext('handleDirInputKeys({ key: "Escape", preventDefault() {} })', context)
+      vm.runInContext('handleDirInputKeys({ key: "Escape", preventDefault() {}, stopPropagation() {} })', context)
     },
   }
 }

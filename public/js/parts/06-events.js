@@ -289,7 +289,7 @@ function renderFormField(field) {
   if (field.type === "number" || field.type === "integer") {
     return `<div class="form-field">${label}${desc}<input class="form-field-text" type="number" step="${
       field.type === "integer" ? "1" : "any"
-    }" data-key="${esc(field.key)}" value="${value ?? ""}" /></div>`
+    }" data-key="${esc(field.key)}" value="${esc(value ?? "")}" /></div>`
   }
   if (field.type === "multiselect") {
     const selected = Array.isArray(value) ? value : []

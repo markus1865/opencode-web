@@ -48,6 +48,98 @@ function handleSessionListKeydown(event) {
   }
 }
 
+function closeTopOverlay() {
+  const steps = [
+    () => {
+      if ($("#session-dialog").hidden) return false
+      closeSessionDialog()
+      return true
+    },
+    () => {
+      if ($("#lightbox").hidden) return false
+      $("#lightbox").hidden = true
+      return true
+    },
+    () => {
+      if ($("#palette-wrap").hidden) return false
+      closePalette()
+      return true
+    },
+    () => {
+      if ($("#keys-wrap").hidden) return false
+      closeKeys()
+      return true
+    },
+    () => {
+      if ($("#skills-wrap").hidden) return false
+      closeSkills()
+      return true
+    },
+    () => {
+      if ($("#stash-wrap").hidden) return false
+      closeStash()
+      return true
+    },
+    () => {
+      if ($("#btw-wrap").hidden) return false
+      closeBtw()
+      return true
+    },
+    () => {
+      if ($("#diff-wrap").hidden) return false
+      closeDiff()
+      return true
+    },
+    () => {
+      if ($("#settings-wrap").hidden) return false
+      closeSettings()
+      return true
+    },
+    () => {
+      if ($("#mcp-menu").hidden) return false
+      $("#mcp-menu").hidden = true
+      return true
+    },
+    () => {
+      if ($("#session-menu").hidden) return false
+      closeSessionMenu()
+      return true
+    },
+    () => {
+      if ($("#model-menu").hidden) return false
+      closeModelMenu()
+      return true
+    },
+    () => {
+      if ($("#effort-menu").hidden) return false
+      closeEffortMenu()
+      return true
+    },
+    () => {
+      if ($("#agent-menu").hidden) return false
+      closeAgentMenu()
+      return true
+    },
+    () => {
+      if (!dirEditing) return false
+      stopDirEdit()
+      $("#session-dir").focus()
+      return true
+    },
+    () => {
+      if ($("#prompt-menu").hidden) return false
+      closePromptMenu()
+      return true
+    },
+    () => {
+      if (window.innerWidth > 820 || !$("#sidebar").classList.contains("open")) return false
+      setSidebar(false)
+      return true
+    },
+  ]
+  return steps.some((step) => step())
+}
+
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
     if (state.editRunning) return
@@ -122,6 +214,7 @@ function wire() {
   search.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault()
+      event.stopPropagation()
       clearSearch()
     }
     if (event.key === "Enter") {
@@ -246,12 +339,13 @@ function wire() {
     const action = event.target.closest("[data-action]")
     if (!action) return
     const sessionID = sessionMenuTarget
+    const more = sessionID ? document.querySelector(`[data-more="${CSS.escape(sessionID)}"]`) : null
     closeSessionMenu()
     if (!sessionID) return
     if (action.dataset.action === "pin") togglePin(sessionID)
     else if (action.dataset.action === "fork") forkSession(sessionID)
     else if (action.dataset.action === "compact") compactSession(sessionID)
-    else openSessionDialog(action.dataset.action, sessionID)
+    else openSessionDialog(action.dataset.action, sessionID, more)
   })
   $("#session-menu").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
@@ -274,14 +368,11 @@ function wire() {
   $("#session-dialog").addEventListener("click", (event) => {
     if (event.target === $("#session-dialog")) closeSessionDialog()
   })
+  $("#session-dialog").addEventListener("keydown", handleDialogKeys)
   $("#dialog-input").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault()
       applySessionDialog()
-    }
-    if (event.key === "Escape") {
-      event.preventDefault()
-      closeSessionDialog()
     }
   })
 
@@ -304,11 +395,13 @@ function wire() {
     if (state.prompt.mode) {
       if (event.key === "ArrowDown") {
         event.preventDefault()
+        event.stopPropagation()
         movePrompt(1)
         return
       }
       if (event.key === "ArrowUp") {
         event.preventDefault()
+        event.stopPropagation()
         movePrompt(-1)
         return
       }
@@ -319,6 +412,7 @@ function wire() {
       }
       if (event.key === "Escape") {
         event.preventDefault()
+        event.stopPropagation()
         closePromptMenu()
         return
       }
@@ -328,13 +422,18 @@ function wire() {
       submitPrompt(state.busy ? "queue" : "steer")
       return
     }
-    if (event.key === "ArrowUp" && !input.value.includes("\n") && input.selectionStart === 0) {
+    if (event.key === "ArrowUp" && !event.altKey && !input.value.includes("\n") && input.selectionStart === 0) {
       if (historyStep(1)) {
         event.preventDefault()
         return
       }
     }
-    if (event.key === "ArrowDown" && state.historyIndex >= 0 && input.selectionStart === input.value.length) {
+    if (
+      event.key === "ArrowDown" &&
+      !event.altKey &&
+      state.historyIndex >= 0 &&
+      input.selectionStart === input.value.length
+    ) {
       if (historyStep(-1)) {
         event.preventDefault()
         return
@@ -517,6 +616,18 @@ function wire() {
   document.addEventListener("keydown", (event) => {
     const mod = event.ctrlKey || event.metaKey
     const key = event.key.toLowerCase()
+    const dialog = $("#session-dialog")
+    if (dialog && !dialog.hidden) return
+    if (mod && key === ".") {
+      event.preventDefault()
+      if (state.busy) stopSession()
+      return
+    }
+    if (mod && key === ",") {
+      event.preventDefault()
+      toggleSettings()
+      return
+    }
     if (event.altKey && event.shiftKey && key === "p") {
       event.preventDefault()
       togglePalette()
@@ -537,7 +648,8 @@ function wire() {
       togglePalette()
       return
     }
-    if (mod && key === "m") {
+    // Alt/Option can change event.key (for example, to "Dead").
+    if (event.altKey && !mod && !event.isComposing && (key === "m" || event.code === "KeyM")) {
       event.preventDefault()
       if (state.currentId) openModelMenu()
       return
@@ -567,7 +679,7 @@ function wire() {
       focusSessionSearch()
       return
     }
-    if (event.altKey && key === "l") {
+    if (event.altKey && !event.shiftKey && key === "l") {
       event.preventDefault()
       focusSessionList()
       return
@@ -590,6 +702,36 @@ function wire() {
     if (event.altKey && event.shiftKey && key === "d") {
       event.preventDefault()
       if (state.currentId) openSessionDialog("delete", state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "f") {
+      event.preventDefault()
+      forkSession(state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "c") {
+      event.preventDefault()
+      compactSession(state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "i") {
+      event.preventDefault()
+      if (state.currentId) togglePin(state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && key === "l") {
+      event.preventDefault()
+      toggleStash()
+      return
+    }
+    if (
+      event.altKey &&
+      !event.shiftKey &&
+      !event.defaultPrevented &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
+      event.preventDefault()
+      jumpBy(event.key === "ArrowUp" ? -1 : 1)
       return
     }
     if (event.altKey && event.shiftKey && key === "u") {
@@ -716,6 +858,7 @@ function wire() {
     if (!event.target.closest("[data-edit-text]")) return
     if (event.key === "Escape") {
       event.preventDefault()
+      event.stopPropagation()
       cancelEdit()
       return
     }
@@ -740,6 +883,35 @@ function wire() {
   $("#jump-rail").addEventListener("mouseleave", scheduleJumpHide)
   $("#jump-list").addEventListener("mouseenter", showJumpList)
   $("#jump-list").addEventListener("mouseleave", scheduleJumpHide)
+  $("#jump-rail").addEventListener("focusin", (event) => {
+    showJumpList()
+    const dot = event.target.closest("[data-jump]")
+    if (dot) highlightJump(Number(dot.dataset.jump))
+  })
+  $("#jump-list").addEventListener("focusin", showJumpList)
+  for (const selector of ["#jump-rail", "#jump-list"]) {
+    $(selector).addEventListener("focusout", (event) => {
+      const next = event.relatedTarget
+      if (next instanceof Node && ($("#jump-rail").contains(next) || $("#jump-list").contains(next))) return
+      scheduleJumpHide()
+    })
+  }
+  $("#jump-rail").addEventListener("keydown", (event) => {
+    const dots = [...$("#jump-rail").querySelectorAll(".jump-dot")]
+    if (!dots.length) return
+    const index = dots.indexOf(document.activeElement)
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault()
+      const step = event.key === "ArrowDown" ? 1 : -1
+      const next = index === -1 ? 0 : Math.max(0, Math.min(dots.length - 1, index + step))
+      dots[next].focus()
+      return
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault()
+      dots[event.key === "Home" ? 0 : dots.length - 1].focus()
+    }
+  })
   $("#jump-rail").addEventListener("mouseover", (event) => {
     const dot = event.target.closest("[data-jump]")
     if (dot) highlightJump(Number(dot.dataset.jump))
@@ -783,24 +955,8 @@ function wire() {
 
   $("#lightbox").addEventListener("click", () => ($("#lightbox").hidden = true))
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      $("#lightbox").hidden = true
-      setSidebar(false)
-      closeModelMenu()
-      closeEffortMenu()
-      closeAgentMenu()
-      closeDiff()
-      $("#mcp-menu").hidden = true
-      closeSessionMenu()
-      closeSessionDialog()
-      closeKeys()
-      closePalette()
-      closeSkills()
-      closeStash()
-      closeBtw()
-      closePromptMenu()
-      stopDirEdit()
-    }
+    if (event.key !== "Escape") return
+    if (closeTopOverlay()) event.preventDefault()
   })
 
   setInterval(() => {

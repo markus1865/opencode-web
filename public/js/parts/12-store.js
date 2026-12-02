@@ -322,6 +322,11 @@ function closeStash() {
   $("#stash-wrap").hidden = true
 }
 
+function toggleStash() {
+  if ($("#stash-wrap").hidden) openStash()
+  else closeStash()
+}
+
 function renderStash() {
   const list = $("#stash-list")
   if (!state.stash.length) {

@@ -41,7 +41,15 @@ function openSettings() {
 }
 
 function closeSettings() {
-  $("#settings-wrap").hidden = true
+  const wrap = $("#settings-wrap")
+  const hadFocus = wrap.contains(document.activeElement)
+  wrap.hidden = true
+  if (hadFocus) $("#settings-btn").focus()
+}
+
+function toggleSettings() {
+  if ($("#settings-wrap").hidden) openSettings()
+  else closeSettings()
 }
 
 function readNumberSettings() {
@@ -118,7 +126,4 @@ $("#settings-reset").addEventListener("click", resetSettings)
 $("#settings-cancel").addEventListener("click", closeSettings)
 $("#settings-wrap").addEventListener("click", (event) => {
   if (event.target === $("#settings-wrap")) closeSettings()
-})
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("#settings-wrap").hidden) closeSettings()
 })

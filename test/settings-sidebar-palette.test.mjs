@@ -1,0 +1,983 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import vm from "node:vm"
+import { clampSidebarWidth, escapeHtml, filterPalette, sortByPrompted } from "../public/lib.js"
+
+const read = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, import.meta.url), "utf8")
+const plain = (value) => JSON.parse(JSON.stringify(value))
+
+function styleRecorder() {
+  const properties = new Map()
+  return {
+    colorScheme: "",
+    properties,
+    setProperty(name, value) {
+      properties.set(name, value)
+    },
+  }
+}
+
+function classList() {
+  const names = new Set()
+  return {
+    add(name) {
+      names.add(name)
+    },
+    remove(name) {
+      names.delete(name)
+    },
+    contains(name) {
+      return names.has(name)
+    },
+    toggle(name, force) {
+      const next = force === undefined ? !names.has(name) : Boolean(force)
+      if (next) names.add(name)
+      else names.delete(name)
+      return next
+    },
+    values() {
+      return [...names]
+    },
+  }
+}
+
+function fakeNode(overrides = {}) {
+  const node = {
+    hidden: true,
+    value: "",
+    checked: false,
+    disabled: false,
+    textContent: "",
+    innerHTML: "",
+    className: "",
+    selectionStart: 0,
+    focused: false,
+    selected: false,
+    listeners: {},
+    addEventListener(type, callback) {
+      this.listeners[type] = callback
+    },
+    focus() {
+      this.focused = true
+      if (this.ownerDocument) this.ownerDocument.activeElement = this
+    },
+    select() {
+      this.selected = true
+    },
+    contains() {
+      return false
+    },
+    querySelector() {
+      return null
+    },
+    querySelectorAll() {
+      return []
+    },
+    getBoundingClientRect() {
+      return { width: 0 }
+    },
+    ...overrides,
+  }
+  return node
+}
+
+function fakeTimers() {
+  let nextId = 0
+  const pending = new Map()
+  return {
+    set(callback, delay) {
+      const id = (nextId += 1)
+      pending.set(id, { callback, delay })
+      return id
+    },
+    clear(id) {
+      pending.delete(id)
+    },
+    get size() {
+      return pending.size
+    },
+    delays() {
+      return [...pending.values()].map((entry) => entry.delay)
+    },
+    run() {
+      const entries = [...pending.values()]
+      pending.clear()
+      return entries.map((entry) => entry.callback())
+    },
+    async flush() {
+      return Promise.all(this.run())
+    },
+  }
+}
+
+function settingsHarness(options = {}) {
+  const document = { activeElement: null, documentElement: { dataset: {}, style: styleRecorder() } }
+  const nodes = new Map()
+  const node = (selector) => {
+    if (!nodes.has(selector)) {
+      const element = fakeNode()
+      element.ownerDocument = document
+      nodes.set(selector, element)
+    }
+    return nodes.get(selector)
+  }
+  const storage = new Map()
+  const localStorage = {
+    getItem(key) {
+      return storage.has(key) ? storage.get(key) : null
+    },
+    setItem(key, value) {
+      storage.set(key, String(value))
+    },
+    removeItem(key) {
+      storage.delete(key)
+    },
+  }
+  const config = {
+    workbarHeight: 18,
+    thinkbarHeight: 18,
+    stripeRatio: 3,
+    recentSessions: 20,
+    recentDirectories: 12,
+    historyLimit: 50,
+    maxAttachmentBytes: 20 * 1024 * 1024,
+    maxClosedTabs: 20,
+    sidebarWidth: 272,
+    sidebarVisible: true,
+    theme: "dark",
+    desktopNotifications: true,
+    ...options.config,
+  }
+  const toasts = []
+  const reloads = []
+  const counters = { requests: 0 }
+  const context = vm.createContext({
+    $: node,
+    document,
+    config,
+    localStorage,
+    location: {
+      reload() {
+        reloads.push(true)
+      },
+    },
+    toast(message, kind = "") {
+      toasts.push({ message, kind })
+    },
+    notificationPermission() {
+      return options.permission ?? "granted"
+    },
+    Notification: {
+      async requestPermission() {
+        counters.requests += 1
+      },
+    },
+    clampSidebarWidth,
+    clearTimeout,
+    setTimeout,
+  })
+  vm.runInContext(read("14b-settings.js"), context)
+  return {
+    context,
+    config,
+    document,
+    localStorage,
+    nodes,
+    node,
+    storage,
+    toasts,
+    reloads,
+    counters,
+    run: (code) => vm.runInContext(code, context),
+  }
+}
+
+const NUMBER_FIELDS = [
+  ["#settings-workbar-height", "workbarHeight"],
+  ["#settings-thinkbar-height", "thinkbarHeight"],
+  ["#settings-stripe-ratio", "stripeRatio"],
+  ["#settings-recent-sessions", "recentSessions"],
+  ["#settings-recent-directories", "recentDirectories"],
+  ["#settings-history-limit", "historyLimit"],
+  ["#settings-attachment-mb", "maxAttachmentBytes"],
+  ["#settings-closed-tabs", "maxClosedTabs"],
+  ["#settings-sidebar-width", "sidebarWidth"],
+]
+
+function fillNumberFields(app, values = {}) {
+  for (const [selector, name] of NUMBER_FIELDS) {
+    app.node(selector).value = String(values[name] ?? app.config[name] / (name === "maxAttachmentBytes" ? 1024 * 1024 : 1))
+  }
+}
+
+test("openSettings fills the scaled values and focuses the first field", () => {
+  const app = settingsHarness({
+    config: {
+      workbarHeight: 21,
+      thinkbarHeight: 22,
+      stripeRatio: 4,
+      recentSessions: 7,
+      recentDirectories: 8,
+      historyLimit: 9,
+      maxAttachmentBytes: 30 * 1024 * 1024,
+      maxClosedTabs: 11,
+      sidebarWidth: 320,
+      theme: "light",
+      desktopNotifications: true,
+      sidebarVisible: false,
+    },
+  })
+  app.context.openSettings()
+  assert.equal(app.node("#settings-workbar-height").value, "21")
+  assert.equal(app.node("#settings-thinkbar-height").value, "22")
+  assert.equal(app.node("#settings-stripe-ratio").value, "4")
+  assert.equal(app.node("#settings-recent-sessions").value, "7")
+  assert.equal(app.node("#settings-recent-directories").value, "8")
+  assert.equal(app.node("#settings-history-limit").value, "9")
+  assert.equal(app.node("#settings-attachment-mb").value, "30")
+  assert.equal(app.node("#settings-closed-tabs").value, "11")
+  assert.equal(app.node("#settings-sidebar-width").value, "320")
+  assert.equal(app.node("#settings-theme").value, "light")
+  assert.equal(app.node("#settings-notifications").checked, true)
+  assert.equal(app.node("#settings-sidebar-visible").checked, false)
+  assert.equal(app.node("#settings-wrap").hidden, false)
+  assert.equal(app.document.activeElement, app.node("#settings-workbar-height"))
+})
+
+test("closeSettings hides the panel and restores focus only from inside", () => {
+  const inside = settingsHarness()
+  inside.node("#settings-wrap").hidden = false
+  inside.node("#settings-wrap").contains = (element) => element === inside.node("#settings-workbar-height")
+  inside.node("#settings-workbar-height").focus()
+  inside.context.closeSettings()
+  assert.equal(inside.node("#settings-wrap").hidden, true)
+  assert.equal(inside.document.activeElement, inside.node("#settings-btn"))
+
+  const outside = settingsHarness()
+  outside.node("#settings-wrap").hidden = false
+  outside.node("#input").focus()
+  outside.context.closeSettings()
+  assert.equal(outside.node("#settings-wrap").hidden, true)
+  assert.equal(outside.node("#settings-btn").focused, false)
+})
+
+test("readNumberSettings accepts positive integers and scales the attachment size", () => {
+  const app = settingsHarness()
+  fillNumberFields(app, {
+    workbarHeight: 5,
+    thinkbarHeight: 6,
+    stripeRatio: 7,
+    recentSessions: 8,
+    recentDirectories: 9,
+    historyLimit: 10,
+    maxAttachmentBytes: 30,
+    maxClosedTabs: 11,
+    sidebarWidth: 320,
+  })
+  assert.deepEqual(plain(app.context.readNumberSettings()), {
+    workbarHeight: 5,
+    thinkbarHeight: 6,
+    stripeRatio: 7,
+    recentSessions: 8,
+    recentDirectories: 9,
+    historyLimit: 10,
+    maxAttachmentBytes: 30 * 1024 * 1024,
+    maxClosedTabs: 11,
+    sidebarWidth: 320,
+  })
+  assert.equal(app.toasts.length, 0)
+})
+
+test("readNumberSettings rejects zero, negative, decimal and text values", () => {
+  for (const raw of ["0", "-3", "1.5", "abc"]) {
+    const app = settingsHarness()
+    fillNumberFields(app)
+    app.node("#settings-workbar-height").value = raw
+    assert.equal(app.context.readNumberSettings(), null, raw)
+    assert.equal(app.toasts.length, 1, raw)
+    assert.match(app.toasts[0].message, /overall bar height must be a positive number/)
+    assert.equal(app.toasts[0].kind, "error")
+  }
+})
+
+test("readTheme keeps a known theme and falls back to dark", () => {
+  const app = settingsHarness()
+  app.node("#settings-theme").value = "light"
+  assert.equal(app.context.readTheme(), "light")
+  app.node("#settings-theme").value = "dark"
+  assert.equal(app.context.readTheme(), "dark")
+  app.node("#settings-theme").value = "neon"
+  assert.equal(app.context.readTheme(), "dark")
+})
+
+test("storeClientSetting merges stored values and recovers from invalid JSON", () => {
+  const app = settingsHarness()
+  app.storage.set("ocweb.settings", JSON.stringify({ theme: "light", sidebarWidth: 300 }))
+  app.context.storeClientSetting({ sidebarWidth: 250, recentSessions: 5 })
+  assert.deepEqual(JSON.parse(app.storage.get("ocweb.settings")), {
+    theme: "light",
+    sidebarWidth: 250,
+    recentSessions: 5,
+  })
+
+  app.storage.set("ocweb.settings", "{not json")
+  app.context.storeClientSetting({ theme: "dark" })
+  assert.deepEqual(JSON.parse(app.storage.get("ocweb.settings")), { theme: "dark" })
+})
+
+test("requestNotifications skips a disabled request and keeps a granted one quiet", async () => {
+  const disabled = settingsHarness()
+  await disabled.context.requestNotifications(false)
+  assert.equal(disabled.counters.requests, 0)
+  assert.deepEqual(disabled.toasts, [])
+
+  const granted = settingsHarness({ permission: "granted" })
+  await granted.context.requestNotifications(true)
+  assert.equal(granted.counters.requests, 0)
+  assert.deepEqual(granted.toasts, [])
+
+  const unsupported = settingsHarness({ permission: "unsupported" })
+  await unsupported.context.requestNotifications(true)
+  assert.equal(unsupported.counters.requests, 0)
+  assert.deepEqual(unsupported.toasts, [])
+})
+
+test("requestNotifications warns when denied and asks when undecided", async () => {
+  const denied = settingsHarness({ permission: "denied" })
+  await denied.context.requestNotifications(true)
+  assert.equal(denied.counters.requests, 0)
+  assert.match(denied.toasts[0].message, /browser blocks notifications/)
+  assert.equal(denied.toasts[0].kind, "error")
+
+  const undecided = settingsHarness({ permission: "default" })
+  await undecided.context.requestNotifications(true)
+  assert.equal(undecided.counters.requests, 1)
+  assert.deepEqual(undecided.toasts, [])
+})
+
+test("saveSettings stores the values, clamps the sidebar and reloads", async () => {
+  const app = settingsHarness()
+  fillNumberFields(app, { ...app.config, maxAttachmentBytes: 20, sidebarWidth: 9999 })
+  app.node("#settings-theme").value = "light"
+  app.node("#settings-notifications").checked = true
+  app.node("#settings-sidebar-visible").checked = false
+  await app.context.saveSettings()
+  const stored = JSON.parse(app.storage.get("ocweb.settings"))
+  assert.equal(stored.sidebarWidth, 640)
+  assert.equal(stored.theme, "light")
+  assert.equal(stored.desktopNotifications, true)
+  assert.equal(stored.sidebarVisible, false)
+  assert.equal(stored.workbarHeight, 18)
+  assert.equal(stored.maxAttachmentBytes, 20 * 1024 * 1024)
+  assert.equal(app.reloads.length, 1)
+})
+
+test("saveSettings stops on an invalid number", async () => {
+  const app = settingsHarness()
+  fillNumberFields(app)
+  app.node("#settings-workbar-height").value = "0"
+  await app.context.saveSettings()
+  assert.equal(app.storage.has("ocweb.settings"), false)
+  assert.equal(app.reloads.length, 0)
+  assert.match(app.toasts[0].message, /overall bar height/)
+})
+
+test("resetSettings removes the stored key and reloads", () => {
+  const app = settingsHarness()
+  app.storage.set("ocweb.settings", "{}")
+  app.context.resetSettings()
+  assert.equal(app.storage.has("ocweb.settings"), false)
+  assert.equal(app.reloads.length, 1)
+})
+
+test("applyTheme sets the theme and falls back to dark", () => {
+  const app = settingsHarness()
+  app.context.applyTheme("light")
+  assert.equal(app.document.documentElement.dataset.theme, "light")
+  assert.equal(app.document.documentElement.style.colorScheme, "light")
+  app.context.applyTheme("unknown")
+  assert.equal(app.document.documentElement.dataset.theme, "dark")
+  assert.equal(app.document.documentElement.style.colorScheme, "dark")
+})
+
+test("applyLayout writes the bar heights, stripe ratio and clamped width", () => {
+  const app = settingsHarness()
+  app.config.workbarHeight = 25
+  app.config.thinkbarHeight = 26
+  app.config.stripeRatio = 5
+  app.config.sidebarWidth = 900
+  app.context.applyLayout()
+  const style = app.document.documentElement.style
+  assert.equal(style.properties.get("--workbar-height"), "25px")
+  assert.equal(style.properties.get("--thinkbar-height"), "26px")
+  assert.equal(style.properties.get("--stripe-ratio"), "5")
+  assert.equal(style.properties.get("--sidebar-width"), "640px")
+})
+
+function paletteHarness(options = {}) {
+  const document = { activeElement: null }
+  const nodes = new Map()
+  const node = (selector) => {
+    if (!nodes.has(selector)) {
+      const element = fakeNode()
+      element.ownerDocument = document
+      nodes.set(selector, element)
+    }
+    return nodes.get(selector)
+  }
+  const state = {
+    sessions: [],
+    skills: [],
+    prompt: { mode: null, items: [], index: 0, token: null },
+    ...options.state,
+  }
+  const calls = {
+    selectSession: [],
+    selectPrompt: 0,
+    insertMention: [],
+    insertSkillMention: [],
+    closePromptMenu: 0,
+    toasts: [],
+  }
+  const timers = fakeTimers()
+  const commandCalls = []
+  const context = vm.createContext({
+    $: node,
+    document,
+    state,
+    esc: escapeHtml,
+    sortByPrompted,
+    filterPalette,
+    commandItems(query) {
+      commandCalls.push(query)
+      return options.commands ?? []
+    },
+    selectSession(id) {
+      calls.selectSession.push(id)
+      return Promise.resolve()
+    },
+    selectPrompt() {
+      calls.selectPrompt += 1
+    },
+    insertMention(path) {
+      calls.insertMention.push(path)
+    },
+    insertSkillMention(id, name) {
+      calls.insertSkillMention.push({ id, name })
+    },
+    closePromptMenu() {
+      calls.closePromptMenu += 1
+    },
+    toast(message, kind = "") {
+      calls.toasts.push({ message, kind })
+    },
+    fetchFileItems: options.fetchFileItems ?? (async () => []),
+    clearTimeout: timers.clear,
+    setTimeout: timers.set,
+  })
+  vm.runInContext(read("14c-palette.js"), context)
+  return {
+    context,
+    document,
+    node,
+    state,
+    calls,
+    commandCalls,
+    timers,
+    run: (code) => vm.runInContext(code, context),
+    setFiles(files) {
+      vm.runInContext(`paletteFiles = ${JSON.stringify(files)}`, context)
+    },
+    setVisible(entries) {
+      vm.runInContext(`paletteVisible = ${JSON.stringify(entries)}`, context)
+    },
+  }
+}
+
+test("paletteSessionEntries sorts by the last prompt and labels empty titles", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: [
+        { id: "old", title: " Old ", location: { directory: "/a" }, time: { created: 100 } },
+        { id: "busy", title: "Busy", time: { created: 50, busy: 200 } },
+        { id: "new", title: "   ", location: { directory: "/c" }, time: { created: 300 } },
+      ],
+    },
+  })
+  assert.deepEqual(plain(app.context.paletteSessionEntries()), [
+    { kind: "session", group: "sessions", id: "new", label: "untitled", detail: "/c" },
+    { kind: "session", group: "sessions", id: "busy", label: "Busy", detail: "" },
+    { kind: "session", group: "sessions", id: "old", label: "Old", detail: "/a" },
+  ])
+})
+
+test("paletteCommandEntries keeps local and remote commands with their labels", () => {
+  const app = paletteHarness({
+    commands: [
+      { name: "new", local: true, description: "create a session" },
+      { name: "deploy", local: false, description: "deploy the app" },
+      { name: "plain", local: true },
+    ],
+  })
+  assert.deepEqual(plain(app.context.paletteCommandEntries()), [
+    { kind: "command", group: "commands", name: "new", local: true, label: "new", detail: "create a session" },
+    { kind: "command", group: "commands", name: "deploy", local: false, label: "deploy", detail: "deploy the app" },
+    { kind: "command", group: "commands", name: "plain", local: true, label: "plain", detail: "" },
+  ])
+  assert.deepEqual(app.commandCalls, [""])
+})
+
+test("paletteFileEntries and paletteSkillEntries map the fields and keywords", () => {
+  const app = paletteHarness({
+    state: {
+      skills: [
+        { id: "release", name: "Release", description: "Ship it" },
+        { id: "quiet", name: "Quiet" },
+      ],
+    },
+  })
+  app.setFiles([{ path: "src/a.js" }, { path: "b.md" }])
+  assert.deepEqual(plain(app.context.paletteFileEntries()), [
+    { kind: "file", group: "files", path: "src/a.js", label: "src/a.js", detail: "" },
+    { kind: "file", group: "files", path: "b.md", label: "b.md", detail: "" },
+  ])
+  assert.deepEqual(plain(app.context.paletteSkillEntries()), [
+    { kind: "skill", group: "skills", id: "release", name: "Release", label: "Release", detail: "release", keywords: ["Ship it"] },
+    { kind: "skill", group: "skills", id: "quiet", name: "Quiet", label: "Quiet", detail: "quiet", keywords: [""] },
+  ])
+})
+
+test("paletteRender groups in order and caps each group at twenty rows", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: Array.from({ length: 25 }, (_, index) => ({ id: `s${index}`, title: `match ${index}` })),
+      skills: Array.from({ length: 25 }, (_, index) => ({
+        id: `match-skill-${index}`,
+        name: `match skill ${index}`,
+      })),
+    },
+    commands: Array.from({ length: 25 }, (_, index) => ({ name: `matchcmd${index}`, local: false })),
+  })
+  app.setFiles(Array.from({ length: 25 }, (_, index) => ({ path: `match/file-${index}.js` })))
+  app.node("#palette-search").value = "match"
+  app.context.paletteRender()
+  const visible = plain(app.run("paletteVisible"))
+  for (const group of ["sessions", "commands", "files", "skills"]) {
+    assert.equal(visible.filter((entry) => entry.group === group).length, 20, group)
+  }
+  assert.equal(visible.length, 80)
+  const html = app.node("#palette-list").innerHTML
+  assert.ok(html.indexOf("sessions") < html.indexOf("commands"))
+  assert.ok(html.indexOf("commands") < html.indexOf("files"))
+  assert.ok(html.indexOf("files") < html.indexOf("skills"))
+})
+
+test("paletteRender shows the command prefix, tags and a file marker", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: [{ id: "s1", title: "session match" }],
+      skills: [{ id: "release", name: "Release match", description: "ship" }],
+    },
+    commands: [
+      { name: "matchcmd", local: true, description: "local command" },
+      { name: "matchremote", local: false },
+    ],
+  })
+  app.setFiles([{ path: "match.js" }])
+  app.node("#palette-search").value = "match"
+  app.context.paletteRender()
+  const html = app.node("#palette-list").innerHTML
+  assert.match(html, /\/matchcmd/)
+  assert.match(html, />client</)
+  assert.match(html, />command</)
+  assert.match(html, />file</)
+  assert.match(html, /palette-row file/)
+  assert.match(html, />skill</)
+  assert.ok(html.indexOf("sessions") < html.indexOf("commands"))
+  assert.ok(html.indexOf("commands") < html.indexOf("files"))
+  assert.ok(html.indexOf("files") < html.indexOf("skills"))
+})
+
+test("paletteRender shows no matches and clamps the active index", () => {
+  const empty = paletteHarness()
+  empty.node("#palette-search").value = "zzz"
+  empty.context.paletteRender()
+  assert.equal(empty.node("#palette-list").innerHTML, `<div class="keys-empty">no matches</div>`)
+  assert.equal(empty.run("paletteIndex"), 0)
+
+  const app = paletteHarness({
+    state: {
+      sessions: Array.from({ length: 25 }, (_, index) => ({ id: `s${index}`, title: `match ${index}` })),
+    },
+  })
+  app.node("#palette-search").value = "match"
+  app.run("paletteIndex = 99")
+  app.context.paletteRender()
+  assert.equal(app.run("paletteIndex"), 19)
+  const html = app.node("#palette-list").innerHTML
+  assert.equal((html.match(/ active/g) || []).length, 1)
+  assert.match(html, /data-palette-index="19">\s*<span class="prompt-name">match 19/)
+})
+
+test("paletteSearch debounces the file search and clears files for an empty query", async () => {
+  const queries = []
+  const app = paletteHarness({
+    fetchFileItems: async (query) => {
+      queries.push(query)
+      return [{ path: "src/a.js" }]
+    },
+  })
+  app.node("#palette-search").value = "src"
+  app.context.paletteSearch()
+  assert.deepEqual(queries, [])
+  assert.deepEqual(app.timers.delays(), [150])
+  await app.timers.flush()
+  assert.deepEqual(queries, ["src"])
+  assert.deepEqual(plain(app.run("paletteFiles")), [{ path: "src/a.js" }])
+
+  app.node("#palette-search").value = ""
+  app.context.paletteSearch()
+  assert.deepEqual(plain(app.run("paletteFiles")), [])
+  assert.equal(app.timers.size, 0)
+})
+
+test("paletteSearch ignores a stale file response", async () => {
+  const pending = new Map()
+  const app = paletteHarness({
+    fetchFileItems: (query) => new Promise((resolve) => pending.set(query, resolve)),
+  })
+  app.node("#palette-search").value = "old"
+  app.context.paletteSearch()
+  const oldLoad = app.timers.run()[0]
+  app.node("#palette-search").value = "new"
+  app.context.paletteSearch()
+  const newLoad = app.timers.run()[0]
+
+  pending.get("new")([{ path: "new.js" }])
+  await newLoad
+  assert.deepEqual(plain(app.run("paletteFiles")), [{ path: "new.js" }])
+
+  pending.get("old")([{ path: "old.js" }])
+  await oldLoad
+  assert.deepEqual(plain(app.run("paletteFiles")), [{ path: "new.js" }])
+})
+
+test("paletteMove wraps at both ends and ignores an empty list", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: [
+        { id: "a", title: "A" },
+        { id: "b", title: "B" },
+        { id: "c", title: "C" },
+      ],
+    },
+  })
+  app.node("#palette-search").value = ""
+  app.context.paletteRender()
+  assert.equal(app.run("paletteIndex"), 0)
+  app.context.paletteMove(-1)
+  assert.equal(app.run("paletteIndex"), 2)
+  app.context.paletteMove(1)
+  assert.equal(app.run("paletteIndex"), 0)
+
+  app.run("paletteVisible = []; paletteIndex = 5")
+  app.context.paletteMove(1)
+  assert.equal(app.run("paletteIndex"), 5)
+})
+
+test("paletteJump clamps the index to the visible list", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: [
+        { id: "a", title: "A" },
+        { id: "b", title: "B" },
+        { id: "c", title: "C" },
+      ],
+    },
+  })
+  app.node("#palette-search").value = ""
+  app.context.paletteRender()
+  app.context.paletteJump(-5)
+  assert.equal(app.run("paletteIndex"), 0)
+  app.context.paletteJump(99)
+  assert.equal(app.run("paletteIndex"), 2)
+})
+
+function keyEvent(key) {
+  return {
+    key,
+    prevented: false,
+    stopped: false,
+    preventDefault() {
+      this.prevented = true
+    },
+    stopPropagation() {
+      this.stopped = true
+    },
+  }
+}
+
+test("paletteHandleKeys moves, jumps, selects and closes with the expected flags", () => {
+  const app = paletteHarness({
+    state: {
+      sessions: [
+        { id: "a", title: "A" },
+        { id: "b", title: "B" },
+        { id: "c", title: "C" },
+      ],
+    },
+  })
+  app.node("#palette-search").value = ""
+  app.context.paletteRender()
+  app.run("paletteIndex = 0")
+
+  const down = keyEvent("ArrowDown")
+  app.context.paletteHandleKeys(down)
+  assert.equal(down.prevented, true)
+  assert.equal(down.stopped, false)
+  assert.equal(app.run("paletteIndex"), 1)
+
+  const up = keyEvent("ArrowUp")
+  app.context.paletteHandleKeys(up)
+  assert.equal(up.prevented, true)
+  assert.equal(app.run("paletteIndex"), 0)
+
+  const home = keyEvent("Home")
+  app.run("paletteIndex = 2")
+  app.context.paletteHandleKeys(home)
+  assert.equal(home.prevented, true)
+  assert.equal(app.run("paletteIndex"), 0)
+
+  const end = keyEvent("End")
+  app.context.paletteHandleKeys(end)
+  assert.equal(end.prevented, true)
+  assert.equal(app.run("paletteIndex"), 2)
+
+  const enter = keyEvent("Enter")
+  app.node("#palette-wrap").hidden = false
+  app.context.paletteHandleKeys(enter)
+  assert.equal(enter.prevented, true)
+  assert.equal(app.node("#palette-wrap").hidden, true)
+  assert.deepEqual(app.calls.selectSession, ["c"])
+
+  const escape = keyEvent("Escape")
+  app.node("#palette-wrap").hidden = false
+  app.context.paletteHandleKeys(escape)
+  assert.equal(escape.prevented, true)
+  assert.equal(escape.stopped, true)
+  assert.equal(app.node("#palette-wrap").hidden, true)
+})
+
+test("paletteSelect opens the right action for each row kind", async () => {
+  const sessionApp = paletteHarness({ state: { sessions: [{ id: "s1", title: "Match" }] } })
+  sessionApp.node("#palette-search").value = "match"
+  sessionApp.context.paletteRender()
+  sessionApp.context.paletteSelect()
+  await Promise.resolve()
+  assert.deepEqual(sessionApp.calls.selectSession, ["s1"])
+  assert.equal(sessionApp.node("#palette-wrap").hidden, true)
+
+  const commandApp = paletteHarness({ commands: [{ name: "run", local: true, description: "run it" }] })
+  commandApp.node("#palette-search").value = "run"
+  commandApp.context.paletteRender()
+  commandApp.context.paletteSelect()
+  assert.equal(commandApp.calls.selectPrompt, 1)
+  assert.deepEqual(plain(commandApp.state.prompt.items), [
+    { kind: "command", name: "run", local: true, description: "run it" },
+  ])
+  assert.equal(commandApp.node("#palette-wrap").hidden, true)
+
+  const fileApp = paletteHarness()
+  fileApp.setFiles([{ path: "src/a.js" }])
+  fileApp.node("#palette-search").value = "a.js"
+  fileApp.node("#input").value = "some"
+  fileApp.node("#input").selectionStart = 2
+  fileApp.context.paletteSearch()
+  fileApp.context.paletteRender()
+  fileApp.context.paletteSelect()
+  assert.deepEqual(fileApp.calls.insertMention, ["src/a.js"])
+  assert.deepEqual(plain(fileApp.state.prompt.token), { start: 2, end: 2, range: null })
+  assert.equal(fileApp.node("#palette-wrap").hidden, true)
+
+  const skillApp = paletteHarness({
+    state: { skills: [{ id: "release", name: "Release match" }] },
+  })
+  skillApp.node("#palette-search").value = "release"
+  skillApp.context.paletteRender()
+  skillApp.context.paletteSelect()
+  assert.equal(skillApp.calls.closePromptMenu, 1)
+  assert.deepEqual(skillApp.calls.insertSkillMention, [{ id: "release", name: "Release match" }])
+  assert.equal(skillApp.node("#palette-wrap").hidden, true)
+})
+
+test("palettePick sets the index and selects the row", () => {
+  const app = paletteHarness()
+  app.setVisible([
+    { kind: "session", group: "sessions", id: "a", label: "A" },
+    { kind: "session", group: "sessions", id: "b", label: "B" },
+  ])
+  app.state.pickCount = 0
+  app.run("paletteSelect = () => { state.pickCount += 1 }")
+  app.context.palettePick(1)
+  assert.equal(app.run("paletteIndex"), 1)
+  assert.equal(app.state.pickCount, 1)
+})
+
+function sidebarHarness(options = {}) {
+  const document = { documentElement: { style: styleRecorder(), classList: classList() } }
+  const appNode = { classList: classList() }
+  const sidebarNode = {
+    width: options.width ?? 300,
+    classList: classList(),
+    getBoundingClientRect() {
+      return { width: this.width }
+    },
+    addEventListener() {},
+  }
+  const captured = new Set()
+  const grip = {
+    listeners: {},
+    addEventListener(type, callback) {
+      this.listeners[type] = callback
+    },
+    setPointerCapture(id) {
+      captured.add(id)
+    },
+    hasPointerCapture(id) {
+      return captured.has(id)
+    },
+    releasePointerCapture(id) {
+      captured.delete(id)
+    },
+  }
+  if (options.sidebarOpen) sidebarNode.classList.add("open")
+  const nodes = new Map([
+    [".app", appNode],
+    ["#sidebar", sidebarNode],
+    ["#side-grip", grip],
+  ])
+  const stores = []
+  const sidebars = []
+  const context = vm.createContext({
+    $: (selector) => nodes.get(selector),
+    document,
+    window: { innerWidth: options.narrow ? 600 : 1200 },
+    config: { sidebarVisible: options.sidebarVisible ?? true },
+    clampSidebarWidth,
+    storeClientSetting(values) {
+      stores.push(plain(values))
+    },
+    setSidebar(open) {
+      sidebars.push(open)
+    },
+  })
+  vm.runInContext(read("14d-sidebar.js"), context)
+  return {
+    context,
+    document,
+    appNode,
+    sidebarNode,
+    grip,
+    captured,
+    stores,
+    sidebars,
+    run: (code) => vm.runInContext(code, context),
+  }
+}
+
+function pointerEvent(extra = {}) {
+  return { button: 0, pointerId: 1, clientX: 500, currentTarget: null, ...extra }
+}
+
+test("applySidebarWidth clamps the CSS property", () => {
+  const app = sidebarHarness()
+  app.context.applySidebarWidth(999)
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "640px")
+  app.context.applySidebarWidth(100)
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "200px")
+})
+
+test("setSidebarWidth clamps the value and stores it", () => {
+  const app = sidebarHarness()
+  app.context.setSidebarWidth(150)
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "200px")
+  assert.deepEqual(app.stores, [{ sidebarWidth: 200 }])
+})
+
+test("toggleSidebar opens and closes the overlay on a narrow screen", () => {
+  const app = sidebarHarness({ narrow: true })
+  app.context.toggleSidebar()
+  assert.deepEqual(app.sidebars, [true])
+  app.sidebarNode.classList.add("open")
+  app.context.toggleSidebar()
+  assert.deepEqual(app.sidebars, [true, false])
+  assert.deepEqual(app.stores, [])
+})
+
+test("toggleSidebar toggles the hidden class and stores the state on a wide screen", () => {
+  const app = sidebarHarness()
+  app.context.toggleSidebar()
+  assert.equal(app.appNode.classList.contains("sidebar-hidden"), true)
+  assert.deepEqual(app.stores, [{ sidebarVisible: false }])
+  app.context.toggleSidebar()
+  assert.equal(app.appNode.classList.contains("sidebar-hidden"), false)
+  assert.deepEqual(app.stores, [{ sidebarVisible: false }, { sidebarVisible: true }])
+})
+
+test("startSidebarDrag ignores a non-left button", () => {
+  const app = sidebarHarness()
+  const event = pointerEvent({ button: 2, currentTarget: app.grip })
+  app.context.startSidebarDrag(event)
+  assert.equal(app.captured.size, 0)
+  assert.equal(app.document.documentElement.classList.contains("side-dragging"), false)
+  assert.equal(app.run("sidebarDrag"), null)
+})
+
+test("startSidebarDrag records the pointer, start X and width", () => {
+  const app = sidebarHarness({ width: 320 })
+  app.context.startSidebarDrag(pointerEvent({ pointerId: 7, clientX: 480, currentTarget: app.grip }))
+  assert.deepEqual(plain(app.run("sidebarDrag")), { pointerId: 7, startX: 480, startWidth: 320 })
+  assert.equal(app.captured.has(7), true)
+  assert.equal(app.document.documentElement.classList.contains("side-dragging"), true)
+})
+
+test("moveSidebarDrag ignores another pointer and applies the inverse delta", () => {
+  const app = sidebarHarness({ width: 300 })
+  app.context.startSidebarDrag(pointerEvent({ pointerId: 7, clientX: 500, currentTarget: app.grip }))
+  app.context.moveSidebarDrag(pointerEvent({ pointerId: 8, clientX: 400 }))
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), undefined)
+  app.context.moveSidebarDrag(pointerEvent({ pointerId: 7, clientX: 450 }))
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "350px")
+})
+
+test("finishSidebarDrag releases the capture and clears the drag state", () => {
+  const app = sidebarHarness()
+  app.context.startSidebarDrag(pointerEvent({ pointerId: 7, currentTarget: app.grip }))
+  app.context.finishSidebarDrag(pointerEvent({ pointerId: 8, currentTarget: app.grip }))
+  assert.deepEqual(plain(app.run("sidebarDrag")), { pointerId: 7, startX: 500, startWidth: 300 })
+  app.context.finishSidebarDrag(pointerEvent({ pointerId: 7, currentTarget: app.grip }))
+  assert.equal(app.run("sidebarDrag"), null)
+  assert.equal(app.captured.size, 0)
+  assert.equal(app.document.documentElement.classList.contains("side-dragging"), false)
+})
+
+test("saveSidebarDrag saves the current width and resetSidebarWidth restores 272", () => {
+  const app = sidebarHarness({ width: 300 })
+  app.context.startSidebarDrag(pointerEvent({ pointerId: 7, currentTarget: app.grip }))
+  app.sidebarNode.width = 333
+  app.context.saveSidebarDrag(pointerEvent({ pointerId: 7, currentTarget: app.grip }))
+  assert.deepEqual(app.stores, [{ sidebarWidth: 333 }])
+
+  app.context.resetSidebarWidth()
+  assert.deepEqual(app.stores, [{ sidebarWidth: 333 }, { sidebarWidth: 272 }])
+  assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "272px")
+})
+
+test("setSidebarHidden toggles the hidden class", () => {
+  const app = sidebarHarness()
+  app.context.setSidebarHidden(true)
+  assert.equal(app.appNode.classList.contains("sidebar-hidden"), true)
+  app.context.setSidebarHidden(false)
+  assert.equal(app.appNode.classList.contains("sidebar-hidden"), false)
+})

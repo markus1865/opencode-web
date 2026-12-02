@@ -444,9 +444,10 @@ function submitPrompt(delivery = "steer") {
 /* --------------------------------- shortcuts -------------------------------- */
 
 const HOTKEYS = [
-  { combo: "Ctrl P", action: "Open the keyboard shortcuts", group: "general" },
+  { combo: "Ctrl P", action: "Toggle the keyboard shortcuts", group: "general" },
   { combo: "Alt Shift P", action: "Open the command palette", group: "general" },
   { combo: "Ctrl K", action: "Open the command palette in browsers that allow it", group: "general" },
+  { combo: "Ctrl ,", action: "Open the settings", group: "general" },
   { combo: "Alt K", action: "Focus the session search", group: "general" },
   { combo: "Alt B", action: "Show or hide the sidebar", group: "general" },
   { combo: "Alt Shift O", action: "Open the working directory picker", group: "general" },
@@ -454,6 +455,9 @@ const HOTKEYS = [
   { combo: "Alt N", action: "Create a new session", group: "session" },
   { combo: "Alt R", action: "Rename the current session", group: "session" },
   { combo: "Alt Shift D", action: "Delete the current session", group: "session" },
+  { combo: "Alt Shift F", action: "Fork the current session", group: "session" },
+  { combo: "Alt Shift C", action: "Compact the current session", group: "session" },
+  { combo: "Alt Shift I", action: "Pin or unpin the current session", group: "session" },
   { combo: "Alt U", action: "Undo the last prompt", group: "session" },
   { combo: "Alt Shift U", action: "Redo a staged undo", group: "session" },
   { combo: "Alt 1…9", action: "Switch to an open tab", group: "session" },
@@ -462,7 +466,9 @@ const HOTKEYS = [
   { combo: "Ctrl W", action: "Close the current tab", group: "session" },
   { combo: "Alt W", action: "Close the current tab", group: "session" },
   { combo: "Ctrl B", action: "Send blocking tools to the background", group: "session" },
-  { combo: "Ctrl M", action: "Select the model", group: "model" },
+  { combo: "Ctrl .", action: "Stop the current run", group: "session" },
+  { combo: "Alt Up / Alt Down", action: "Jump to the previous or next message", group: "session" },
+  { combo: "Alt M", action: "Select the model", group: "model" },
   { combo: "Alt E", action: "Open the effort picker", group: "model" },
   { combo: "Alt Shift E", action: "Open the effort picker (browser menu alternative)", group: "model" },
   { combo: "Alt A", action: "Open the agent picker", group: "model" },
@@ -470,6 +476,7 @@ const HOTKEYS = [
   { combo: "Alt P", action: "Focus the prompt", group: "prompt" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },
   { combo: "Alt Shift S", action: "Stash the current prompt", group: "prompt" },
+  { combo: "Alt Shift L", action: "Show or hide the stash list", group: "prompt" },
   { combo: "Enter", action: "Send the prompt", group: "prompt" },
   { combo: "Ctrl Enter", action: "Queue the prompt while a run is active", group: "prompt" },
   { combo: "Shift Enter", action: "New line", group: "prompt" },
@@ -477,7 +484,7 @@ const HOTKEYS = [
   { combo: "/", action: "List commands", group: "prompt" },
   { combo: "@", action: "Mention a file or skill", group: "prompt" },
   { combo: "Tab", action: "Complete a menu item", group: "prompt" },
-  { combo: "Esc", action: "Close a menu or dialog", group: "general" },
+  { combo: "Esc", action: "Close the topmost menu or dialog", group: "general" },
 ]
 
 function renderKeys() {
