@@ -11,6 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const publicDir = path.join(root, "public")
 const output = path.join(root, "docs", "screenshot.png")
 const settingsOutput = path.join(root, "docs", "settings.png")
+const lightOutput = path.join(root, "docs", "light.png")
 const demo = createDemo()
 
 const MIME = {
@@ -414,6 +415,17 @@ async function main() {
     await evaluate("document.querySelector('#settings-btn')?.click()")
     await sleep(400)
     await capture(settingsOutput)
+    await evaluate(`(() => {
+      localStorage.setItem("ocweb.settings", JSON.stringify({ theme: "light" }))
+      return true
+    })()`)
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` })
+    await waitFor(
+      () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.documentElement.dataset.theme === 'light')"),
+      "the light theme",
+    )
+    await sleep(600)
+    await capture(lightOutput)
   } finally {
     cdp?.close()
     child?.kill("SIGTERM")

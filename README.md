@@ -63,6 +63,10 @@ The server settings remain the environment variables above.
 
 ![client settings](docs/settings.png)
 
+The client has a dark theme and a light theme:
+
+![light theme](docs/light.png)
+
 ## Test
 
 1. Run `npm test`.
@@ -71,7 +75,7 @@ The server settings remain the environment variables above.
 ## Screenshot
 
 1. Run `npm run screenshot`.
-2. The script uses fictional data and writes `docs/screenshot.png` and `docs/settings.png`.
+2. The script uses fictional data and writes `docs/screenshot.png`, `docs/settings.png`, and `docs/light.png`.
 3. It needs Chromium. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## What it does
@@ -104,15 +108,16 @@ The server settings remain the environment variables above.
 26. The top bar turns orange while any session works. A second bar shows large vertical orange and black zebra stripes while the open session thinks, then goes blank. One stripe is as high as the bar. Its width is the bar height times the `stripeRatio` value. The default ratio is 3, so each band is three times as wide as the bar is high. Both bars turn solid yellow while a session waits for an answer, and the session row and its tab turn yellow. The heights of both bars and the stripe ratio are configurable. The gear button opens the client settings.
 27. It shows a desktop notification when a background session finishes, and when a background session asks for permission. Click the notification to open that session. A session that you look at does not raise a notification. A hidden page still notifies for the open session. The setting name is `desktopNotifications`, and the settings panel calls it desktop notifications. The browser asks for permission when you save the setting with the toggle on. The client cannot notify when the browser permission is not granted.
 28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
-29. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
+29. It has a dark theme and a light theme. Choose the theme in the settings panel. The choice stays in the browser and applies before the first paint, so the page does not flash.
+30. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
 
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.
 
 ## Layout
 
-1. `opencodeweb-server.mjs` serves the composed page and app and proxies `/api/*` to the
-   OpenCode server with Basic auth. The browser never sees the password.
+1. `opencodeweb-server.mjs` serves the composed page and app, and proxies `/api/*`
+   to the OpenCode server with Basic auth. The browser never sees the password.
 2. `public/index.html` is the page shell. `public/partials/` holds the page
    sections. `public/js/parts/` holds the client code. `public/js/app.parts.json`
    sets the order. `compose.mjs` joins the parts for `/app.js` and inserts the
@@ -123,6 +128,6 @@ file into the composer to attach it, or click +.
 
 ## Limits
 
-1. The client loads the newest messages of a session first. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM.
+1. The client loads the newest messages of a session first, in pages of 200. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM, so a long session stays fast.
 2. The OS directory picker needs a desktop session on the server machine. Type the path when it is not available.
 3. The media routes are experimental OpenCode routes. They can change.
