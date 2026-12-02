@@ -97,6 +97,7 @@ async function saveSettings() {
   const values = readNumberSettings()
   if (!values) return
   values.sidebarWidth = clampSidebarWidth(values.sidebarWidth)
+  values.messageLimit = clampMessageLimit(values.messageLimit)
   values.theme = readTheme()
   values.desktopNotifications = readDesktopNotifications()
   values.sidebarVisible = readSidebarVisible()

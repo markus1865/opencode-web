@@ -276,11 +276,18 @@ export function thinkbarState(busy, waiting = false) {
 
 const SIDEBAR_MIN_WIDTH = 200
 const SIDEBAR_MAX_WIDTH = 640
+const MESSAGE_HISTORY_MAX = 1000
 
 export function clampSidebarWidth(value) {
   const width = Number(value)
   if (!Number.isFinite(width)) return SIDEBAR_MIN_WIDTH
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)))
+}
+
+export function clampMessageLimit(value) {
+  const limit = Number(value)
+  if (!Number.isFinite(limit)) return 1
+  return Math.min(MESSAGE_HISTORY_MAX, Math.max(1, Math.round(limit)))
 }
 
 export function shouldNotify({ enabled, permission, sessionID, currentId, hidden }) {

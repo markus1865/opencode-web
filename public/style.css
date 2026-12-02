@@ -16,7 +16,7 @@
   --purple: #c099ff;
   --workbar-height: 18px;
   --thinkbar-height: 18px;
-  --stripe-ratio: 2;
+  --stripe-ratio: 3;
   --stripe-width: calc(var(--thinkbar-height) * var(--stripe-ratio));
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace;
   --bar-empty: #000;

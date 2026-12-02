@@ -1,6 +1,7 @@
 import {
   addRecentDir,
   ago,
+  clampMessageLimit,
   clampSidebarWidth,
   compareModels,
   contextMeter,

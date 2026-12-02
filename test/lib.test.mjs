@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   addRecentDir,
   ago,
+  clampMessageLimit,
   clampSidebarWidth,
   compareModels,
   contextMeter,
@@ -55,6 +56,20 @@ test("clampSidebarWidth caps a width above the maximum", () => {
 test("clampSidebarWidth keeps a width inside the range", () => {
   assert.equal(clampSidebarWidth(272), 272)
   assert.equal(clampSidebarWidth(431.4), 431)
+})
+
+test("clampMessageLimit lifts a limit below the minimum", () => {
+  assert.equal(clampMessageLimit(0), 1)
+  assert.equal(clampMessageLimit(-40), 1)
+})
+
+test("clampMessageLimit caps a limit above the maximum", () => {
+  assert.equal(clampMessageLimit(5000), 1000)
+})
+
+test("clampMessageLimit keeps a limit inside the range", () => {
+  assert.equal(clampMessageLimit(400), 400)
+  assert.equal(clampMessageLimit(200.6), 201)
 })
 
 test("formatDuration uses a readable unit for each range", () => {

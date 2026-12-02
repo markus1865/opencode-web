@@ -40,11 +40,11 @@ change the browser behavior:
 
 1. `workbarHeight` is the overall bar height in pixels. The default is 18.
 2. `thinkbarHeight` is the current session bar height in pixels. The default is 18.
-3. `stripeRatio` is the stripe width in multiples of the thinking bar height. The default is 2.
+3. `stripeRatio` is the stripe width in multiples of the thinking bar height. The default is 3.
 4. `recentSessions` is the recent session limit. The default is 20.
 5. `recentDirectories` is the recent directory limit.
 6. `historyLimit` is the prompt history size.
-7. `messageLimit` is the number of messages in one history page. The default is 400.
+7. `messageLimit` is the number of messages to load at the start. The default is 400. The client loads the history in pages of 200 messages, because the server accepts at most 200 per request. The settings panel calls it message history limit.
 8. `maxAttachmentBytes` is the attachment size limit.
 9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
 10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
@@ -102,7 +102,7 @@ The server settings remain the environment variables above.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. The directory menu has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
-26. The top bar turns orange while any session works. A second bar shows large vertical orange and black zebra stripes while the open session thinks, then goes blank. One stripe is as high as the bar. Its width is the bar height times the `stripeRatio` value. The default ratio is 2, so each band is twice as wide as the bar is high. Both bars turn solid yellow while a session waits for an answer, and the session row and its tab turn yellow. The heights of both bars and the stripe ratio are configurable. The gear button opens the client settings.
+26. The top bar turns orange while any session works. A second bar shows large vertical orange and black zebra stripes while the open session thinks, then goes blank. One stripe is as high as the bar. Its width is the bar height times the `stripeRatio` value. The default ratio is 3, so each band is three times as wide as the bar is high. Both bars turn solid yellow while a session waits for an answer, and the session row and its tab turn yellow. The heights of both bars and the stripe ratio are configurable. The gear button opens the client settings.
 27. It shows a desktop notification when a background session finishes, and when a background session asks for permission. Click the notification to open that session. A session that you look at does not raise a notification. A hidden page still notifies for the open session. The setting name is `desktopNotifications`, and the settings panel calls it desktop notifications. The browser asks for permission when you save the setting with the toggle on. The client cannot notify when the browser permission is not granted.
 28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
 29. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B to show or hide the sidebar. On a narrow screen Alt+B opens and closes the overlay. The browser keeps the width and the visible state.

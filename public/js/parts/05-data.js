@@ -1,5 +1,7 @@
 /* ---------------------------------- data ----------------------------------- */
 
+const MESSAGE_PAGE_LIMIT = 200
+
 async function loadSessions(select = true) {
   try {
     const body = await api("/api/session?limit=100&order=desc&archived=false")
@@ -118,14 +120,35 @@ async function loadQuestions() {
   updateStatus()
 }
 
+async function fetchMessagePage(sessionID, cursor) {
+  const params = new URLSearchParams({ limit: String(MESSAGE_PAGE_LIMIT) })
+  if (cursor) params.set("cursor", cursor)
+  else params.set("order", "desc")
+  const body = await api(`/api/session/${sessionID}/message?${params}`)
+  const messages = body.data || []
+  const more = messages.length >= MESSAGE_PAGE_LIMIT
+  return { messages, cursor: more ? body.cursor?.next || null : null }
+}
+
+async function fetchRecentMessages(sessionID) {
+  const wanted = clampMessageLimit(config.messageLimit)
+  const messages = []
+  let cursor = null
+  while (messages.length < wanted) {
+    const page = await fetchMessagePage(sessionID, cursor)
+    messages.push(...page.messages)
+    cursor = page.cursor
+    if (!page.messages.length || !cursor) break
+  }
+  return { messages, cursor }
+}
+
 async function loadMessages(sessionID) {
   const token = ++state.loadToken
   try {
-    const body = await api(
-      `/api/session/${sessionID}/message?limit=${config.messageLimit}&order=desc`,
-    )
+    const { messages, cursor } = await fetchRecentMessages(sessionID)
     if (token !== state.loadToken || state.currentId !== sessionID) return
-    const fresh = (body.data || []).slice().reverse()
+    const fresh = messages.slice().reverse()
     const oldest = fresh[0]?.time?.created
     const loadedOlder = Boolean(state.loadedOlder && state.messages.length)
     if (loadedOlder && oldest !== undefined) {
@@ -136,7 +159,7 @@ async function loadMessages(sessionID) {
       state.messages = [...kept, ...fresh]
     } else {
       state.messages = fresh
-      state.olderCursor = fresh.length >= config.messageLimit ? body.cursor?.next || null : null
+      state.olderCursor = cursor
     }
     const lastUser = [...state.messages].reverse().find((message) => message.type === "user")
     if (lastUser) state.lastUser = lastUser
@@ -158,14 +181,12 @@ async function loadOlderMessages() {
   const el = $("#timeline")
   const fromBottom = el.scrollHeight - el.scrollTop
   try {
-    const body = await api(
-      `/api/session/${sessionID}/message?limit=${config.messageLimit}&cursor=${encodeURIComponent(cursor)}`,
-    )
+    const page = await fetchMessagePage(sessionID, cursor)
     if (state.currentId !== sessionID) return
-    const older = (body.data || []).slice().reverse()
+    const older = page.messages.slice().reverse()
     const ids = new Set(state.messages.map((message) => message.id))
     state.messages = [...older.filter((message) => !ids.has(message.id)), ...state.messages]
-    state.olderCursor = older.length >= config.messageLimit ? body.cursor?.next || null : null
+    state.olderCursor = page.cursor
     state.loadedOlder = true
   } catch (error) {
     toast(error.message, "error")

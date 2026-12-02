@@ -5,7 +5,7 @@ import { config, configDefaults } from "../public/config.js"
 const defaults = {
   workbarHeight: 18,
   thinkbarHeight: 18,
-  stripeRatio: 2,
+  stripeRatio: 3,
   recentSessions: 20,
   recentDirectories: 12,
   historyLimit: 50,
