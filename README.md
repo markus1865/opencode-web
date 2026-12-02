@@ -74,6 +74,13 @@ The client has a dark theme and a light theme:
 3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, and the DOM contract.
 4. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
+## Contribute
+
+1. Read `CONTRIBUTING.md`.
+2. Open a pull request against `main`. The `test` check must pass.
+3. The repository owner can push directly to `main`.
+4. Report a security problem in private. Read `SECURITY.md`.
+
 ## Screenshot
 
 1. Run `npm run screenshot`.
