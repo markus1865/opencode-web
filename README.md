@@ -74,7 +74,8 @@ The client has a dark theme and a light theme:
 1. Run `npm test`. Node.js 22 or newer is enough. The tests need no dependencies.
 2. The tests cover the static server, the API proxy, the file route, the directory picker route, the composed page and app, and the browser helpers.
 3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, and the DOM contract.
-4. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
+4. They cover the terminal UI bar state and the hazard stripe pattern.
+5. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## Contribute
 
@@ -129,6 +130,29 @@ The `@` menu lists matching skills and files:
 Click a tool line to open or close its output. Click an image to zoom. Paste a
 file into the composer to attach it, or click +.
 
+## Terminal UI
+
+`tui/` holds an optional OpenCode TUI plugin. The plugin adds the two status
+bars from the web client to the top of the terminal UI. Every other TUI
+behavior stays factory.
+
+1. It adds a global bar. The bar is solid orange while any session works, and
+   solid yellow while any session waits for an answer.
+2. It adds a session bar. The bar shows orange and black hazard stripes while
+   the open session works, and solid yellow while it waits.
+3. It moves the factory layout down by two rows. Each bar is one row high.
+
+Install it in `~/.config/opencode/cli.json`:
+
+```json
+{
+  "plugins": ["/home/markus/src/opencode-web/tui"]
+}
+```
+
+Change the path to your clone. Restart the TUI. Read
+[`tui/README.md`](tui/README.md) for the `stripeRatio` option and the limits.
+
 ## Layout
 
 1. `opencodeweb-server.mjs` serves the composed page and app, and proxies `/api/*`
@@ -140,6 +164,8 @@ file into the composer to attach it, or click +.
 3. `public/style.css` holds the styles. There are no dependencies.
 4. `/file?uri=file:...` serves local image files for tool output. It accepts
    images only.
+5. `tui/` holds the optional terminal UI plugin. It adds the two status bars and
+   leaves the rest of the factory TUI unchanged.
 
 ## Limits
 
