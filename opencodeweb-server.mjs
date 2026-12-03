@@ -147,6 +147,61 @@ function isLoopback(req) {
   return LOOPBACK_ADDRESSES.has(req.socket.remoteAddress || "")
 }
 
+function localOrigin(host, port) {
+  const address = host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host
+  const name = address.includes(":") ? `[${address}]` : address
+  return `http://${name}:${port}`
+}
+
+function isRunningWeb(origin) {
+  return new Promise((resolve) => {
+    const request = http.get(`${origin}/health`, (response) => {
+      let body = ""
+      response.setEncoding("utf8")
+      response.on("data", (chunk) => {
+        body += chunk
+      })
+      response.on("end", () => {
+        try {
+          resolve(response.statusCode === 200 && JSON.parse(body).ok === true)
+        } catch {
+          resolve(false)
+        }
+      })
+    })
+    request.setTimeout(1000, () => {
+      request.destroy()
+      resolve(false)
+    })
+    request.on("error", () => resolve(false))
+  })
+}
+
+function reportListenError(error, host, port) {
+  if (error.code !== "EADDRINUSE") {
+    console.error(`opencode web cannot listen on ${host}:${port}: ${error.message}`)
+    process.exitCode = 1
+    return
+  }
+  const origin = localOrigin(host, port)
+  isRunningWeb(origin).then((running) => {
+    if (running) {
+      console.log(`opencode web is already running at ${origin}`)
+      return
+    }
+    console.error(`Port ${port} is in use. Set OPENCODE_WEB_PORT to choose another port.`)
+    process.exitCode = 1
+  })
+}
+
+function readPort(value) {
+  const port = Number(value)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`OPENCODE_WEB_PORT must be a port number: ${value}`)
+  }
+  return port
+}
+
 async function handleDirectoryPicker(req, res, pickDirectory) {
   if (!isLoopback(req)) {
     return sendJson(res, 403, { error: "The directory picker is available on loopback only" })
@@ -309,11 +364,14 @@ export function createServer({
 
 export function start() {
   const host = process.env.OPENCODE_WEB_HOST || "127.0.0.1"
-  const port = Number(process.env.OPENCODE_WEB_PORT || 5173)
+  const port = readPort(process.env.OPENCODE_WEB_PORT || 5173)
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
   const server = createServer({ upstreamUrl, password })
+  const handleListenError = (error) => reportListenError(error, host, port)
+  server.once("error", handleListenError)
   server.listen(port, host, () => {
+    server.off("error", handleListenError)
     console.log(`opencode web on http://${host}:${port}`)
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
   })
@@ -321,4 +379,11 @@ export function start() {
 }
 
 const isMain = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url
-if (isMain) start()
+if (isMain) {
+  try {
+    start()
+  } catch (error) {
+    console.error(`opencode web: ${error.message}`)
+    process.exitCode = 1
+  }
+}

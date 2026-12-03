@@ -35,6 +35,10 @@ variables below to change the default behavior:
 5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
 6. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
 
+If an opencode web server already serves the port, the command prints the
+address and exits. If another program uses the port, the command prints an
+error and exits. Set `OPENCODE_WEB_PORT` to use a free port.
+
 ## Configure
 
 `public/config.js` holds the client defaults. Change a value in that file to
