@@ -1,0 +1,151 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import vm from "node:vm"
+
+const part = fs.readFileSync(new URL("../public/js/parts/11-session-actions.js", import.meta.url), "utf8")
+const start = part.indexOf("function descendantSessionIDs(")
+const end = part.indexOf("async function applySessionDialog")
+assert.ok(start >= 0 && end > start, "the archive functions exist")
+const source = part.slice(start, end)
+
+function harness({ fail = () => false } = {}) {
+  const state = {
+    sessions: [],
+    archivedSessions: [],
+    currentId: null,
+    query: "",
+    searchResults: null,
+  }
+  const requests = []
+  const toasts = []
+  const selections = []
+  const pendingChanges = new Map()
+  const context = vm.createContext({
+    state,
+    sessionArchivePending: new Set(),
+    api: async (url, options) => {
+      if (fail(url)) throw new Error("request failed")
+      const archived = JSON.parse(options.body).archived
+      requests.push({ url, archived })
+      pendingChanges.set(url.split("/").pop(), archived)
+      return { data: {} }
+    },
+    toast(message, kind = "") {
+      toasts.push({ message, kind })
+    },
+    async loadSessions() {
+      for (const [id, archived] of pendingChanges) {
+        const all = [...state.sessions, ...state.archivedSessions]
+        const session = all.find((item) => item.id === id)
+        if (!session) continue
+        state.sessions = state.sessions.filter((item) => item.id !== id)
+        state.archivedSessions = state.archivedSessions.filter((item) => item.id !== id)
+        if (archived) state.archivedSessions.push(session)
+        else state.sessions.push(session)
+      }
+      pendingChanges.clear()
+    },
+    async searchSessions() {},
+    async selectSession(id) {
+      state.currentId = id
+      selections.push(id)
+    },
+    clearCurrent() {
+      state.currentId = null
+      selections.push(null)
+    },
+  })
+  vm.runInContext(source, context)
+  return { context, state, requests, toasts, selections }
+}
+
+test("setSessionArchived archives active descendants", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "root" },
+    { id: "child", parentID: "root" },
+    { id: "grandchild", parentID: "child" },
+    { id: "other" },
+  ]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.requests, [
+    { url: "/api/session/root", archived: true },
+    { url: "/api/session/child", archived: true },
+    { url: "/api/session/grandchild", archived: true },
+  ])
+  assert.deepEqual(app.toasts, [{ message: "Session and 2 subagents archived", kind: "" }])
+  assert.deepEqual(
+    app.state.sessions.map((session) => session.id),
+    ["other"],
+  )
+  assert.deepEqual(
+    app.state.archivedSessions.map((session) => session.id),
+    ["root", "child", "grandchild"],
+  )
+})
+
+test("setSessionArchived restores archived descendants", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "other" }]
+  app.state.archivedSessions = [
+    { id: "root" },
+    { id: "child", parentID: "root" },
+    { id: "grandchild", parentID: "child" },
+  ]
+  await app.context.setSessionArchived("root", false)
+  assert.deepEqual(app.requests, [
+    { url: "/api/session/root", archived: false },
+    { url: "/api/session/child", archived: false },
+    { url: "/api/session/grandchild", archived: false },
+  ])
+  assert.deepEqual(app.toasts, [{ message: "Session and 2 subagents restored", kind: "" }])
+  assert.equal(app.state.archivedSessions.length, 0)
+})
+
+test("setSessionArchived skips descendants already in the target state", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "root" }]
+  app.state.archivedSessions = [{ id: "child", parentID: "root" }]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.requests, [{ url: "/api/session/root", archived: true }])
+  assert.deepEqual(app.toasts, [{ message: "Session archived", kind: "" }])
+})
+
+test("setSessionArchived reports a session already in the target state", async () => {
+  const app = harness()
+  app.state.archivedSessions = [{ id: "root" }]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.requests, [])
+  assert.deepEqual(app.toasts, [{ message: "Session is already archived", kind: "" }])
+})
+
+test("setSessionArchived switches away from a current child", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "root" }, { id: "child", parentID: "root" }, { id: "other" }]
+  app.state.currentId = "child"
+  await app.context.setSessionArchived("root", true)
+  assert.equal(app.state.currentId, "other")
+  assert.deepEqual(app.selections, ["other"])
+})
+
+test("setSessionArchived keeps a current child that did not archive", async () => {
+  const app = harness({ fail: (url) => url.endsWith("/child") })
+  app.state.sessions = [{ id: "root" }, { id: "child", parentID: "root" }, { id: "other" }]
+  app.state.currentId = "child"
+  await app.context.setSessionArchived("root", true)
+  assert.equal(app.state.currentId, "child")
+  assert.deepEqual(app.selections, [])
+  assert.deepEqual(app.toasts, [
+    { message: "Archived 1 of 2 sessions; 1 failed.", kind: "error" },
+  ])
+})
+
+test("setSessionArchived reports a partial failure", async () => {
+  const app = harness({ fail: (url) => url.endsWith("/child") })
+  app.state.sessions = [{ id: "root" }, { id: "child", parentID: "root" }]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.toasts, [
+    { message: "Archived 1 of 2 sessions; 1 failed.", kind: "error" },
+  ])
+})

@@ -221,39 +221,83 @@ function closeSessionDialog() {
   restoreDialogFocus(mode)
 }
 
+function descendantSessionIDs(sessionID) {
+  const sessions = [...state.sessions, ...(state.archivedSessions || [])]
+  const ids = []
+  const pending = [sessionID]
+  const seen = new Set([sessionID])
+  while (pending.length) {
+    const parentID = pending.shift()
+    for (const session of sessions) {
+      if (session.parentID !== parentID || seen.has(session.id)) continue
+      seen.add(session.id)
+      ids.push(session.id)
+      pending.push(session.id)
+    }
+  }
+  return ids
+}
+
 function archiveCurrentSession() {
   const sessionID = state.currentId
   if (!sessionID) return
-  if ((state.archivedSessions || []).some((session) => session.id === sessionID)) {
-    toast("Session is already archived")
-    return
-  }
   setSessionArchived(sessionID, true)
 }
 
 async function setSessionArchived(sessionID, archived) {
-  if (sessionArchivePending.has(sessionID)) return
-  sessionArchivePending.add(sessionID)
+  const family = [sessionID, ...descendantSessionIDs(sessionID)]
+  if (family.some((id) => sessionArchivePending.has(id))) return
+  const currentIDs = new Set(
+    (archived ? state.sessions : state.archivedSessions || []).map((session) => session.id),
+  )
+  const targets = family.filter((id) => currentIDs.has(id))
+  if (!targets.length) {
+    toast(archived ? "Session is already archived" : "Session is already active")
+    return
+  }
+  for (const id of family) sessionArchivePending.add(id)
   try {
-    await api(`/api/session/${sessionID}`, {
-      method: "PATCH",
-      body: JSON.stringify({ archived }),
-    })
-    const wasCurrent = state.currentId === sessionID
+    const results = await Promise.allSettled(
+      targets.map((id) =>
+        api(`/api/session/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ archived }),
+        }),
+      ),
+    )
+    const failed = results.filter((result) => result.status === "rejected").length
+    const currentID = state.currentId
     await loadSessions(false)
     if (state.query) {
       state.searchResults = null
       await searchSessions(state.query)
     }
-    if (archived && wasCurrent && state.currentId === sessionID) {
+    if (
+      archived &&
+      currentID &&
+      state.currentId === currentID &&
+      targets.includes(currentID) &&
+      !state.sessions.some((session) => session.id === currentID)
+    ) {
       if (state.sessions.length) await selectSession(state.sessions[0].id)
       else clearCurrent()
     }
-    toast(archived ? "Session archived" : "Session restored")
+    const verb = archived ? "Archived" : "Restored"
+    if (failed) {
+      toast(`${verb} ${targets.length - failed} of ${targets.length} sessions; ${failed} failed.`, "error")
+      return
+    }
+    if (targets.length === 1) {
+      toast(archived ? "Session archived" : "Session restored")
+      return
+    }
+    const subagents = targets.length - 1
+    const label = subagents === 1 ? "1 subagent" : `${subagents} subagents`
+    toast(archived ? `Session and ${label} archived` : `Session and ${label} restored`)
   } catch (error) {
     toast(error.message, "error")
   } finally {
-    sessionArchivePending.delete(sessionID)
+    for (const id of family) sessionArchivePending.delete(id)
   }
 }
 
