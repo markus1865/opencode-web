@@ -251,6 +251,16 @@ function sessionRows(roots, groups) {
   return rows
 }
 
+function hasRootSession(tree, sessionID) {
+  return tree.roots.some((root) => root.id === sessionID)
+}
+
+function addToParentGroup(tree, session) {
+  const group = tree.groups.get(session.parentID) || []
+  group.push(session)
+  tree.groups.set(session.parentID, group)
+}
+
 const RECENT_SESSION_LIMIT = config.recentSessions
 
 function olderHead(count, open) {
@@ -308,7 +318,19 @@ function renderSessions() {
     return
   }
   const scroll = list.scrollTop
-  const { roots, groups, orphans } = sessionTree(sessions)
+  const tree = sessionTree(sessions)
+  const { roots, groups } = tree
+  const archivedTree = state.query ? null : sessionTree(archivedSessions)
+  const orphans = []
+  for (const orphan of tree.orphans) {
+    // An active child can have an archived parent. Group it with the parent,
+    // so the parent row gets a fold control for it.
+    if (archivedTree && hasRootSession(archivedTree, orphan.parentID)) {
+      addToParentGroup(archivedTree, orphan)
+      continue
+    }
+    orphans.push(orphan)
+  }
   const html = []
   if (!sessions.length) html.push(`<div class="side-empty">no sessions</div>`)
   if (!state.query) {
@@ -331,10 +353,9 @@ function renderSessions() {
     }
   }
   for (const orphan of orphans) html.push(sessionRow(orphan))
-  if (!state.query && archivedSessions.length) {
+  if (archivedTree && archivedSessions.length) {
     html.push(archivedHead(archivedSessions.length, state.archivedOpen))
     if (state.archivedOpen) {
-      const archivedTree = sessionTree(archivedSessions)
       html.push(...sessionRows(archivedTree.roots, archivedTree.groups))
       for (const orphan of archivedTree.orphans) html.push(sessionRow(orphan))
     }

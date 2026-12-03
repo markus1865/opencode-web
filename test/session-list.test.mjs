@@ -379,6 +379,47 @@ test("renderSessions lists archived sessions in their own collapsible group", ()
   assert.doesNotMatch(html, /data-older/)
 })
 
+test("renderSessions groups an active child under its archived parent", () => {
+  const app = harness()
+  app.state.archivedOpen = true
+  app.state.sessions = [
+    session("active-root", { time: { created: 5 } }),
+    session("active-child", {
+      title: "Active child",
+      parentID: "archived-root",
+      time: { created: 2 },
+    }),
+  ]
+  app.state.archivedSessions = [
+    session("archived-root", { title: "Archived root", time: { created: 4, archived: 10 } }),
+  ]
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  const rootAt = html.indexOf('data-session="active-root"')
+  const parentAt = html.indexOf('data-session="archived-root"')
+  const childAt = html.indexOf('data-session="active-child"')
+  assert.ok(rootAt >= 0 && rootAt < parentAt, "the active root stays in the active list")
+  assert.ok(parentAt >= 0 && parentAt < childAt, "the child follows its archived parent")
+  assert.match(html, /data-fold="archived-root"/)
+  assert.match(html, /1 sub/)
+  assert.match(html, /data-archive="active-child"/)
+})
+
+test("renderSessions keeps an active child in the search results", () => {
+  const app = harness()
+  app.state.query = "child"
+  app.state.sessions = [
+    session("active-child", { title: "child", parentID: "archived-root", time: { created: 2 } }),
+  ]
+  app.state.archivedSessions = [
+    session("archived-root", { title: "Archived root", time: { created: 4, archived: 10 } }),
+  ]
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /data-session="active-child"/)
+  assert.doesNotMatch(html, /data-archived/)
+})
+
 test("renderSessions shows older sessions when the group is open", () => {
   const app = harness()
   app.state.olderOpen = true
