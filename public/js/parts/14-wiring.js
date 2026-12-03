@@ -148,6 +148,17 @@ function wire() {
       toggleOlderSessions()
       return
     }
+    if (event.target.closest("[data-archived]")) {
+      event.stopPropagation()
+      toggleArchivedSessions()
+      return
+    }
+    const archiveOlder = event.target.closest("[data-archive-older]")
+    if (archiveOlder) {
+      event.stopPropagation()
+      openArchiveOlderDialog(archiveOlder)
+      return
+    }
     const fold = event.target.closest("[data-fold]")
     if (fold) {
       event.stopPropagation()
@@ -343,6 +354,8 @@ function wire() {
     closeSessionMenu()
     if (!sessionID) return
     if (action.dataset.action === "pin") togglePin(sessionID)
+    else if (action.dataset.action === "archive") setSessionArchived(sessionID, true)
+    else if (action.dataset.action === "unarchive") setSessionArchived(sessionID, false)
     else if (action.dataset.action === "fork") forkSession(sessionID)
     else if (action.dataset.action === "compact") compactSession(sessionID)
     else openSessionDialog(action.dataset.action, sessionID, more)
@@ -702,6 +715,11 @@ function wire() {
     if (event.altKey && event.shiftKey && key === "d") {
       event.preventDefault()
       if (state.currentId) openSessionDialog("delete", state.currentId)
+      return
+    }
+    if (event.altKey && event.shiftKey && !mod && key === "a") {
+      event.preventDefault()
+      archiveCurrentSession()
       return
     }
     if (event.altKey && event.shiftKey && key === "f") {

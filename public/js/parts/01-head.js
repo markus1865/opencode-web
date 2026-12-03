@@ -40,6 +40,7 @@ const $ = (selector) => document.querySelector(selector)
 
 const state = {
   sessions: [],
+  archivedSessions: [],
   currentId: localStorage.getItem("ocweb.session") || null,
   tabs: [],
   closedTabs: [],
@@ -99,6 +100,7 @@ const state = {
   lastModel: null,
   collapsedSessions: new Set(),
   olderOpen: false,
+  archivedOpen: false,
   connected: false,
   stick: true,
   agents: [],

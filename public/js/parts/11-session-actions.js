@@ -6,21 +6,29 @@ let dialogMode = null
 let dialogSessionID = null
 let dialogWorktree = null
 let dialogProjectID = null
+let dialogSessionIDs = []
 let dialogBusy = false
 let dialogReturnFocus = null
 
 function openSessionMenu(sessionID, anchor) {
   sessionMenuTarget = sessionID
   sessionMenuAnchor = anchor
-  const session = state.sessions.find((item) => item.id === sessionID)
+  const session =
+    state.sessions.find((item) => item.id === sessionID) ||
+    (state.archivedSessions || []).find((item) => item.id === sessionID)
+  const archived = (state.archivedSessions || []).some((item) => item.id === sessionID)
+  const archive = $("#session-archive")
+  archive.dataset.action = archived ? "unarchive" : "archive"
+  archive.textContent = archived ? "restore" : "archive"
   const pin = $("#session-pin")
   pin.hidden = Boolean(session?.parentID)
   pin.textContent = state.pins.has(sessionID) ? "unpin" : "pin"
   const menu = $("#session-menu")
   const rect = anchor.getBoundingClientRect()
-  menu.style.top = `${Math.min(Math.round(rect.bottom + 4), window.innerHeight - 150)}px`
-  menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`
   menu.hidden = false
+  const maxTop = Math.max(8, window.innerHeight - menu.getBoundingClientRect().height - 8)
+  menu.style.top = `${Math.min(Math.round(rect.bottom + 4), maxTop)}px`
+  menu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`
   menu.querySelector("button")?.focus()
 }
 
@@ -89,12 +97,15 @@ function handleDialogKeys(event) {
 }
 
 function openSessionDialog(mode, sessionID, returnFocus = null) {
-  const session = state.sessions.find((item) => item.id === sessionID)
+  const session =
+    state.sessions.find((item) => item.id === sessionID) ||
+    (state.archivedSessions || []).find((item) => item.id === sessionID)
   if (!session) return
   closeSessionMenu()
   rememberDialogFocus(returnFocus)
   dialogMode = mode
   dialogSessionID = sessionID
+  dialogSessionIDs = []
   dialogWorktree = null
   dialogProjectID = null
   $("#session-dialog").hidden = false
@@ -120,6 +131,28 @@ function openSessionDialog(mode, sessionID, returnFocus = null) {
     confirm.classList.add("danger")
     $("#dialog-cancel").focus()
   }
+}
+
+function openArchiveOlderDialog(returnFocus = null) {
+  const sessionIDs = olderSessionIDs()
+  if (!sessionIDs.length) return
+  rememberDialogFocus(returnFocus)
+  dialogMode = "archive-older"
+  dialogSessionID = null
+  dialogSessionIDs = sessionIDs
+  dialogWorktree = null
+  dialogProjectID = null
+  $("#session-dialog").hidden = false
+  $("#dialog-confirm").disabled = false
+  $("#dialog-title").textContent = "archive older sessions"
+  $("#dialog-input").hidden = true
+  const text = $("#dialog-text")
+  text.hidden = false
+  text.textContent = `Archive all ${sessionIDs.length} older sessions, including their subagent sessions? You can restore them from Archived.`
+  const confirm = $("#dialog-confirm")
+  confirm.textContent = "archive all"
+  confirm.classList.remove("danger")
+  $("#dialog-cancel").focus()
 }
 
 function openWorktreeDialog() {
@@ -180,15 +213,86 @@ function closeSessionDialog() {
   const mode = dialogMode
   dialogMode = null
   dialogSessionID = null
+  dialogSessionIDs = []
   dialogWorktree = null
   dialogProjectID = null
   $("#session-dialog").hidden = true
   restoreDialogFocus(mode)
 }
 
+function archiveCurrentSession() {
+  const sessionID = state.currentId
+  if (!sessionID) return
+  if ((state.archivedSessions || []).some((session) => session.id === sessionID)) {
+    toast("Session is already archived")
+    return
+  }
+  setSessionArchived(sessionID, true)
+}
+
+async function setSessionArchived(sessionID, archived) {
+  try {
+    await api(`/api/session/${sessionID}`, {
+      method: "PATCH",
+      body: JSON.stringify({ archived }),
+    })
+    const wasCurrent = state.currentId === sessionID
+    await loadSessions(false)
+    if (state.query) {
+      state.searchResults = null
+      await searchSessions(state.query)
+    }
+    if (archived && wasCurrent && state.currentId === sessionID) {
+      if (state.sessions.length) await selectSession(state.sessions[0].id)
+      else clearCurrent()
+    }
+    toast(archived ? "Session archived" : "Session restored")
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
 async function applySessionDialog() {
   const mode = dialogMode
   if (!mode) return
+  if (mode === "archive-older") {
+    if (dialogBusy) return
+    const sessionIDs = [...dialogSessionIDs]
+    const currentID = state.currentId
+    dialogBusy = true
+    $("#dialog-confirm").disabled = true
+    try {
+      const results = await Promise.allSettled(
+        sessionIDs.map((sessionID) =>
+          api(`/api/session/${sessionID}`, {
+            method: "PATCH",
+            body: JSON.stringify({ archived: true }),
+          }),
+        ),
+      )
+      await loadSessions(false)
+      if (
+        currentID &&
+        sessionIDs.includes(currentID) &&
+        state.currentId === currentID &&
+        state.archivedSessions.some((session) => session.id === currentID)
+      ) {
+        if (state.sessions.length) await selectSession(state.sessions[0].id)
+        else clearCurrent()
+      }
+      dialogReturnFocus = null
+      closeSessionDialog()
+      const failed = results.filter((result) => result.status === "rejected").length
+      if (failed) toast(`Archived ${sessionIDs.length - failed} of ${sessionIDs.length}; ${failed} failed.`, "error")
+      else toast(`Archived ${sessionIDs.length} older sessions`)
+    } catch (error) {
+      toast(error.message, "error")
+    } finally {
+      dialogBusy = false
+      $("#dialog-confirm").disabled = false
+    }
+    return
+  }
   if (mode === "worktree") {
     if (dialogBusy) return
     const name = $("#dialog-input").value.trim()
@@ -247,7 +351,9 @@ async function applySessionDialog() {
     }
     try {
       await api(`/api/session/${sessionID}`, { method: "PATCH", body: JSON.stringify({ title }) })
-      const session = state.sessions.find((item) => item.id === sessionID)
+      const session =
+        state.sessions.find((item) => item.id === sessionID) ||
+        (state.archivedSessions || []).find((item) => item.id === sessionID)
       if (session) session.title = title
       const result = state.searchResults?.find((item) => item.id === sessionID)
       if (result) result.title = title
@@ -265,6 +371,7 @@ async function applySessionDialog() {
   try {
     await api(`/api/session/${sessionID}`, { method: "DELETE" })
     state.sessions = state.sessions.filter((item) => item.id !== sessionID)
+    state.archivedSessions = (state.archivedSessions || []).filter((item) => item.id !== sessionID)
     state.searchResults = state.searchResults?.filter((item) => item.id !== sessionID) ?? null
     state.tabs = state.tabs.filter((id) => id !== sessionID)
     state.closedTabs = state.closedTabs.filter((id) => id !== sessionID)

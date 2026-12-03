@@ -45,7 +45,11 @@ function openTab(sessionID) {
 }
 
 function tabSession(sessionID) {
-  return state.sessions.find((session) => session.id === sessionID) || { id: sessionID, title: "session" }
+  return (
+    state.sessions.find((session) => session.id === sessionID) ||
+    (state.archivedSessions || []).find((session) => session.id === sessionID) ||
+    { id: sessionID, title: "session" }
+  )
 }
 
 function renderTabs() {
@@ -387,6 +391,11 @@ function toggleSessionGroup(sessionID) {
 
 function toggleOlderSessions() {
   state.olderOpen = !state.olderOpen
+  renderSessions()
+}
+
+function toggleArchivedSessions() {
+  state.archivedOpen = !state.archivedOpen
   renderSessions()
 }
 

@@ -194,7 +194,11 @@ function movePrompt(delta) {
 }
 
 function currentSession() {
-  return state.sessions.find((item) => item.id === state.currentId) || null
+  return (
+    state.sessions.find((item) => item.id === state.currentId) ||
+    (state.archivedSessions || []).find((item) => item.id === state.currentId) ||
+    null
+  )
 }
 
 async function fetchFileItems(query, directory = currentSession()?.location?.directory || state.recentDirs[0] || "") {
@@ -455,6 +459,7 @@ const HOTKEYS = [
   { combo: "Alt N", action: "Create a new session", group: "session" },
   { combo: "Alt R", action: "Rename the current session", group: "session" },
   { combo: "Alt Shift D", action: "Delete the current session", group: "session" },
+  { combo: "Alt Shift A", action: "Archive the current session", group: "session" },
   { combo: "Alt Shift F", action: "Fork the current session", group: "session" },
   { combo: "Alt Shift C", action: "Compact the current session", group: "session" },
   { combo: "Alt Shift I", action: "Pin or unpin the current session", group: "session" },

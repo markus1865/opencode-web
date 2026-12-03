@@ -122,6 +122,7 @@ The client has a dark theme and a light theme:
 28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
 29. It has a dark theme and a light theme. Choose the theme in the settings panel. The choice stays in the browser and applies before the first paint, so the page does not flash.
 30. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
+31. It archives sessions from the session menu or with Alt+Shift+A and lists them in a separate expandable archived group. Restore an archived session from its menu. The older group has an archive-all action that archives its sessions and their subagent sessions.
 
 The `@` menu lists matching skills and files:
 

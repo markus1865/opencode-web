@@ -499,16 +499,25 @@ html.side-dragging * {
   background: var(--active-bg);
 }
 
+.session-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
 .older-head {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: 1;
+  min-width: 0;
   width: 100%;
-  margin-top: 6px;
+  margin-top: 0;
   padding: 8px;
   background: none;
   border: 0;
-  border-top: 1px solid var(--border);
   color: var(--faint);
   font: inherit;
   font-size: 10px;
@@ -516,6 +525,30 @@ html.side-dragging * {
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+.archive-older {
+  flex: none;
+  margin-right: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 9px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.archive-older:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.archived-head {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
 }
 
 .older-head:hover {
@@ -3069,6 +3102,7 @@ figure.img figcaption {
 .session-more:focus-visible,
 .session-fold:focus-visible,
 .older-head:focus-visible,
+.archive-older:focus-visible,
 .tab-main:focus-visible,
 .tab-close:focus-visible,
 .queue-action:focus-visible,

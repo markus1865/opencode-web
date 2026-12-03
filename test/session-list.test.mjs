@@ -34,6 +34,7 @@ function harness() {
   const calls = { renders: 0, toasts: [] }
   const state = {
     sessions: [],
+    archivedSessions: [],
     query: "",
     searchResults: null,
     searchToken: 0,
@@ -129,6 +130,19 @@ test("visibleSessions merges remote results, dedupes by ID and sorts by prompt",
   const result = plain(app.run("visibleSessions()"))
   assert.deepEqual(result.map((item) => item.id), ["shared", "remote", "local"])
   assert.equal(result[0].title, "x")
+})
+
+test("olderSessionIDs includes older roots and their children, but excludes recent and pinned roots", () => {
+  const app = harness()
+  app.state.sessions = [
+    session("old", { time: { created: 1 } }),
+    session("middle", { time: { created: 2 } }),
+    session("new", { time: { created: 3 } }),
+    session("pinned", { time: { created: 4 } }),
+    session("old-child", { parentID: "old", time: { created: 1 } }),
+  ]
+  app.state.pins.add("pinned")
+  assert.deepEqual(plain(app.run("olderSessionIDs()")), ["old", "old-child"])
 })
 
 test("sessionTree sorts roots, groups children and collects sorted orphans", () => {
@@ -322,6 +336,27 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
   assert.match(html, /aria-expanded="false"/)
   assert.doesNotMatch(html, /data-session="older-1"/)
   assert.equal(app.calls.renders, 1)
+})
+
+test("renderSessions lists archived sessions in their own collapsible group", () => {
+  const app = harness()
+  app.state.archivedOpen = true
+  app.state.sessions = [session("active", { time: { created: 3 } })]
+  app.state.archivedSessions = [
+    session("archived-root", { title: "Archived root", time: { created: 2, archived: 10 } }),
+    session("archived-child", {
+      title: "Archived child",
+      parentID: "archived-root",
+      time: { created: 1, archived: 10 },
+    }),
+  ]
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /data-archived aria-expanded="true"/)
+  assert.match(html, />archived</)
+  assert.match(html, /data-session="archived-root"/)
+  assert.match(html, /data-session="archived-child"/)
+  assert.doesNotMatch(html, /data-older/)
 })
 
 test("renderSessions shows older sessions when the group is open", () => {

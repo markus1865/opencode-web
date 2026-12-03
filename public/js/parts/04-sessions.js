@@ -179,7 +179,9 @@ function clearSearch() {
 }
 
 function sessionRow(session, childCount = 0, collapsed = false) {
-  const family = state.sessions.filter((item) => item.parentID === session.id)
+  const family = [...state.sessions, ...(state.archivedSessions || [])].filter(
+    (item) => item.parentID === session.id,
+  )
   const waiting =
     state.questions.has(session.id) || family.some((item) => state.questions.has(item.id))
   const running = state.active.has(session.id) || family.some((item) => state.active.has(item.id))
@@ -244,13 +246,37 @@ function sessionRows(roots, groups) {
 const RECENT_SESSION_LIMIT = config.recentSessions
 
 function olderHead(count, open) {
-  return `<button class="older-head" data-older aria-expanded="${open}" title="${
+  return `<div class="session-group-head">
+    <button class="older-head" data-older aria-expanded="${open}" title="${
+      open ? "Hide" : "Show"
+    } ${count} older session${count === 1 ? "" : "s"}">
+      <span class="older-arrow">${open ? "▾" : "▸"}</span>
+      <span>older</span>
+      <span class="older-count">${count}</span>
+    </button>
+    <button class="archive-older" data-archive-older title="Archive all older sessions and subagents">archive all</button>
+  </div>`
+}
+
+function archivedHead(count, open) {
+  return `<button class="older-head archived-head" data-archived aria-expanded="${open}" title="${
     open ? "Hide" : "Show"
-  } ${count} older session${count === 1 ? "" : "s"}">
+  } ${count} archived session${count === 1 ? "" : "s"}">
     <span class="older-arrow">${open ? "▾" : "▸"}</span>
-    <span>older</span>
+    <span>archived</span>
     <span class="older-count">${count}</span>
   </button>`
+}
+
+function olderSessionIDs() {
+  const roots = state.sessions
+    .filter((session) => !session.parentID && !state.pins.has(session.id))
+    .sort(sortByPrompted)
+    .slice(RECENT_SESSION_LIMIT)
+  const rootIDs = new Set(roots.map((session) => session.id))
+  return state.sessions
+    .filter((session) => rootIDs.has(session.id) || rootIDs.has(session.parentID))
+    .map((session) => session.id)
 }
 
 function recentRootIds() {
@@ -267,7 +293,8 @@ function recentRootIds() {
 function renderSessions() {
   const list = $("#session-list")
   const sessions = visibleSessions()
-  if (!sessions.length) {
+  const archivedSessions = state.archivedSessions || []
+  if (!sessions.length && (state.query || !archivedSessions.length)) {
     list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
     renderTabs()
     return
@@ -275,6 +302,7 @@ function renderSessions() {
   const scroll = list.scrollTop
   const { roots, groups, orphans } = sessionTree(sessions)
   const html = []
+  if (!sessions.length) html.push(`<div class="side-empty">no sessions</div>`)
   if (!state.query) {
     const pinned = roots.filter((session) => state.pins.has(session.id))
     if (pinned.length) {
@@ -295,13 +323,23 @@ function renderSessions() {
     }
   }
   for (const orphan of orphans) html.push(sessionRow(orphan))
+  if (!state.query && archivedSessions.length) {
+    html.push(archivedHead(archivedSessions.length, state.archivedOpen))
+    if (state.archivedOpen) {
+      const archivedTree = sessionTree(archivedSessions)
+      html.push(...sessionRows(archivedTree.roots, archivedTree.groups))
+      for (const orphan of archivedTree.orphans) html.push(sessionRow(orphan))
+    }
+  }
   list.innerHTML = html.join("")
   list.scrollTop = scroll
   renderTabs()
 }
 
 function updateHeader() {
-  const session = state.sessions.find((item) => item.id === state.currentId)
+  const session =
+    state.sessions.find((item) => item.id === state.currentId) ||
+    (state.archivedSessions || []).find((item) => item.id === state.currentId)
   $("#session-dir").textContent = session?.location?.directory || ""
   const model = currentModel()
   const pill = $("#model-pill")

@@ -6,12 +6,25 @@ async function loadSessions(select = true) {
   try {
     const body = await api("/api/session?limit=100&order=desc&archived=false")
     state.sessions = body.data || []
+    try {
+      const archived = await api("/api/session?limit=100&order=desc&archived=true")
+      state.archivedSessions = archived.data || []
+    } catch {
+      /* archived sessions may not be available on older servers */
+    }
     seedRecentDirs(state.sessions)
-    if (state.currentId && !state.sessions.some((session) => session.id === state.currentId)) {
+    if (
+      state.currentId &&
+      !state.sessions.some((session) => session.id === state.currentId) &&
+      !state.archivedSessions.some((session) => session.id === state.currentId)
+    ) {
       try {
         const current = await api(`/api/session/${state.currentId}`)
         const session = current.data || current
-        if (session?.id) state.sessions.unshift(session)
+        if (session?.id) {
+          if (session.time?.archived != null) state.archivedSessions.unshift(session)
+          else state.sessions.unshift(session)
+        }
       } catch {
         /* the session may be gone */
       }
@@ -19,13 +32,15 @@ async function loadSessions(select = true) {
     renderSessions()
     if (select) {
       const id =
-        state.currentId && state.sessions.some((session) => session.id === state.currentId)
+        state.currentId &&
+        [...state.sessions, ...state.archivedSessions].some((session) => session.id === state.currentId)
           ? state.currentId
           : state.sessions[0]?.id
       if (id) await selectSession(id)
     } else if (
       state.currentId &&
       !state.sessions.some((session) => session.id === state.currentId) &&
+      !state.archivedSessions.some((session) => session.id === state.currentId) &&
       state.sessions[0]
     ) {
       await selectSession(state.sessions[0].id)
@@ -412,12 +427,22 @@ async function selectSession(sessionID) {
   localStorage.setItem("ocweb.session", sessionID)
   openTab(sessionID)
   clearUnread(sessionID)
-  let target = state.sessions.find((item) => item.id === sessionID)
+  let target =
+    state.sessions.find((item) => item.id === sessionID) ||
+    state.archivedSessions.find((item) => item.id === sessionID)
   if (!target) {
     try {
       const body = await api(`/api/session/${sessionID}`)
       target = body.data || body
-      if (target?.id) state.sessions.unshift(target)
+      if (target?.id) {
+        if (target.time?.archived != null) {
+          if (!state.archivedSessions.some((item) => item.id === target.id)) {
+            state.archivedSessions.unshift(target)
+          }
+        } else if (!state.sessions.some((item) => item.id === target.id)) {
+          state.sessions.unshift(target)
+        }
+      }
     } catch {
       target = null
     }
@@ -466,7 +491,9 @@ async function selectSession(sessionID) {
   updateHeader()
   updateStatus()
   renderQuestions()
-  const session = state.sessions.find((item) => item.id === sessionID)
+  const session =
+    state.sessions.find((item) => item.id === sessionID) ||
+    state.archivedSessions.find((item) => item.id === sessionID)
   await Promise.all([
     loadMessages(sessionID),
     loadPermissions(sessionID),

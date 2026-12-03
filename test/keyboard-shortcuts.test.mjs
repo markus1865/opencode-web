@@ -30,6 +30,7 @@ function harness() {
     focusPrompt: make("prompt"),
     createSession: make("new-session"),
     openSessionDialog: make("dialog"),
+    archiveCurrentSession: make("archive-current"),
     forkSession: make("fork"),
     compactSession: make("compact"),
     togglePin: make("pin"),
@@ -131,6 +132,13 @@ test("Alt+M tolerates the Option key and ignores AltGr", () => {
   assert.deepEqual(altGr.calls, [])
 })
 
+test("Alt+Shift+A archives the current session", () => {
+  const app = harness()
+  const event = app.press("A", { altKey: true, shiftKey: true })
+  assert.equal(event.prevented, true)
+  assert.deepEqual(app.calls, [["archive-current"]])
+})
+
 test("Alt+Shift+F, C, and I act on the current session", () => {
   const app = harness()
   assert.equal(app.press("F", { altKey: true, shiftKey: true }).prevented, true)
@@ -171,6 +179,7 @@ test("the new shortcuts are in the shortcut list and control titles", () => {
   const combos = [
     /combo: "Ctrl \.", action: "Stop the current run"/,
     /combo: "Ctrl ,", action: "Open the settings"/,
+    /combo: "Alt Shift A", action: "Archive the current session"/,
     /combo: "Alt Shift F", action: "Fork the current session"/,
     /combo: "Alt Shift C", action: "Compact the current session"/,
     /combo: "Alt Shift I", action: "Pin or unpin the current session"/,
