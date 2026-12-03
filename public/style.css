@@ -424,8 +424,41 @@ html.side-dragging * {
   border: 0;
   border-radius: 4px;
   color: inherit;
-  padding: 7px 28px 7px 8px;
+  padding: 7px 48px 7px 8px;
   cursor: pointer;
+}
+
+.session-archive {
+  position: absolute;
+  top: 4px;
+  right: 24px;
+  width: 18px;
+  height: 18px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.session-wrap:hover .session-archive,
+.session-wrap:focus-within .session-archive,
+.session-wrap.current .session-archive,
+.session-wrap.archived .session-archive {
+  opacity: 1;
+}
+
+.session-archive:hover {
+  color: var(--text);
+  background: var(--active-bg);
+}
+
+.session-archive.restore {
+  color: var(--muted);
 }
 
 .session-more {
@@ -446,6 +479,7 @@ html.side-dragging * {
 }
 
 .session-wrap:hover .session-more,
+.session-wrap:focus-within .session-more,
 .session-wrap.current .session-more {
   opacity: 1;
 }
@@ -474,13 +508,13 @@ html.side-dragging * {
 }
 
 .session.has-subs {
-  padding-right: 48px;
+  padding-right: 67px;
 }
 
 .session-fold {
   position: absolute;
   top: 4px;
-  right: 24px;
+  right: 43px;
   width: 18px;
   height: 18px;
   background: none;
@@ -3100,6 +3134,7 @@ figure.img figcaption {
 .mcp-btn:focus-visible,
 .search-clear:focus-visible,
 .session-more:focus-visible,
+.session-archive:focus-visible,
 .session-fold:focus-visible,
 .older-head:focus-visible,
 .archive-older:focus-visible,

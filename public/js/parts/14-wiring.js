@@ -159,6 +159,20 @@ function wire() {
       openArchiveOlderDialog(archiveOlder)
       return
     }
+    const archive = event.target.closest("[data-archive]")
+    if (archive) {
+      event.stopPropagation()
+      closeSessionMenu()
+      setSessionArchived(archive.dataset.archive, true)
+      return
+    }
+    const restore = event.target.closest("[data-restore]")
+    if (restore) {
+      event.stopPropagation()
+      closeSessionMenu()
+      setSessionArchived(restore.dataset.restore, false)
+      return
+    }
     const fold = event.target.closest("[data-fold]")
     if (fold) {
       event.stopPropagation()

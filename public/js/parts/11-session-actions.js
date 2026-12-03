@@ -9,6 +9,7 @@ let dialogProjectID = null
 let dialogSessionIDs = []
 let dialogBusy = false
 let dialogReturnFocus = null
+const sessionArchivePending = new Set()
 
 function openSessionMenu(sessionID, anchor) {
   sessionMenuTarget = sessionID
@@ -231,6 +232,8 @@ function archiveCurrentSession() {
 }
 
 async function setSessionArchived(sessionID, archived) {
+  if (sessionArchivePending.has(sessionID)) return
+  sessionArchivePending.add(sessionID)
   try {
     await api(`/api/session/${sessionID}`, {
       method: "PATCH",
@@ -249,6 +252,8 @@ async function setSessionArchived(sessionID, archived) {
     toast(archived ? "Session archived" : "Session restored")
   } catch (error) {
     toast(error.message, "error")
+  } finally {
+    sessionArchivePending.delete(sessionID)
   }
 }
 

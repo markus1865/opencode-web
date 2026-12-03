@@ -186,30 +186,38 @@ function sessionRow(session, childCount = 0, collapsed = false) {
     state.questions.has(session.id) || family.some((item) => state.questions.has(item.id))
   const running = state.active.has(session.id) || family.some((item) => state.active.has(item.id))
   const dot = waiting ? "waiting" : running ? "running" : state.unread.has(session.id) ? "unread" : ""
-  const title = session.title?.trim() || "untitled"
+  const title = esc(session.title?.trim() || "untitled")
+  const sessionID = esc(session.id)
   const directory = session.location?.directory || ""
   const short = directory ? directory.split("/").filter(Boolean).pop() : ""
   const sub = Boolean(session.parentID)
   const hasSubs = childCount > 0
+  const archived = (state.archivedSessions || []).some((item) => item.id === session.id)
   const fold = hasSubs
-    ? `<button class="session-fold" data-fold="${esc(session.id)}" title="${
+    ? `<button class="session-fold" data-fold="${sessionID}" title="${
         collapsed ? "Show" : "Hide"
       } ${childCount} subagent${childCount === 1 ? "" : "s"}">${collapsed ? "▸" : "▾"}</button>`
     : ""
-  return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""}">
+  const action = archived
+    ? `<button class="session-archive restore" data-restore="${sessionID}" title="Restore session" aria-label="Restore ${title}">⊞</button>`
+    : `<button class="session-archive" data-archive="${sessionID}" title="Archive session" aria-label="Archive ${title}">⊟</button>`
+  return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""} ${
+    archived ? "archived" : ""
+  }">
     <button class="session ${session.id === state.currentId ? "current" : ""} ${
       waiting ? "waiting" : ""
-    } ${sub ? "sub" : ""} ${hasSubs ? "has-subs" : ""}" data-session="${esc(session.id)}">
+    } ${sub ? "sub" : ""} ${hasSubs ? "has-subs" : ""}" data-session="${sessionID}">
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
-        <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${esc(title)}</span>
+        <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${title}</span>
         <span class="s-meta">${ago(promptTime(session))}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
         }${hasSubs ? ` · ${childCount} sub` : ""}</span>
       </span>
     </button>
     ${fold}
-    <button class="session-more" data-more="${esc(session.id)}" title="Session actions">⋯</button>
+    ${action}
+    <button class="session-more" data-more="${sessionID}" title="Session actions">⋯</button>
   </div>`
 }
 

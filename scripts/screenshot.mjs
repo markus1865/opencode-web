@@ -83,7 +83,12 @@ function startServer() {
       if (pathname === "/api/session/active") return sendJson(res, { data: {} })
       if (pathname === "/api/model") return sendJson(res, { data: [demo.model] })
       if (pathname === "/api/experimental/usage/limits") return sendJson(res, { data: demo.limits })
-      if (pathname === "/api/session") return sendJson(res, { data: demo.sessions })
+      if (pathname === "/api/session") {
+        const archived = url.searchParams.get("archived") === "true"
+        return sendJson(res, {
+          data: demo.sessions.filter((session) => (session.time?.archived != null) === archived),
+        })
+      }
       if (pathname === "/api/skill") return sendJson(res, { data: demo.skills })
       if (pathname === "/api/fs/find") {
         const query = (url.searchParams.get("query") || "").toLowerCase()

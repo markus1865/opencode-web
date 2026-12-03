@@ -246,6 +246,26 @@ test("sessionRow marks a child session with an arrow", () => {
   assert.match(html, /class="session[^"]*\bsub\b/)
 })
 
+test("sessionRow shows an archive button for an active session", () => {
+  const app = harness()
+  const html = app.run('sessionRow({ id: "s", title: "Work" })')
+  assert.match(html, /class="session-archive" data-archive="s"/)
+  assert.match(html, /title="Archive session"/)
+  assert.match(html, /aria-label="Archive Work"/)
+  assert.doesNotMatch(html, /data-restore/)
+})
+
+test("sessionRow shows a restore button for an archived session", () => {
+  const app = harness()
+  app.state.archivedSessions = [session("old", { title: "Old work" })]
+  const html = app.run('sessionRow({ id: "old", title: "Old work" })')
+  assert.match(html, /class="session-wrap [^"]*archived/)
+  assert.match(html, /class="session-archive restore" data-restore="old"/)
+  assert.match(html, /title="Restore session"/)
+  assert.match(html, /aria-label="Restore Old work"/)
+  assert.doesNotMatch(html, /data-archive=/)
+})
+
 test("searchSessions ignores a stale response", async () => {
   const app = harness()
   const pending = []
