@@ -1711,6 +1711,10 @@ figure.img figcaption {
   padding: 5px 0 8px;
 }
 
+.tool-images {
+  padding: 2px 0;
+}
+
 .tool.collapsed .tool-body {
   display: none;
 }

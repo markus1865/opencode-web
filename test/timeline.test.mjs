@@ -172,6 +172,34 @@ test("contentHtml renders unknown parts as escaped JSON and ignores null parts",
   assert.equal(app.context.contentHtml(null), "")
 })
 
+test("contentHtml leaves image files out of the collapsible body", () => {
+  const app = harness()
+  const html = app.context.contentHtml(
+    [
+      { type: "text", text: "done" },
+      { type: "file", uri: "file:///tmp/a.png", mime: "image/png", name: "a.png" },
+      { type: "file", uri: "file:///doc.pdf", mime: "application/pdf", name: "doc.pdf" },
+    ],
+    { includeImages: false },
+  )
+  assert.doesNotMatch(html, /<img/)
+  assert.match(html, /<pre>done<\/pre>/)
+  assert.match(html, /<span class="file-chip">doc\.pdf<\/span>/)
+})
+
+test("imageFilesHtml renders only image files", () => {
+  const app = harness()
+  const html = app.context.imageFilesHtml([
+    { type: "text", text: "done" },
+    { type: "file", uri: "file:///tmp/a.png", mime: "image/png", name: "a.png" },
+    { type: "file", uri: "file:///tmp/b.png" },
+    { type: "file", uri: "file:///doc.pdf", mime: "application/pdf", name: "doc.pdf" },
+  ])
+  assert.equal((html.match(/<img/g) || []).length, 1)
+  assert.match(html, /<img src="\/file\?uri=file%3A%2F%2F%2Ftmp%2Fa\.png"/)
+  assert.doesNotMatch(html, /doc\.pdf/)
+})
+
 /* --------------------------------- toolSummary ------------------------------- */
 
 test("toolSummary picks command, filePath, path, pattern, query, url, description and name", () => {
@@ -285,6 +313,36 @@ test("renderTool renders error content and closes an error when the user closed 
   const closed = app.context.renderTool({ id: "m5" }, part)
   assert.match(closed, /class="tool collapsed" data-status="error"/)
   assert.doesNotMatch(closed, /tool-body/)
+})
+
+test("renderTool shows an image while the completed body stays collapsed", () => {
+  const app = harness()
+  const part = {
+    id: "p6",
+    name: "screenshot",
+    state: {
+      status: "completed",
+      input: { path: "/tmp" },
+      content: [
+        { type: "file", uri: "file:///tmp/shot.png", mime: "image/png", name: "shot" },
+        { type: "text", text: "saved" },
+      ],
+    },
+    time: { created: 1000, completed: 2000 },
+  }
+  const closed = app.context.renderTool({ id: "m6" }, part)
+  assert.match(closed, /class="tool collapsed"/)
+  assert.match(closed, /<div class="tool-images">/)
+  assert.match(closed, /<img src="\/file\?uri=file%3A%2F%2F%2Ftmp%2Fshot\.png"/)
+  assert.doesNotMatch(closed, /tool-body/)
+  assert.doesNotMatch(closed, /<pre>saved<\/pre>/)
+
+  app.state.expanded.add("m6:p6")
+  const open = app.context.renderTool({ id: "m6" }, part)
+  assert.match(open, /class="tool " data-status="completed"/)
+  assert.match(open, /<div class="tool-body">/)
+  assert.match(open, /<pre>saved<\/pre>/)
+  assert.equal((open.match(/<img/g) || []).length, 1)
 })
 
 /* ---------------------------------- renderPart -------------------------------- */

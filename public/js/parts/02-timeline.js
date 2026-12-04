@@ -56,17 +56,30 @@ function errorText(error) {
   return error.message || error.name || JSON.stringify(error, null, 2)
 }
 
-function contentHtml(content) {
+function contentHtml(content, options = {}) {
+  const includeImages = options.includeImages !== false
   return (content || [])
     .map((item) => {
       if (!item) return ""
       if (item.type === "text") return `<pre>${esc(item.text)}</pre>`
       if (item.type === "file") {
         const src = mediaUrl(item.uri)
-        if ((item.mime || "").startsWith("image/") && src) return imageTag(src, item.name || "")
+        if ((item.mime || "").startsWith("image/") && src) {
+          return includeImages ? imageTag(src, item.name || "") : ""
+        }
         return `<span class="file-chip">${esc(item.name || item.uri || "file")}</span>`
       }
       return `<pre>${esc(JSON.stringify(item, null, 2))}</pre>`
+    })
+    .join("")
+}
+
+function imageFilesHtml(content) {
+  return (content || [])
+    .map((item) => {
+      if (item?.type !== "file" || !(item.mime || "").startsWith("image/")) return ""
+      const src = mediaUrl(item.uri)
+      return src ? imageTag(src, item.name || "") : ""
     })
     .join("")
 }
@@ -102,13 +115,15 @@ function renderTool(message, part) {
     summary || !input || typeof input !== "object"
       ? ""
       : `<div class="tool-input">${esc(JSON.stringify(input, null, 2))}</div>`
+  const content = part.state?.content
+  const images = imageFilesHtml(content)
   const body = open
     ? `<div class="tool-body">
       ${inputBlock}
       ${
         status === "error"
-          ? `<pre class="err">${esc(errorText(part.state?.error))}</pre>${contentHtml(part.state?.content)}`
-          : contentHtml(part.state?.content)
+          ? `<pre class="err">${esc(errorText(part.state?.error))}</pre>${contentHtml(content, { includeImages: false })}`
+          : contentHtml(content, { includeImages: false })
       }
     </div>`
     : ""
@@ -119,6 +134,7 @@ function renderTool(message, part) {
       <span class="tool-summary">${esc(summary)}</span>
       <span class="tool-status">${esc(label)}${duration ? ` ${esc(duration)}` : ""}</span>
     </div>
+    ${images ? `<div class="tool-images">${images}</div>` : ""}
     ${body}
   </div>`
 }

@@ -101,14 +101,14 @@ The client has a dark theme and a light theme:
 
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. An archived parent stays with its active subagents, even when the parent is outside the archived list. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group. Press Alt+L to focus the session list. Use Up and Down to move through the sessions, and press Enter to open the focused session.
 2. It streams text, reasoning, and tool output with server events. It renders tables in the reply.
-3. It renders tool output as text or as an image.
+3. It renders tool output as text and as an image. A tool image stays visible when the tool output is closed.
 4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.
 6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
 7. It runs `/` commands and attaches `@` files and `@` skills. Type `@` to search files and skills in the active session's working directory; use arrow keys and Enter or Tab to select. Skills show their exact `@skill-id` and display name, and selection attaches that ID to the prompt. Discovery comes from OpenCode, including `.opencode/skills`, `.claude/skills`, `.agents/skills`, ancestor directories, and configured sources. Add a file line range with `@file#20-45`.
 8. It shows a searchable skill picker and a searchable keyboard shortcut list.
 9. It sends blocking tools to the background.
-10. It has a jump rail on the left to move between your prompts.
+10. It has a jump rail on the left to move between your prompts. Press Alt+Up or Alt+Down to move between prompts. At the first loaded prompt, Alt+Up loads the older messages, so the jump continues past the loaded page.
 11. It shows the used context and the context window of the model in the status row, before the OpenCode Go usage.
 12. It lets you edit an old prompt. Run resets the session to that point, keeps your files, and sends the edited prompt.
 13. It lets you pick a model with Alt+M. It lets you pick an agent from the agent pill or with Alt+A; the picker discovers visible agents for the active session's working directory. Pick reasoning effort from its pill or with Alt+E when the model supports it. These shortcuts open the picker without changing the current choice. If the browser intercepts Alt+E for its Edit menu, try Alt+Shift+E, click the effort pill, or run `/effort`. A model without effort variants shows an explanation instead of an empty picker. Use Up/Down or Home/End to move, Enter to select, and Escape to close and return focus to the pill.

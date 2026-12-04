@@ -228,20 +228,22 @@ async function loadMessages(sessionID) {
 async function loadOlderMessages() {
   const sessionID = state.currentId
   const cursor = state.olderCursor
-  if (!sessionID || !cursor || state.loadingOlder) return
+  if (!sessionID || !cursor || state.loadingOlder) return false
   const anchor = timelineAnchor()
   state.loadingOlder = true
   renderTimeline(false, anchor)
   try {
     const page = await fetchMessagePage(sessionID, cursor)
-    if (state.currentId !== sessionID) return
+    if (state.currentId !== sessionID) return false
     const older = page.messages.slice().reverse()
     const ids = new Set(state.messages.map((message) => message.id))
     state.messages = [...older.filter((message) => !ids.has(message.id)), ...state.messages]
     state.olderCursor = page.cursor
     state.loadedOlder = true
+    return true
   } catch (error) {
     toast(error.message, "error")
+    return false
   } finally {
     state.loadingOlder = false
     if (state.currentId === sessionID) {

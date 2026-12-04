@@ -37,10 +37,31 @@ function renderJump() {
         )}">${esc(snippet(message, 110))}</button>`,
     )
     .join("")
-  updateJumpCurrent()
+  updateJumpCurrent(true)
 }
 
-function updateJumpCurrent() {
+const JUMP_TOP_TOLERANCE = 16
+const JUMP_LOCK_MS = 300
+let jumpLockUntil = 0
+
+function jumpIndexAt(users, positions, heights, top) {
+  let current = 0
+  users.forEach((message, index) => {
+    const position = positions.get(message.id)
+    if (position === undefined) return
+    if (offsetAt(heights, position) <= top + JUMP_TOP_TOLERANCE) current = index
+  })
+  return current
+}
+
+function markJumpCurrent(index) {
+  document.querySelectorAll(".jump-dot").forEach((dot, position) => {
+    dot.classList.toggle("current", position === index)
+  })
+}
+
+function updateJumpCurrent(force = false) {
+  if (!force && Date.now() < jumpLockUntil) return
   const users = userMessages()
   if (!users.length) return
   const rows = timelineRows()
@@ -49,20 +70,7 @@ function updateJumpCurrent() {
   const timeline = $("#timeline")
   const body = $("#timeline-body")
   const bodyTop = body.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop
-  const center = timeline.scrollTop + timeline.clientHeight / 2 - bodyTop
-  let current = 0
-  let best = Infinity
-  users.forEach((message, index) => {
-    const position = positions.get(message.id)
-    if (position === undefined) return
-    const middle = offsetAt(heights, position) + heights[position] / 2
-    const distance = Math.abs(middle - center)
-    if (distance < best) {
-      best = distance
-      current = index
-    }
-  })
-  document.querySelectorAll(".jump-dot").forEach((dot, index) => dot.classList.toggle("current", index === current))
+  markJumpCurrent(jumpIndexAt(users, positions, heights, timeline.scrollTop - bodyTop))
 }
 
 let jumpHideTimer
@@ -113,7 +121,9 @@ function jumpTo(index) {
   const offset = offsetAt(heights, position) - offsetAt(heights, range.start)
   const target = spacerTop + spacerBox.height + offset
   state.stick = false
+  jumpLockUntil = Date.now() + JUMP_LOCK_MS
   timeline.scrollTop = Math.max(0, target - 14)
+  markJumpCurrent(index)
   paintTimelineAtScroll()
   flashTimelineRow(message.id)
   hideJumpList()
@@ -123,10 +133,18 @@ function currentJumpIndex() {
   return [...document.querySelectorAll(".jump-dot")].findIndex((dot) => dot.classList.contains("current"))
 }
 
-function jumpBy(step) {
-  const total = userMessages().length
-  if (!total) return
+async function jumpBy(step) {
+  const users = userMessages()
+  if (!users.length) return
   const current = Math.max(0, currentJumpIndex())
+  if (step < 0 && current === 0 && (await loadOlderMessages())) {
+    const index = userMessages().findIndex((message) => message.id === users[0].id)
+    if (index > 0) {
+      jumpTo(index - 1)
+      return
+    }
+  }
+  const total = userMessages().length
   jumpTo(Math.max(0, Math.min(total - 1, current + step)))
 }
 
