@@ -105,6 +105,7 @@ function harness(handler = async () => ({})) {
       return calls.timers.length
     },
     clearTimeout: () => {},
+    URLSearchParams,
   })
   vm.runInContext(source, context)
   context.loadLastUser = (...args) => {
@@ -309,6 +310,45 @@ test("createSession retries without a location and selects the new session", asy
   assert.deepEqual(app.calls.models, [model])
   assert.deepEqual(app.calls.loadSessions, [false])
   assert.deepEqual(app.calls.selectSession, ["session-b"])
+})
+
+test("createSession restores the latest agent available in the target directory", async () => {
+  const app = harness(async (url) => {
+    if (url === "/api/session") {
+      return { data: { id: "session-new", location: { directory: "/project/a" } } }
+    }
+    if (url.startsWith("/api/agent?")) {
+      return { data: [{ id: "plan", mode: "primary" }, { id: "build", mode: "all" }] }
+    }
+    return {}
+  })
+  app.state.sessions.push(
+    { id: "session-old", agent: "plan", location: { directory: "/project/a" }, time: { created: 1 } },
+    { id: "session-newer", agent: "build", location: { directory: "/project/a" }, time: { created: 2 } },
+    { id: "other-dir", agent: "different", location: { directory: "/project/b" }, time: { created: 3 } },
+  )
+
+  await app.run("createSession()")
+
+  assert.equal(app.calls.api[1].url, "/api/agent?location%5Bdirectory%5D=%2Fproject%2Fa")
+  assert.equal(app.calls.api[2].url, "/api/session/session-new/agent")
+  assert.deepEqual(app.calls.api[2].body, { agent: "build" })
+})
+
+test("createSession leaves the default agent when the previous agent is unavailable", async () => {
+  const app = harness(async (url) => {
+    if (url === "/api/session") {
+      return { data: { id: "session-new", location: { directory: "/project/a" } } }
+    }
+    if (url.startsWith("/api/agent?")) return { data: [{ id: "build", mode: "primary" }] }
+    return {}
+  })
+  app.state.sessions[0].agent = "removed-agent"
+
+  await app.run("createSession()")
+
+  assert.equal(app.calls.api.length, 2)
+  assert.equal(app.calls.api[1].url, "/api/agent?location%5Bdirectory%5D=%2Fproject%2Fa")
 })
 
 test("renderQueue escapes text and shows edit, delivery and cancel actions", () => {

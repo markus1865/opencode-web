@@ -159,6 +159,43 @@ async function changeQueueDelivery(inboxID) {
   }
 }
 
+async function restoreSessionAgent(session, directory) {
+  if (!session?.id || !directory) return
+  const previous = [...state.sessions, ...(state.archivedSessions || [])]
+    .filter((item) => item.id !== session.id && item.agent && item.location?.directory === directory)
+    .sort(
+      (left, right) =>
+        (right.time?.busy || right.time?.created || 0) -
+        (left.time?.busy || left.time?.created || 0),
+    )[0]
+  if (!previous?.agent) return
+
+  try {
+    const params = new URLSearchParams()
+    params.set("location[directory]", directory)
+    const body = await api(`/api/agent?${params}`)
+    const agents = body.data || body
+    if (
+      !Array.isArray(agents) ||
+      !agents.some(
+        (agent) =>
+          agent?.id === previous.agent &&
+          !agent.hidden &&
+          (!agent.mode || agent.mode === "primary" || agent.mode === "all"),
+      )
+    ) {
+      return
+    }
+    await api(`/api/session/${session.id}/agent`, {
+      method: "POST",
+      body: JSON.stringify({ agent: previous.agent }),
+    })
+    session.agent = previous.agent
+  } catch {
+    /* agent restoration is optional; keep the new session usable */
+  }
+}
+
 async function createSession(directoryOverride = null) {
   if (state.query) clearSearch()
   const current = state.sessions.find((item) => item.id === state.currentId)
@@ -180,9 +217,14 @@ async function createSession(directoryOverride = null) {
   }
   const session = response.data || response
   if (!session?.id) throw new Error("session was not created")
+  await restoreSessionAgent(session, session.location?.directory || directory)
   if (session.location?.directory) rememberDir(session.location.directory)
   if (model) rememberModel(model)
   await loadSessions(false)
+  if (session.agent) {
+    const loaded = state.sessions.find((item) => item.id === session.id)
+    if (loaded) loaded.agent = session.agent
+  }
   await selectSession(session.id)
   return session.id
 }
