@@ -376,25 +376,10 @@ async function main() {
       "the timeline",
     )
     await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
-    await evaluate(`(() => {
-      const rows = [...document.querySelectorAll("[data-session]")]
-      rows[1]?.click()
-      return true
-    })()`)
-    await sleep(500)
-    await evaluate(`(() => {
-      const rows = [...document.querySelectorAll("[data-session]")]
-      rows[0]?.click()
-      return true
-    })()`)
     await waitFor(
-      () =>
-        evaluate(
-          "Boolean(document.querySelector('.msg.assistant') && document.querySelectorAll('.tab').length === 2)",
-        ),
-      "two tabs",
+      () => evaluate("document.querySelectorAll('.tab').length === 1"),
+      "one tab",
     )
-    await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
     await evaluate(`(async () => {
       const data = new DataTransfer()
       data.items.add(new File(["date,orders 2026-11-25 168"], "orders.csv", { type: "text/plain" }))

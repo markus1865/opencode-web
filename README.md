@@ -47,12 +47,12 @@ change the browser behavior:
 1. `workbarHeight` is the overall bar height in pixels. The default is 18.
 2. `thinkbarHeight` is the current session bar height in pixels. The default is 18.
 3. `stripeRatio` is the stripe width in multiples of the thinking bar height. The default is 3.
-4. `recentSessions` is the recent session limit. The default is 20.
+4. `recentSessions` is the recent sessions list length. The default is 20.
 5. `recentDirectories` is the recent directory limit.
 6. `historyLimit` is the prompt history size.
 7. `maxAttachmentBytes` is the attachment size limit.
-8. `maxTabs` is the open tab limit. The default is 3. The settings panel calls
-   it open tabs.
+8. `maxTabs` is the max amount of tabs. The default is 1. The settings panel
+   calls it max amount of tabs.
 9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
 10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
 11. `desktopNotifications` turns the desktop notifications on or off. The default
@@ -120,7 +120,7 @@ The client has a dark theme and a light theme:
 19. It shows the MCP server status at the bottom of the sidebar.
 20. It queues a prompt while a run is active. Press Ctrl+Enter or click `queue`. The queue panel edits the text, changes the delivery, and cancels queued prompts.
 21. It undoes the last prompt and restores the files. Run `/undo` or press Alt+U. Run `/redo` or press Alt+Shift+U to cancel a staged undo.
-22. It keeps session tabs. The open tab limit is configurable. The default is three tabs, so a fourth session replaces the oldest tab. With one open tab, the tab spans the full width. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Scroll the tab bar with the mouse wheel over it. A faded edge shows that more tabs are out of view. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
+22. It keeps session tabs. The max amount of tabs is configurable. The default is one tab, so a second session replaces the tab. A lone tab spans the full width. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Scroll the tab bar with the mouse wheel over it. A faded edge shows that more tabs are out of view. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. Click the directory or press Alt+Shift+O to open its menu, which has a browse button for the OS directory picker, lists worktrees, and creates or removes them.

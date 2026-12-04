@@ -142,7 +142,7 @@ function settingsHarness(options = {}) {
     recentDirectories: 12,
     historyLimit: 50,
     maxAttachmentBytes: 20 * 1024 * 1024,
-    maxTabs: 3,
+    maxTabs: 1,
     maxClosedTabs: 20,
     sidebarWidth: 272,
     sidebarVisible: true,
