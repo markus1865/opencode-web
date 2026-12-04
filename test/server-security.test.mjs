@@ -168,3 +168,27 @@ test("reports a failed composed app", async () => {
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("serves html pages only from the pages directory, sandboxed", async () => {
+  const dir = tempDir()
+  const pages = path.join(dir, "public_html")
+  fs.mkdirSync(pages)
+  fs.writeFileSync(path.join(pages, "r.html"), "<p>hi</p>")
+  fs.writeFileSync(path.join(dir, "outside.html"), "<p>no</p>")
+  fs.symlinkSync(path.join(dir, "outside.html"), path.join(pages, "link.html"))
+  try {
+    await withWeb({ pagesDir: pages }, async (baseUrl) => {
+      const get = (file) => fetch(`${baseUrl}/file?uri=${encodeURIComponent("file://" + file)}`)
+      const ok = await get(path.join(pages, "r.html"))
+      assert.equal(ok.status, 200)
+      assert.match(ok.headers.get("content-type"), /text\/html/)
+      assert.match(ok.headers.get("content-security-policy"), /^sandbox allow-scripts/)
+      assert.equal(await ok.text(), "<p>hi</p>")
+      assert.equal((await get(path.join(dir, "outside.html"))).status, 403)
+      assert.equal((await get(path.join(pages, "link.html"))).status, 403)
+      assert.equal((await get(path.join(pages, "../outside.html"))).status, 403)
+    })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

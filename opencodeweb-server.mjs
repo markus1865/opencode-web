@@ -30,6 +30,10 @@ const MIME = {
 }
 
 const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".svg"])
+const PAGE_EXT = new Set([".html", ".htm"])
+const defaultPagesDir = path.join(os.homedir(), "public_html")
+// Reports run their own scripts but get an opaque origin, so they cannot reach the API.
+const PAGE_CSP = "sandbox allow-scripts allow-popups allow-downloads"
 
 const FORWARD_REQUEST = [
   "accept",
@@ -260,7 +264,7 @@ function serveStatic(req, res, publicDir) {
   })
 }
 
-function serveLocalFile(req, res) {
+function serveLocalFile(req, res, pagesDir) {
   const url = new URL(req.url, "http://localhost")
   const raw = url.searchParams.get("uri") || ""
   if (!raw.startsWith("file:")) return send(res, 400, "only file: uris")
@@ -281,16 +285,32 @@ function serveLocalFile(req, res) {
     return send(res, 400, "bad uri")
   }
   if (!file.startsWith("/")) return send(res, 400, "not absolute")
-  if (!IMAGE_EXT.has(path.extname(file).toLowerCase())) return send(res, 403, "not an image")
-  fs.stat(file, (err, stat) => {
-    if (err || !stat.isFile()) return send(res, 404, "not found")
-    if (stat.size > 25 * 1024 * 1024) return send(res, 413, "file too large")
-    res.writeHead(200, {
-      "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-      "cache-control": "no-cache",
-      "content-length": stat.size,
+  const ext = path.extname(file).toLowerCase()
+  const page = PAGE_EXT.has(ext)
+  if (!page && !IMAGE_EXT.has(ext)) return send(res, 403, "not an image")
+  fs.realpath(file, (err, real) => {
+    if (err) return send(res, 404, "not found")
+    if (page) {
+      let root
+      try {
+        root = fs.realpathSync(pagesDir)
+      } catch {
+        return send(res, 403, "pages are only served from " + pagesDir)
+      }
+      if (!real.startsWith(root + path.sep)) return send(res, 403, "pages are only served from " + pagesDir)
+    }
+    fs.stat(real, (err, stat) => {
+      if (err || !stat.isFile()) return send(res, 404, "not found")
+      if (stat.size > 25 * 1024 * 1024) return send(res, 413, "file too large")
+      const headers = {
+        "content-type": MIME[ext] || "application/octet-stream",
+        "cache-control": "no-cache",
+        "content-length": stat.size,
+      }
+      if (page) headers["content-security-policy"] = PAGE_CSP
+      res.writeHead(200, headers)
+      fs.createReadStream(real).pipe(res)
     })
-    fs.createReadStream(file).pipe(res)
   })
 }
 
@@ -332,19 +352,20 @@ function proxy(req, res, upstream, auth) {
   else req.pipe(upstreamReq)
 }
 
-function handleRequest(req, res, { publicDir, upstream, auth, pickDirectory }) {
+function handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/health") {
     return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
   }
   if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
-  if (url.pathname === "/file") return serveLocalFile(req, res)
+  if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir)
   if (url.pathname.startsWith("/api/")) return proxy(req, res, upstream, auth)
   return serveStatic(req, res, publicDir)
 }
 
 export function createServer({
   publicDir = defaultPublicDir,
+  pagesDir = process.env.OPENCODE_WEB_PAGES_DIR || defaultPagesDir,
   upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374",
   password = readPassword(),
   pickDirectory = pickNativeDirectory,
@@ -354,7 +375,7 @@ export function createServer({
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, upstream, auth, pickDirectory })
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory })
   })
   server.requestTimeout = 0
   server.headersTimeout = 60_000

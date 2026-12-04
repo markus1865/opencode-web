@@ -379,6 +379,7 @@ function safeLink(url) {
   const value = url.replace(/&amp;/g, "&")
   if (/^(https?:|mailto:)/i.test(value)) return url
   if (value.startsWith("/") || value.startsWith("#")) return url
+  if (/^file:\/\/\/[^?#]+\.html?$/i.test(value)) return mediaUrl(value)
   return null
 }
 
@@ -411,6 +412,8 @@ function inline(text) {
     const href = safeLink(url)
     return href ? `<a href="${href}" target="_blank" rel="noreferrer noopener">${label}</a>` : label
   })
+  out = out.replace(/(^|[\s(])(file:\/\/\/[^\s<>()"']+\.html?)(?=$|[\s).,;:!?])/gi, (_, lead, url) =>
+    `${lead}<a href="${safeLink(url)}" target="_blank" rel="noreferrer noopener">${url}</a>`)
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
   out = out.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codes[Number(index)]}</code>`)
