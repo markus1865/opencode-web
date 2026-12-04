@@ -99,7 +99,7 @@ The client has a dark theme and a light theme:
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group. Press Alt+L to focus the session list. Use Up and Down to move through the sessions, and press Enter to open the focused session.
 2. It streams text, reasoning, and tool output with server events. It renders tables in the reply.
 3. It renders tool output as text or as an image.
-4. It shows user attachments, generated images, and markdown images.
+4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.
 6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
 7. It runs `/` commands and attaches `@` files and `@` skills. Type `@` to search files and skills in the active session's working directory; use arrow keys and Enter or Tab to select. Skills show their exact `@skill-id` and display name, and selection attaches that ID to the prompt. Discovery comes from OpenCode, including `.opencode/skills`, `.claude/skills`, `.agents/skills`, ancestor directories, and configured sources. Add a file line range with `@file#20-45`.
@@ -167,13 +167,13 @@ Change the path to your clone. Restart the TUI. Read
    sets the order. `compose.mjs` joins the parts for `/app.js` and inserts the
    partials for `/`. Add a new part to the manifest and keep `15-boot.js` last.
 3. `public/style.css` holds the styles. There are no dependencies.
-4. `/file?uri=file:...` serves local image files for tool output. It accepts
-   images only.
+4. `/file?uri=file:...` serves local image files for tool output and markdown
+   image paths. It accepts images only.
 5. `tui/` holds the optional terminal UI plugin. It adds the two status bars and
    leaves the rest of the factory TUI unchanged.
 
 ## Limits
 
-1. The client loads the newest messages of a session first, in pages of 200. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM, so a long session stays fast.
+1. The client loads the newest messages of a session first, in pages of 200. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM, so a long session stays fast. It reuses each visible row while you scroll, so an image does not load again when the row range changes.
 2. The OS directory picker needs a desktop session on the server machine. Type the path when it is not available.
 3. The media routes are experimental OpenCode routes. They can change.

@@ -382,12 +382,16 @@ function safeLink(url) {
   return null
 }
 
+const imagePath = /\.(avif|gif|ico|jpe?g|png|svg|webp)$/i
+
 function safeImage(url) {
   const value = url.replace(/&amp;/g, "&")
   if (/^https?:\/\//i.test(value)) return url
   if (/^data:image\//i.test(value)) return url
   if (/^media:[0-9a-f]{64}$/i.test(value)) return mediaUrl(value)
   if (value.startsWith("file:")) return mediaUrl(value)
+  if (value.startsWith("/file?") || value.startsWith("/api/") || value.startsWith("//")) return url
+  if (value.startsWith("/") && imagePath.test(value)) return mediaUrl(`file://${value}`)
   if (value.startsWith("/")) return url
   return null
 }

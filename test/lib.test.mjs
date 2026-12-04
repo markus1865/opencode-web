@@ -413,6 +413,22 @@ test("markdown maps media and file images to local routes", () => {
   assert.match(file, /<figcaption>shot<\/figcaption>/)
 })
 
+test("markdown serves an absolute local image path from the file route", () => {
+  const html = markdown("![shot](/tmp/shot.PNG)")
+  assert.match(html, /src="\/file\?uri=file%3A%2F%2F%2Ftmp%2Fshot\.PNG"/)
+  assert.match(html, /<figcaption>shot<\/figcaption>/)
+})
+
+test("markdown keeps server image routes and plain links", () => {
+  const file = markdown("![shot](/file?uri=file%3A%2F%2F%2Ftmp%2Fshot.png)")
+  assert.match(file, /src="\/file\?uri=file%3A%2F%2F%2Ftmp%2Fshot\.png"/)
+  const hash = "c".repeat(64)
+  const media = markdown(`![shot](/api/experimental/media/${hash})`)
+  assert.match(media, new RegExp(`/api/experimental/media/${hash}`))
+  const remote = markdown("![shot](//cdn.test/shot.png)")
+  assert.match(remote, /src="\/\/cdn\.test\/shot\.png"/)
+})
+
 test("markdown does not render an unsafe image", () => {
   const html = markdown("![x](javascript:alert(1))")
   assert.doesNotMatch(html, /<img/)

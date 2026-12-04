@@ -342,16 +342,65 @@ function paintEmptyTimeline() {
   state.renderedHeights = []
 }
 
+function timelineRowId(node) {
+  return node.getAttribute("data-id") || node.getAttribute("data-row-id") || ""
+}
+
+function canReuseTimelineRow(previous, row) {
+  if (!previous) return false
+  if (previous.message || row.message) return previous.message === row.message
+  return true
+}
+
+function previousTimelineNodes() {
+  const previous = new Map()
+  if (!state.renderedRange) return previous
+  const nodes = [...$("#timeline-body").children].filter(isTimelineRowNode)
+  nodes.forEach((node, position) => {
+    const row = state.renderedRows[state.renderedRange.start + position]
+    if (!row || row.id !== timelineRowId(node)) return
+    previous.set(row.id, { node, row })
+  })
+  return previous
+}
+
+function timelineSpacer(body, position) {
+  const found = body.querySelector(`[data-spacer="${position}"]`)
+  if (found) return found
+  const node = document.createElement("div")
+  node.className = "timeline-spacer"
+  node.dataset.spacer = position
+  if (position === "top") body.insertBefore(node, body.firstChild)
+  else body.appendChild(node)
+  return node
+}
+
 function paintTimelineRows(rows, heights, range) {
   const body = $("#timeline-body")
+  if (!state.renderedRange) body.innerHTML = ""
+  const previous = previousTimelineNodes()
   const topHeight = offsetAt(heights, range.start)
   const bottomHeight = offsetAt(heights, heights.length) - offsetAt(heights, range.end)
-  const html = [`<div class="timeline-spacer" data-spacer="top" style="height:${topHeight}px"></div>`]
+  const top = timelineSpacer(body, "top")
+  const bottom = timelineSpacer(body, "bottom")
+  top.style.height = `${topHeight}px`
+  bottom.style.height = `${bottomHeight}px`
+  let cursor = top.nextSibling
   for (let index = range.start; index < range.end; index += 1) {
-    html.push(renderTimelineRow(rows[index]))
+    const row = rows[index]
+    const old = previous.get(row.id)
+    let node
+    if (old && canReuseTimelineRow(old.row, row)) {
+      node = old.node
+      previous.delete(row.id)
+    } else {
+      node = nodeFrom(renderTimelineRow(row))
+    }
+    if (!node) continue
+    if (node === cursor) cursor = node.nextSibling
+    else body.insertBefore(node, cursor)
   }
-  html.push(`<div class="timeline-spacer" data-spacer="bottom" style="height:${bottomHeight}px"></div>`)
-  body.innerHTML = html.join("")
+  for (const old of previous.values()) old.node.remove()
   state.renderedRows = rows
   state.renderedHeights = heights.slice()
   state.renderedRange = range

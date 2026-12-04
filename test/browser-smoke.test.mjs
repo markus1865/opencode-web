@@ -14,6 +14,33 @@ const tempRoot = fs.existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir()
 const SESSION_ID = "ses_browser_smoke"
 const SESSION_TITLE = "Browser smoke session"
 const PROMPT_TEXT = "Check the browser path."
+const PIXEL_IMAGE = `data:image/svg+xml;base64,${Buffer.from(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#222"/></svg>',
+).toString("base64")}`
+
+function mockMessages() {
+  const messages = []
+  for (let index = 0; index < 30; index += 1) {
+    const created = 1000 + index * 10
+    messages.push({
+      id: `msg_user_${index}`,
+      type: "user",
+      text: `prompt ${index}`,
+      time: { created },
+    })
+    const image = index === 29 ? `\n\n![pixel](${PIXEL_IMAGE})` : ""
+    messages.push({
+      id: `msg_assistant_${index}`,
+      type: "assistant",
+      agent: "build",
+      model: { providerID: "opencode-go", id: "deepseek-v4.1-flash" },
+      content: [{ type: "text", text: `reply ${index}${image}` }],
+      time: { created: created + 1, firstToken: created + 2, streamed: created + 8, completed: created + 9 },
+      tokens: { output: 1, reasoning: 0 },
+    })
+  }
+  return messages.reverse()
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -91,7 +118,7 @@ function createMockUpstream() {
         return sendJson(res, 200, { data: session })
       }
       if (req.method === "GET" && url.pathname === `/api/session/${SESSION_ID}/message`) {
-        return sendJson(res, 200, { data: [] })
+        return sendJson(res, 200, { data: mockMessages() })
       }
       if (url.pathname.startsWith(`/api/session/${SESSION_ID}/`)) {
         return sendJson(res, 200, { data: [] })
@@ -345,6 +372,26 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       () => evaluate(`Boolean(document.querySelector('[data-session="${SESSION_ID}"].current'))`),
       "the selected session",
     )
+    await waitFor(() => evaluate(`Boolean(document.querySelector(".md img"))`), "the markdown image")
+
+    const reuse = await evaluate(`(() => {
+      const timeline = document.querySelector("#timeline")
+      const image = [...document.querySelectorAll(".md img")].at(-1)
+      if (!image) return { error: "no image" }
+      window.smokeImage = image
+      const before = timeline.scrollTop
+      timeline.scrollTop = Math.max(0, before - 140)
+      return { before, after: timeline.scrollTop, src: image.getAttribute("src") }
+    })()`)
+    assert.equal(reuse.error, undefined)
+    assert.match(reuse.src, /^data:image\/svg\+xml;base64,/)
+    assert.ok(reuse.after < reuse.before)
+    await sleep(400)
+    const kept = await evaluate(`(() => ({
+      connected: Boolean(window.smokeImage?.isConnected),
+      same: window.smokeImage === [...document.querySelectorAll(".md img")].at(-1),
+    }))()`)
+    assert.deepEqual(kept, { connected: true, same: true })
 
     await evaluate(`(() => {
       const input = document.querySelector("#input")

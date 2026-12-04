@@ -598,3 +598,27 @@ test("rowHeight uses the measured height and falls back to the estimates", () =>
   assert.equal(app.context.rowHeight({ id: "unknown", message: {} }), 96)
   assert.equal(app.context.rowHeight({ id: "@older", older: true }), 32)
 })
+
+test("timelineRowId reads the message id and the older row id", () => {
+  const app = harness()
+  const node = (attributes) => ({ getAttribute: (name) => attributes[name] ?? null })
+  assert.equal(app.context.timelineRowId(node({ "data-id": "m1" })), "m1")
+  assert.equal(app.context.timelineRowId(node({ "data-row-id": "@older" })), "@older")
+  assert.equal(app.context.timelineRowId(node({})), "")
+})
+
+test("canReuseTimelineRow keeps an unchanged message and a draft row", () => {
+  const app = harness()
+  const message = { id: "m1" }
+  assert.equal(app.context.canReuseTimelineRow(null, { id: "m1", message }), false)
+  assert.equal(app.context.canReuseTimelineRow({ id: "m1", message }, { id: "m1", message }), true)
+  assert.equal(
+    app.context.canReuseTimelineRow({ id: "m1", message }, { id: "m1", message: { ...message } }),
+    false,
+  )
+  assert.equal(app.context.canReuseTimelineRow({ id: "d1", draft: true }, { id: "d1", draft: true }), true)
+  assert.equal(
+    app.context.canReuseTimelineRow({ id: "@older", older: true }, { id: "@older", older: true }),
+    true,
+  )
+})
