@@ -152,7 +152,7 @@ function visibleSessions() {
   const lookup = sessionLookup()
   if (!state.query) return state.sessions.filter((session) => hasLoadedParent(session, lookup))
   const query = state.query.toLowerCase()
-  const local = state.sessions.filter(
+  const local = [...state.sessions, ...(state.archivedSessions || [])].filter(
     (session) =>
       (session.title || "").toLowerCase().includes(query) ||
       (session.location?.directory || "").toLowerCase().includes(query),
@@ -203,7 +203,7 @@ async function searchSessions(query) {
   const token = ++state.searchToken
   try {
     const body = await api(
-      `/api/session?limit=100&order=desc&archived=false&search=${encodeURIComponent(query)}`,
+      `/api/session?limit=100&order=desc&search=${encodeURIComponent(query)}`,
     )
     if (token !== state.searchToken || state.query !== query) return
     state.searchResults = body.data || []
@@ -234,7 +234,9 @@ function sessionRow(session, childCount = 0, collapsed = false) {
   const short = directory ? directory.split("/").filter(Boolean).pop() : ""
   const sub = Boolean(session.parentID)
   const hasSubs = childCount > 0
-  const archived = (state.archivedSessions || []).some((item) => item.id === session.id)
+  const archived =
+    session.time?.archived != null ||
+    (state.archivedSessions || []).some((item) => item.id === session.id)
   const fold = hasSubs
     ? `<button class="session-fold" data-fold="${sessionID}" title="${
         collapsed ? "Show" : "Hide"
@@ -254,7 +256,9 @@ function sessionRow(session, childCount = 0, collapsed = false) {
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${title}</span>
         <span class="s-meta">${ago(promptTime(session))}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
-        }${hasSubs ? ` · ${childCount} sub` : ""}</span>
+        }${hasSubs ? ` · ${childCount} sub` : ""}${
+          archived && state.query ? ` · <span class="s-archived">archived</span>` : ""
+        }</span>
       </span>
     </button>
     ${fold}

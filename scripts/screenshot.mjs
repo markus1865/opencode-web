@@ -84,9 +84,15 @@ function startServer() {
       if (pathname === "/api/model") return sendJson(res, { data: [demo.model] })
       if (pathname === "/api/experimental/usage/limits") return sendJson(res, { data: demo.limits })
       if (pathname === "/api/session") {
-        const archived = url.searchParams.get("archived") === "true"
+        const archived = url.searchParams.get("archived")
+        const search = (url.searchParams.get("search") || "").toLowerCase()
         return sendJson(res, {
-          data: demo.sessions.filter((session) => (session.time?.archived != null) === archived),
+          data: demo.sessions.filter(
+            (session) =>
+              (archived === null ||
+                (archived === "true") === (session.time?.archived != null)) &&
+              (!search || session.title.toLowerCase().includes(search)),
+          ),
         })
       }
       if (pathname === "/api/skill") return sendJson(res, { data: demo.skills })

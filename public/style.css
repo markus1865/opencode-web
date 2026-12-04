@@ -682,6 +682,12 @@ html.side-dragging * {
   color: var(--primary);
 }
 
+.s-archived {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .side-label.pinned-label {
   padding-top: 8px;
 }

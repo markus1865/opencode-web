@@ -94,6 +94,13 @@ test("setSessionArchived archives active descendants", async () => {
   )
 })
 
+test("setSessionArchived restores an archived search result", async () => {
+  const app = harness()
+  app.state.searchResults = [{ id: "old", time: { archived: 10 } }]
+  await app.context.setSessionArchived("old", false)
+  assert.deepEqual(app.requests, [{ url: "/api/session/old", archived: false }])
+})
+
 test("setSessionArchived restores archived descendants", async () => {
   const app = harness()
   app.state.sessions = [{ id: "other" }]

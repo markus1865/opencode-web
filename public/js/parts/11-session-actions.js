@@ -14,10 +14,8 @@ const sessionArchivePending = new Set()
 function openSessionMenu(sessionID, anchor) {
   sessionMenuTarget = sessionID
   sessionMenuAnchor = anchor
-  const session =
-    state.sessions.find((item) => item.id === sessionID) ||
-    (state.archivedSessions || []).find((item) => item.id === sessionID)
-  const archived = (state.archivedSessions || []).some((item) => item.id === sessionID)
+  const session = findLoadedSession(sessionID)
+  const archived = isArchivedSession(sessionID)
   const archive = $("#session-archive")
   archive.dataset.action = archived ? "unarchive" : "archive"
   archive.textContent = archived ? "restore" : "archive"
@@ -242,6 +240,20 @@ function descendantSessionIDs(sessionID) {
   return ids
 }
 
+function findLoadedSession(sessionID) {
+  return (
+    state.sessions.find((item) => item.id === sessionID) ||
+    (state.archivedSessions || []).find((item) => item.id === sessionID) ||
+    (state.searchResults || []).find((item) => item.id === sessionID) ||
+    null
+  )
+}
+
+function isArchivedSession(sessionID) {
+  if ((state.archivedSessions || []).some((session) => session.id === sessionID)) return true
+  return findLoadedSession(sessionID)?.time?.archived != null
+}
+
 function archivedTabIDs(family) {
   return family.filter(
     (id) => state.tabs.includes(id) && state.archivedSessions.some((session) => session.id === id),
@@ -316,10 +328,10 @@ function archiveCurrentSession() {
 async function setSessionArchived(sessionID, archived) {
   const family = [sessionID, ...descendantSessionIDs(sessionID)]
   if (family.some((id) => sessionArchivePending.has(id))) return
-  const currentIDs = new Set(
-    (archived ? state.sessions : state.archivedSessions || []).map((session) => session.id),
-  )
-  const targets = family.filter((id) => currentIDs.has(id))
+  const targets = family.filter((id) => {
+    if (!findLoadedSession(id)) return false
+    return archived ? !isArchivedSession(id) : isArchivedSession(id)
+  })
   if (!targets.length) {
     toast(archived ? "Session is already archived" : "Session is already active")
     return

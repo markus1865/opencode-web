@@ -76,6 +76,12 @@ function createMockUpstream() {
       location: { directory: tempRoot },
       time: { created: 2, updated: 2 },
     },
+    {
+      id: "ses_browser_archived",
+      title: "Archived search target",
+      location: { directory: tempRoot },
+      time: { created: 4, updated: 4, archived: 5 },
+    },
   ]
   const sessions = [session, ...extraSessions]
   const emptyRoutes = new Set([
@@ -119,11 +125,14 @@ function createMockUpstream() {
       }
       if (req.method === "GET" && url.pathname === "/api/session") {
         const query = (url.searchParams.get("search") || "").toLowerCase()
+        const archived = url.searchParams.get("archived")
         const data = sessions.filter(
           (item) =>
-            !query ||
-            item.title.toLowerCase().includes(query) ||
-            item.location.directory.toLowerCase().includes(query),
+            (!query ||
+              item.title.toLowerCase().includes(query) ||
+              item.location.directory.toLowerCase().includes(query)) &&
+            (archived === null ||
+              (archived === "true") === (item.time.archived != null)),
         )
         return sendJson(res, 200, { data })
       }
@@ -471,6 +480,37 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     assert.equal(await evaluate(`document.activeElement?.id || ""`), "session-search")
     await pressKey("Escape", "Escape", 27)
     assert.equal(await evaluate(`document.querySelector("#session-search").value`), "")
+
+    await evaluate(`(() => {
+      const search = document.querySelector("#session-search")
+      search.focus()
+      search.value = "archived"
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          `[...document.querySelectorAll("#session-list [data-session]")].map((row) => row.dataset.session).join(",") === "ses_browser_archived"`,
+        ),
+      "the archived search result",
+    )
+    assert.equal(
+      await evaluate(
+        `Boolean(document.querySelector('#session-list .session-wrap.archived [data-restore="ses_browser_archived"]'))`,
+      ),
+      true,
+    )
+    assert.equal(
+      await evaluate(`document.querySelector("#session-list .s-archived")?.textContent || ""`),
+      "archived",
+    )
+    await pressKey("ArrowDown", "ArrowDown", 40)
+    assert.equal(
+      await evaluate(`document.activeElement?.dataset?.session || ""`),
+      "ses_browser_archived",
+    )
+    await pressKey("Escape", "Escape", 27)
 
     await sleep(300)
     const exceptions = cdp.events

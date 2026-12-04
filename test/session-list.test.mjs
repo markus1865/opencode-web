@@ -165,6 +165,16 @@ test("visibleSessions merges remote results, dedupes by ID and sorts by prompt",
   assert.equal(result[0].title, "x")
 })
 
+test("visibleSessions includes archived sessions in the search results", () => {
+  const app = harness()
+  app.state.query = "bug"
+  app.state.sessions = [session("active", { title: "Active bug", time: { created: 2 } })]
+  app.state.archivedSessions = [
+    session("archived", { title: "Old bug", time: { created: 1, archived: 10 } }),
+  ]
+  assert.deepEqual(ids(app.run("visibleSessions()")), ["active", "archived"])
+})
+
 test("olderSessionIDs includes older roots and their children, but excludes recent and pinned roots", () => {
   const app = harness()
   app.state.sessions = [
@@ -297,6 +307,31 @@ test("sessionRow shows a restore button for an archived session", () => {
   assert.match(html, /title="Restore session"/)
   assert.match(html, /aria-label="Restore Old work"/)
   assert.doesNotMatch(html, /data-archive=/)
+})
+
+test("sessionRow marks an archived search result from the server", () => {
+  const app = harness()
+  app.state.query = "old"
+  const html = app.run(
+    'sessionRow({ id: "old", title: "Old work", time: { archived: 10 } })',
+  )
+  assert.match(html, /class="session-wrap [^"]*archived/)
+  assert.match(html, /data-restore="old"/)
+  assert.match(html, /s-archived">archived/)
+})
+
+test("searchSessions asks for active and archived sessions", async () => {
+  const app = harness()
+  const calls = []
+  app.context.api = async (url) => {
+    calls.push(url)
+    return { data: [] }
+  }
+  app.state.query = "old"
+  await app.run('searchSessions("old")')
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /\/api\/session\?limit=100&order=desc&search=old$/)
+  assert.doesNotMatch(calls[0], /archived=/)
 })
 
 test("searchSessions ignores a stale response", async () => {
