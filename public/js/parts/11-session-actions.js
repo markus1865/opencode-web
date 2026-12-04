@@ -238,6 +238,29 @@ function descendantSessionIDs(sessionID) {
   return ids
 }
 
+function archivedTabIDs(family) {
+  return family.filter(
+    (id) => state.tabs.includes(id) && state.archivedSessions.some((session) => session.id === id),
+  )
+}
+
+function nextActiveTabID() {
+  return (
+    state.tabs.find((id) => state.sessions.some((session) => session.id === id)) ||
+    state.sessions[0]?.id ||
+    null
+  )
+}
+
+async function closeArchivedTabs(family, currentID) {
+  closeTabs(archivedTabIDs(family))
+  if (!currentID || state.currentId !== currentID || !family.includes(currentID)) return
+  if (state.sessions.some((session) => session.id === currentID)) return
+  const nextID = nextActiveTabID()
+  if (nextID) await selectSession(nextID)
+  else clearCurrent()
+}
+
 function archiveCurrentSession() {
   const sessionID = state.currentId
   if (!sessionID) return
@@ -272,16 +295,7 @@ async function setSessionArchived(sessionID, archived) {
       state.searchResults = null
       await searchSessions(state.query)
     }
-    if (
-      archived &&
-      currentID &&
-      state.currentId === currentID &&
-      targets.includes(currentID) &&
-      !state.sessions.some((session) => session.id === currentID)
-    ) {
-      if (state.sessions.length) await selectSession(state.sessions[0].id)
-      else clearCurrent()
-    }
+    if (archived) await closeArchivedTabs(family, currentID)
     const verb = archived ? "Archived" : "Restored"
     if (failed) {
       toast(`${verb} ${targets.length - failed} of ${targets.length} sessions; ${failed} failed.`, "error")
@@ -320,15 +334,8 @@ async function applySessionDialog() {
         ),
       )
       await loadSessions(false)
-      if (
-        currentID &&
-        sessionIDs.includes(currentID) &&
-        state.currentId === currentID &&
-        state.archivedSessions.some((session) => session.id === currentID)
-      ) {
-        if (state.sessions.length) await selectSession(state.sessions[0].id)
-        else clearCurrent()
-      }
+      const family = sessionIDs.flatMap((id) => [id, ...descendantSessionIDs(id)])
+      await closeArchivedTabs(family, currentID)
       dialogReturnFocus = null
       closeSessionDialog()
       const failed = results.filter((result) => result.status === "rejected").length

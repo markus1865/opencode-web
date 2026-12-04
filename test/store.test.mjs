@@ -61,7 +61,7 @@ function fakeNode() {
   }
 }
 
-function harness() {
+function harness(options = {}) {
   const storage = fakeStorage()
   const nodes = new Map()
   const $ = (selector) => {
@@ -126,7 +126,7 @@ function harness() {
     document,
     localStorage: storage,
     window: { addEventListener() {} },
-    config: { recentDirectories: 3, historyLimit: 3, maxClosedTabs: 2 },
+    config: { recentDirectories: 3, historyLimit: 3, maxClosedTabs: 2, maxTabs: 2, ...options.config },
     esc: escapeHtml,
     snippet,
     ago,
@@ -226,6 +226,38 @@ test("openTab persists a new tab", () => {
   app.run('openTab("b")')
   assert.deepEqual(plain(app.state.tabs), ["a", "b"])
   assert.equal(app.storage.data.get("ocweb.tabs"), '["a","b"]')
+})
+
+test("openTab keeps only the newest tabs at the limit", () => {
+  const app = harness()
+  app.state.tabs = ["a", "b"]
+  app.run('openTab("c")')
+  assert.deepEqual(plain(app.state.tabs), ["b", "c"])
+  assert.equal(app.storage.data.get("ocweb.tabs"), '["b","c"]')
+})
+
+test("openTab keeps one tab when the limit is one", () => {
+  const app = harness({ config: { maxTabs: 1 } })
+  app.state.tabs = ["a"]
+  app.run('openTab("b")')
+  assert.deepEqual(plain(app.state.tabs), ["b"])
+})
+
+test("loadTabs keeps only the newest tabs at the limit", () => {
+  const app = harness()
+  app.storage.setItem("ocweb.tabs", JSON.stringify(["a", "b", "c"]))
+  app.run("loadTabs()")
+  assert.deepEqual(plain(app.state.tabs), ["b", "c"])
+})
+
+test("closeTabs removes several tabs and remembers them", () => {
+  const app = harness()
+  app.state.tabs = ["a", "b", "c"]
+  app.state.closedTabs = ["old"]
+  app.run('closeTabs(["a","c"])')
+  assert.deepEqual(plain(app.state.tabs), ["b"])
+  assert.deepEqual(plain(app.state.closedTabs), ["a", "c"])
+  assert.equal(app.storage.data.get("ocweb.tabs"), '["b"]')
 })
 
 test("closeTab removes the tab and adds it to closed tabs", () => {

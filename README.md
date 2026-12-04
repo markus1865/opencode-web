@@ -51,13 +51,15 @@ change the browser behavior:
 5. `recentDirectories` is the recent directory limit.
 6. `historyLimit` is the prompt history size.
 7. `maxAttachmentBytes` is the attachment size limit.
-8. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
-9. `theme` is the colour theme. The default is `dark`. The other value is `light`.
-10. `desktopNotifications` turns the desktop notifications on or off. The default
+8. `maxTabs` is the open tab limit. The default is 1. The settings panel calls
+   it open tabs.
+9. `maxClosedTabs` is the closed-tab history size. The settings panel calls it closed-tab history.
+10. `theme` is the colour theme. The default is `dark`. The other value is `light`.
+11. `desktopNotifications` turns the desktop notifications on or off. The default
     is `true`. The settings panel calls it desktop notifications.
-11. `sidebarWidth` is the sidebar width in pixels. The default is 272. The drag
+12. `sidebarWidth` is the sidebar width in pixels. The default is 272. The drag
     handle keeps the width between 200 and 640.
-12. `sidebarVisible` shows or hides the sidebar. The default is `true`.
+13. `sidebarVisible` shows or hides the sidebar. The default is `true`.
 
 You can also change the values in one browser. Click the gear button next to
 the composer to open the settings panel. The save button writes your values to
@@ -117,7 +119,7 @@ The client has a dark theme and a light theme:
 19. It shows the MCP server status at the bottom of the sidebar.
 20. It queues a prompt while a run is active. Press Ctrl+Enter or click `queue`. The queue panel edits the text, changes the delivery, and cancels queued prompts.
 21. It undoes the last prompt and restores the files. Run `/undo` or press Alt+U. Run `/redo` or press Alt+Shift+U to cancel a staged undo.
-22. It keeps session tabs. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Scroll the tab bar with the mouse wheel over it. A faded edge shows that more tabs are out of view. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
+22. It keeps session tabs. The open tab limit is configurable. The default is one tab, so a new session replaces the tab. Press Alt+1 to Alt+9 to switch tabs. Press Ctrl+W or Alt+W to close the current tab. Most browsers keep Ctrl+W for their own tabs, so Alt+W is the safe key. Scroll the tab bar with the mouse wheel over it. A faded edge shows that more tabs are out of view. Pin a session from the session menu. A session that finishes in the background gets an unread mark.
 23. It recalls the prompt history with Up and Down. It stashes prompts with `/stash`, `/stash pop`, and `/stash list`, or with Alt+Shift+S.
 24. It answers a side question with `/btw`. The answer does not enter the conversation.
 25. It shows the Git branch above the status line and the review base in the changes view. Click the directory or press Alt+Shift+O to open its menu, which has a browse button for the OS directory picker, lists worktrees, and creates or removes them.
@@ -126,7 +128,7 @@ The client has a dark theme and a light theme:
 28. It opens a command palette on Alt+Shift+P. Ctrl+K also opens it, but Firefox keeps Ctrl+K for its own search bar, so use Alt+Shift+P there. One search box finds sessions, commands, files, and skills in one list. Arrow keys move the selection. Enter runs the row. Escape closes the palette.
 29. It has a dark theme and a light theme. Choose the theme in the settings panel. The choice stays in the browser and applies before the first paint, so the page does not flash.
 30. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
-31. It archives a session and its subagents from the session menu, the archive button on a session row, or with Alt+Shift+A, and lists them in a separate expandable archived group. Restore an archived session from its menu or from the restore button on its row; the session and its archived subagents return. Active subagents of an archived parent stay under that parent in the archived group. The older group has an archive-all action that archives its sessions and their subagent sessions.
+31. It archives a session and its subagents from the session menu, the archive button on a session row, or with Alt+Shift+A, and lists them in a separate expandable archived group. Archiving closes the tab of each archived session. If no tab remains, it opens the most recent non-archived session. Restore an archived session from its menu or from the restore button on its row; the session and its archived subagents return. Active subagents of an archived parent stay under that parent in the archived group. The older group has an archive-all action that archives its sessions and their subagent sessions. Archive-all also closes the tabs of the archived sessions.
 
 The `@` menu lists matching skills and files:
 

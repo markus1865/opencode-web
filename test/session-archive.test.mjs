@@ -14,6 +14,8 @@ function harness({ fail = () => false } = {}) {
     sessions: [],
     archivedSessions: [],
     currentId: null,
+    tabs: [],
+    closedTabs: [],
     query: "",
     searchResults: null,
   }
@@ -50,10 +52,17 @@ function harness({ fail = () => false } = {}) {
     async selectSession(id) {
       state.currentId = id
       selections.push(id)
+      if (!state.tabs.includes(id)) state.tabs.push(id)
     },
     clearCurrent() {
       state.currentId = null
       selections.push(null)
+    },
+    closeTabs(ids) {
+      const targets = new Set(ids)
+      const closed = state.tabs.filter((id) => targets.has(id))
+      state.tabs = state.tabs.filter((id) => !targets.has(id))
+      state.closedTabs.push(...closed)
     },
   })
   vm.runInContext(source, context)
@@ -127,6 +136,38 @@ test("setSessionArchived switches away from a current child", async () => {
   await app.context.setSessionArchived("root", true)
   assert.equal(app.state.currentId, "other")
   assert.deepEqual(app.selections, ["other"])
+})
+
+test("setSessionArchived closes the tab of the archived session", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "root" }, { id: "other" }]
+  app.state.currentId = "other"
+  app.state.tabs = ["root", "other"]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.state.tabs, ["other"])
+  assert.deepEqual(app.state.closedTabs, ["root"])
+  assert.deepEqual(app.selections, [])
+})
+
+test("setSessionArchived closes the tabs of the archived subagents", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "root" }, { id: "child", parentID: "root" }, { id: "other" }]
+  app.state.currentId = "other"
+  app.state.tabs = ["root", "child", "other"]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.state.tabs, ["other"])
+  assert.deepEqual(app.state.closedTabs, ["root", "child"])
+})
+
+test("setSessionArchived selects the newest active session when the current tab closes", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "root" }, { id: "newer" }, { id: "older" }]
+  app.state.currentId = "root"
+  app.state.tabs = ["root"]
+  await app.context.setSessionArchived("root", true)
+  assert.deepEqual(app.state.tabs, ["newer"])
+  assert.equal(app.state.currentId, "newer")
+  assert.deepEqual(app.selections, ["newer"])
 })
 
 test("setSessionArchived keeps a current child that did not archive", async () => {

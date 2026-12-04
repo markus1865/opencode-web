@@ -9,6 +9,7 @@ const PINS_KEY = "ocweb.pins"
 const HISTORY_KEY = "ocweb.history"
 const STASH_KEY = "ocweb.stash"
 const HISTORY_LIMIT = config.historyLimit
+const TABS_LIMIT = Math.max(1, Math.floor(config.maxTabs) || 1)
 const CLOSED_TABS_LIMIT = config.maxClosedTabs
 
 function readStore(key, fallback) {
@@ -27,10 +28,15 @@ function writeStore(key, value) {
   }
 }
 
+function trimTabs() {
+  if (state.tabs.length > TABS_LIMIT) state.tabs.splice(0, state.tabs.length - TABS_LIMIT)
+}
+
 function loadTabs() {
   const list = readStore(TABS_KEY, [])
   if (Array.isArray(list)) {
     state.tabs = [...new Set(list.filter((id) => typeof id === "string"))]
+    trimTabs()
   }
 }
 
@@ -41,6 +47,7 @@ function persistTabs() {
 function openTab(sessionID) {
   if (!sessionID || state.tabs.includes(sessionID)) return
   state.tabs.push(sessionID)
+  trimTabs()
   persistTabs()
 }
 
@@ -130,12 +137,26 @@ function clearCurrent() {
   updateStatus()
 }
 
+function rememberClosedTab(sessionID) {
+  state.closedTabs.push(sessionID)
+  if (state.closedTabs.length > CLOSED_TABS_LIMIT) state.closedTabs.shift()
+}
+
+function closeTabs(sessionIDs) {
+  const ids = new Set(sessionIDs)
+  const closed = state.tabs.filter((id) => ids.has(id))
+  if (!closed.length) return
+  state.tabs = state.tabs.filter((id) => !ids.has(id))
+  for (const sessionID of closed) rememberClosedTab(sessionID)
+  persistTabs()
+  renderTabs()
+}
+
 function closeTab(sessionID) {
   const index = state.tabs.indexOf(sessionID)
   if (index === -1) return
   state.tabs.splice(index, 1)
-  state.closedTabs.push(sessionID)
-  if (state.closedTabs.length > CLOSED_TABS_LIMIT) state.closedTabs.shift()
+  rememberClosedTab(sessionID)
   persistTabs()
   if (sessionID !== state.currentId) {
     renderTabs()

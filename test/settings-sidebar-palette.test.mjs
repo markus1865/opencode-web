@@ -142,6 +142,7 @@ function settingsHarness(options = {}) {
     recentDirectories: 12,
     historyLimit: 50,
     maxAttachmentBytes: 20 * 1024 * 1024,
+    maxTabs: 1,
     maxClosedTabs: 20,
     sidebarWidth: 272,
     sidebarVisible: true,
@@ -201,6 +202,7 @@ const NUMBER_FIELDS = [
   ["#settings-recent-directories", "recentDirectories"],
   ["#settings-history-limit", "historyLimit"],
   ["#settings-attachment-mb", "maxAttachmentBytes"],
+  ["#settings-max-tabs", "maxTabs"],
   ["#settings-closed-tabs", "maxClosedTabs"],
   ["#settings-sidebar-width", "sidebarWidth"],
 ]
@@ -221,6 +223,7 @@ test("openSettings fills the scaled values and focuses the first field", () => {
       recentDirectories: 8,
       historyLimit: 9,
       maxAttachmentBytes: 30 * 1024 * 1024,
+      maxTabs: 4,
       maxClosedTabs: 11,
       sidebarWidth: 320,
       theme: "light",
@@ -236,6 +239,7 @@ test("openSettings fills the scaled values and focuses the first field", () => {
   assert.equal(app.node("#settings-recent-directories").value, "8")
   assert.equal(app.node("#settings-history-limit").value, "9")
   assert.equal(app.node("#settings-attachment-mb").value, "30")
+  assert.equal(app.node("#settings-max-tabs").value, "4")
   assert.equal(app.node("#settings-closed-tabs").value, "11")
   assert.equal(app.node("#settings-sidebar-width").value, "320")
   assert.equal(app.node("#settings-theme").value, "light")
@@ -272,6 +276,7 @@ test("readNumberSettings accepts positive integers and scales the attachment siz
     recentDirectories: 9,
     historyLimit: 10,
     maxAttachmentBytes: 30,
+    maxTabs: 4,
     maxClosedTabs: 11,
     sidebarWidth: 320,
   })
@@ -283,6 +288,7 @@ test("readNumberSettings accepts positive integers and scales the attachment siz
     recentDirectories: 9,
     historyLimit: 10,
     maxAttachmentBytes: 30 * 1024 * 1024,
+    maxTabs: 4,
     maxClosedTabs: 11,
     sidebarWidth: 320,
   })
