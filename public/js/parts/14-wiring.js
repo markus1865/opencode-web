@@ -25,15 +25,31 @@ function focusPrompt() {
   input.scrollIntoView({ block: "nearest" })
 }
 
+function sessionListRows() {
+  return [...$("#session-list").querySelectorAll("[data-session]")]
+}
+
+function sessionRowIndex(rows, target) {
+  const row = target.closest?.("[data-session]")
+  if (row) return rows.indexOf(row)
+  const wrap = target.closest?.(".session-wrap")
+  if (!wrap) return -1
+  return rows.findIndex((item) => wrap.contains?.(item))
+}
+
 function handleSessionListKeydown(event) {
   const list = $("#session-list")
-  const rows = [...list.querySelectorAll("[data-session]")]
+  const rows = sessionListRows()
   if (!rows.length) return
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault()
     const step = event.key === "ArrowDown" ? 1 : -1
-    const index = rows.indexOf(event.target.closest("[data-session]"))
-    const edge = event.key === "ArrowDown" ? rows[0] : rows[rows.length - 1]
+    const index = sessionRowIndex(rows, event.target)
+    if (step < 0 && index === 0 && state.query) {
+      $("#session-search").focus()
+      return
+    }
+    const edge = step > 0 ? rows[0] : rows[rows.length - 1]
     focusSessionRow(index === -1 ? edge : rows[index + step] || rows[index])
     return
   }
@@ -46,6 +62,27 @@ function handleSessionListKeydown(event) {
     event.preventDefault()
     focusSessionRow(list.querySelector("[data-session].current") || rows[0])
   }
+}
+
+function handleSessionSearchKeydown(event) {
+  if (event.key === "Escape") {
+    event.preventDefault()
+    event.stopPropagation()
+    clearSearch()
+    return
+  }
+  if (event.key === "Enter") {
+    const first = sessionListRows()[0]
+    if (!first) return
+    event.preventDefault()
+    first.click()
+    return
+  }
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+  const rows = sessionListRows()
+  if (!rows.length) return
+  event.preventDefault()
+  focusSessionRow(event.key === "ArrowDown" ? rows[0] : rows[rows.length - 1])
 }
 
 function closeTopOverlay() {
@@ -187,10 +224,17 @@ function wire() {
       return
     }
     const row = event.target.closest("[data-session]")
-    if (!row) return
+    if (!row) {
+      $("#session-list").focus()
+      return
+    }
     closeSessionMenu()
-    selectSession(row.dataset.session)
+    const sessionID = row.dataset.session
+    selectSession(sessionID)
     setSidebar(false)
+    if (window.innerWidth > 820) {
+      focusSessionRow(sessionListRows().find((item) => item.dataset.session === sessionID))
+    }
   })
   $("#session-list").addEventListener("keydown", handleSessionListKeydown)
 
@@ -236,20 +280,7 @@ function wire() {
 
   const search = $("#session-search")
   search.addEventListener("input", (event) => setQuery(event.target.value.trim()))
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      clearSearch()
-    }
-    if (event.key === "Enter") {
-      const first = document.querySelector("#session-list [data-session]")
-      if (first) {
-        event.preventDefault()
-        first.click()
-      }
-    }
-  })
+  search.addEventListener("keydown", handleSessionSearchKeydown)
   $("#search-clear").addEventListener("click", clearSearch)
 
   $("#session-dir").addEventListener("click", startDirEdit)

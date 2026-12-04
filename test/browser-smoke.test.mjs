@@ -63,6 +63,21 @@ function createMockUpstream() {
     location: { directory: tempRoot },
     time: { created: 1, updated: 1 },
   }
+  const extraSessions = [
+    {
+      id: "ses_browser_alpha",
+      title: "Alpha search target",
+      location: { directory: tempRoot },
+      time: { created: 3, updated: 3 },
+    },
+    {
+      id: "ses_browser_beta",
+      title: "Beta search target",
+      location: { directory: tempRoot },
+      time: { created: 2, updated: 2 },
+    },
+  ]
+  const sessions = [session, ...extraSessions]
   const emptyRoutes = new Set([
     "/api/model",
     "/api/experimental/usage/limits",
@@ -103,7 +118,14 @@ function createMockUpstream() {
         return sendJson(res, 200, { data: {} })
       }
       if (req.method === "GET" && url.pathname === "/api/session") {
-        return sendJson(res, 200, { data: [session] })
+        const query = (url.searchParams.get("search") || "").toLowerCase()
+        const data = sessions.filter(
+          (item) =>
+            !query ||
+            item.title.toLowerCase().includes(query) ||
+            item.location.directory.toLowerCase().includes(query),
+        )
+        return sendJson(res, 200, { data })
       }
       if (emptyRoutes.has(url.pathname)) {
         return sendJson(res, 200, { data: [] })
@@ -350,9 +372,19 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       }
       return result.result.value
     }
+    const pressKey = async (key, code, windowsVirtualKeyCode) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode })
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode })
+    }
 
     await send("Page.enable")
     await send("Runtime.enable")
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1200,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await send("Page.navigate", { url: `http://127.0.0.1:${webPort}/` })
 
     await waitFor(
@@ -405,6 +437,40 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     const received = mock.prompts[0]
     assert.match(received.url, new RegExp(`/api/session/${SESSION_ID}/prompt$`))
     assert.equal(JSON.parse(received.body).text, PROMPT_TEXT)
+
+    await evaluate(`(() => {
+      document.querySelector('[data-session="${SESSION_ID}"]').click()
+      return true
+    })()`)
+    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
+
+    await pressKey("ArrowUp", "ArrowUp", 38)
+    assert.notEqual(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
+    await pressKey("ArrowDown", "ArrowDown", 40)
+    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
+
+    await evaluate(`(() => {
+      const search = document.querySelector("#session-search")
+      search.focus()
+      search.value = "alpha"
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    await waitFor(
+      () =>
+        evaluate(
+          `[...document.querySelectorAll("#session-list [data-session]")].map((row) => row.dataset.session).join(",") === "ses_browser_alpha"`,
+        ),
+      "the filtered search result",
+    )
+    await pressKey("ArrowDown", "ArrowDown", 40)
+    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), "ses_browser_alpha")
+    await sleep(600)
+    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), "ses_browser_alpha")
+    await pressKey("ArrowUp", "ArrowUp", 38)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "session-search")
+    await pressKey("Escape", "Escape", 27)
+    assert.equal(await evaluate(`document.querySelector("#session-search").value`), "")
 
     await sleep(300)
     const exceptions = cdp.events

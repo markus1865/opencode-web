@@ -24,6 +24,12 @@ function harness() {
         value: "",
         scrollTop: 0,
         focus() {},
+        contains() {
+          return false
+        },
+        querySelectorAll() {
+          return []
+        },
       })
     }
     return nodes.get(selector)
@@ -53,6 +59,7 @@ function harness() {
   const context = vm.createContext({
     state,
     $,
+    document: { activeElement: null },
     config: { recentSessions: 2 },
     esc: escapeHtml,
     ago,
@@ -482,6 +489,53 @@ test("renderSessions shows older sessions when the group is open", () => {
   const html = app.$("#session-list").innerHTML
   assert.match(html, /aria-expanded="true"/)
   assert.match(html, /data-session="older-1"/)
+})
+
+test("renderSessions keeps the focus on the same session row", () => {
+  const app = harness()
+  const list = app.$("#session-list")
+  const oldRow = { dataset: { session: "b" }, closest: () => oldRow }
+  const rows = ["a", "b"].map((id) => ({
+    dataset: { session: id },
+    focus: () => {
+      app.state.focused = id
+    },
+  }))
+  list.contains = () => true
+  list.querySelectorAll = () => rows
+  app.context.document.activeElement = oldRow
+  app.state.sessions = [session("a", { time: { created: 1 } }), session("b", { time: { created: 2 } })]
+  app.run("renderSessions()")
+  assert.equal(app.state.focused, "b")
+})
+
+test("renderSessions returns the focus to the list when the row is gone", () => {
+  const app = harness()
+  const list = app.$("#session-list")
+  const oldRow = { dataset: { session: "gone" }, closest: () => oldRow }
+  list.contains = () => true
+  list.querySelectorAll = () => [
+    { dataset: { session: "a" }, focus() {} },
+  ]
+  list.focus = () => {
+    app.state.listFocused = true
+  }
+  app.context.document.activeElement = oldRow
+  app.state.sessions = [session("a")]
+  app.run("renderSessions()")
+  assert.equal(app.state.listFocused, true)
+})
+
+test("renderSessions does not steal the focus from outside the list", () => {
+  const app = harness()
+  const list = app.$("#session-list")
+  list.focus = () => {
+    app.state.listFocused = true
+  }
+  app.context.document.activeElement = { closest: () => null }
+  app.state.sessions = [session("a")]
+  app.run("renderSessions()")
+  assert.equal(app.state.listFocused, undefined)
 })
 
 test("renderSessions shows the no sessions and no matches states", () => {

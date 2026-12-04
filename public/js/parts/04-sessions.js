@@ -350,8 +350,32 @@ function recentRootIds() {
   return ids
 }
 
+function sessionListFocus(list) {
+  const active = document.activeElement
+  if (!active) return null
+  if (active === list) return { list: true }
+  const row = active.closest("[data-session]")
+  if (!row || !list.contains(row)) return null
+  return { sessionID: row.dataset.session }
+}
+
+function restoreSessionListFocus(list, focus) {
+  if (!focus) return
+  if (focus.sessionID) {
+    const row = [...list.querySelectorAll("[data-session]")].find(
+      (item) => item.dataset.session === focus.sessionID,
+    )
+    if (row) {
+      row.focus({ preventScroll: true })
+      return
+    }
+  }
+  list.focus({ preventScroll: true })
+}
+
 function renderSessions() {
   const list = $("#session-list")
+  const focus = sessionListFocus(list)
   const sessions = visibleSessions()
   const lookup = sessionLookup()
   const archivedSessions = (state.archivedSessions || []).filter((session) =>
@@ -359,6 +383,7 @@ function renderSessions() {
   )
   if (!sessions.length && (state.query || !archivedSessions.length)) {
     list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
+    restoreSessionListFocus(list, focus)
     renderTabs()
     return
   }
@@ -404,6 +429,7 @@ function renderSessions() {
   }
   list.innerHTML = html.join("")
   list.scrollTop = scroll
+  restoreSessionListFocus(list, focus)
   renderTabs()
 }
 
