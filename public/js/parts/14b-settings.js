@@ -79,6 +79,28 @@ function readSidebarVisible() {
   return $("#settings-sidebar-visible").checked
 }
 
+function numericLimit(value, fallback) {
+  if (value === "" || value === undefined) return fallback
+  const number = Number(value)
+  return Number.isFinite(number) ? number : fallback
+}
+
+function stepSettingsNumber(input, direction) {
+  const step = numericLimit(input.step, 1) || 1
+  const min = numericLimit(input.min, -Infinity)
+  const max = numericLimit(input.max, Infinity)
+  const current = Number(input.value)
+  if (!Number.isFinite(current)) return
+  input.value = String(Math.min(max, Math.max(min, current + step * direction)))
+}
+
+function handleSettingsWheel(event) {
+  const input = event.target
+  if (!input || input.type !== "number" || input.disabled || !event.deltaY) return
+  event.preventDefault()
+  stepSettingsNumber(input, event.deltaY < 0 ? 1 : -1)
+}
+
 function storeClientSetting(values) {
   let stored = {}
   try {
@@ -128,3 +150,4 @@ $("#settings-cancel").addEventListener("click", closeSettings)
 $("#settings-wrap").addEventListener("click", (event) => {
   if (event.target === $("#settings-wrap")) closeSettings()
 })
+$("#settings-wrap").addEventListener("wheel", handleSettingsWheel, { passive: false })

@@ -131,17 +131,41 @@ function jumpBy(step) {
 }
 
 function visibleSessions() {
-  if (!state.query) return state.sessions
+  const lookup = sessionLookup()
+  if (!state.query) return state.sessions.filter((session) => hasLoadedParent(session, lookup))
   const query = state.query.toLowerCase()
   const local = state.sessions.filter(
     (session) =>
       (session.title || "").toLowerCase().includes(query) ||
       (session.location?.directory || "").toLowerCase().includes(query),
   )
-  if (!state.searchResults) return local
+  if (!state.searchResults) return local.filter((session) => hasLoadedParent(session, lookup))
   const merged = new Map(state.searchResults.map((session) => [session.id, session]))
   for (const session of local) merged.set(session.id, session)
-  return [...merged.values()].sort(sortByPrompted)
+  return [...merged.values()]
+    .sort(sortByPrompted)
+    .filter((session) => hasLoadedParent(session, lookup))
+}
+
+function sessionLookup() {
+  const lookup = new Map()
+  for (const session of [...state.sessions, ...(state.archivedSessions || [])]) {
+    lookup.set(session.id, session)
+  }
+  return lookup
+}
+
+function hasLoadedParent(session, lookup) {
+  const seen = new Set()
+  let parentID = session.parentID
+  while (parentID) {
+    if (seen.has(parentID)) return false
+    seen.add(parentID)
+    const parent = lookup.get(parentID)
+    if (!parent) return false
+    parentID = parent.parentID
+  }
+  return true
 }
 
 function setQuery(value) {
@@ -311,7 +335,10 @@ function recentRootIds() {
 function renderSessions() {
   const list = $("#session-list")
   const sessions = visibleSessions()
-  const archivedSessions = state.archivedSessions || []
+  const lookup = sessionLookup()
+  const archivedSessions = (state.archivedSessions || []).filter((session) =>
+    hasLoadedParent(session, lookup),
+  )
   if (!sessions.length && (state.query || !archivedSessions.length)) {
     list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
     renderTabs()
@@ -321,15 +348,12 @@ function renderSessions() {
   const tree = sessionTree(sessions)
   const { roots, groups } = tree
   const archivedTree = state.query ? null : sessionTree(archivedSessions)
-  const orphans = []
   for (const orphan of tree.orphans) {
     // An active child can have an archived parent. Group it with the parent,
     // so the parent row gets a fold control for it.
     if (archivedTree && hasRootSession(archivedTree, orphan.parentID)) {
       addToParentGroup(archivedTree, orphan)
-      continue
     }
-    orphans.push(orphan)
   }
   const html = []
   if (!sessions.length) html.push(`<div class="side-empty">no sessions</div>`)
@@ -343,6 +367,7 @@ function renderSessions() {
   const rest = state.query ? roots : roots.filter((session) => !state.pins.has(session.id))
   if (state.query) {
     html.push(...sessionRows(rest, groups))
+    for (const orphan of tree.orphans) html.push(sessionRow(orphan))
   } else {
     const recent = rest.slice(0, RECENT_SESSION_LIMIT)
     const older = rest.slice(RECENT_SESSION_LIMIT)
@@ -352,7 +377,6 @@ function renderSessions() {
       if (state.olderOpen) html.push(...sessionRows(older, groups))
     }
   }
-  for (const orphan of orphans) html.push(sessionRow(orphan))
   if (archivedTree && archivedSessions.length) {
     html.push(archivedHead(archivedSessions.length, state.archivedOpen))
     if (state.archivedOpen) {

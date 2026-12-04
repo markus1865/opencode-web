@@ -7,7 +7,7 @@ export const configDefaults = {
   recentDirectories: 12,
   historyLimit: 50,
   maxAttachmentBytes: 20 * 1024 * 1024,
-  maxTabs: 1,
+  maxTabs: 3,
   maxClosedTabs: 20,
   sidebarWidth: 272,
   sidebarVisible: true,

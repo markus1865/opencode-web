@@ -125,9 +125,13 @@ function openSessionDialog(mode, sessionID, returnFocus = null) {
     input.focus()
     input.select()
   } else {
+    const subagents = descendantSessionIDs(sessionID).length
+    const title = session.title || "untitled"
     input.hidden = true
     text.hidden = false
-    text.textContent = `Delete "${session.title || "untitled"}"? This cannot be undone.`
+    text.textContent = subagents
+      ? `Delete "${title}" and its ${subagents} subagent${subagents === 1 ? "" : "s"}? This cannot be undone.`
+      : `Delete "${title}"? This cannot be undone.`
     confirm.textContent = "delete"
     confirm.classList.add("danger")
     $("#dialog-cancel").focus()
@@ -259,6 +263,48 @@ async function closeArchivedTabs(family, currentID) {
   const nextID = nextActiveTabID()
   if (nextID) await selectSession(nextID)
   else clearCurrent()
+}
+
+function removeDeletedSessions(sessionIDs) {
+  const deleted = new Set(sessionIDs)
+  state.sessions = state.sessions.filter((item) => !deleted.has(item.id))
+  state.archivedSessions = (state.archivedSessions || []).filter((item) => !deleted.has(item.id))
+  state.searchResults = state.searchResults?.filter((item) => !deleted.has(item.id)) ?? null
+  state.tabs = state.tabs.filter((id) => !deleted.has(id))
+  state.closedTabs = state.closedTabs.filter((id) => !deleted.has(id))
+  for (const id of deleted) {
+    state.pins.delete(id)
+    state.unread.delete(id)
+  }
+  persistTabs()
+  persistPins()
+  updateDocumentTitle()
+}
+
+async function deleteSessionWithSubagents(sessionID) {
+  const descendants = descendantSessionIDs(sessionID)
+  let deleted = 0
+  let failed = false
+  for (const id of [...descendants].reverse()) {
+    try {
+      await api(`/api/session/${id}`, { method: "DELETE" })
+      deleted += 1
+    } catch {
+      failed = true
+      break
+    }
+  }
+  if (failed) {
+    await loadSessions(false)
+    throw new Error(`Deleted ${deleted} of ${descendants.length} subagents; the session was kept.`)
+  }
+  try {
+    await api(`/api/session/${sessionID}`, { method: "DELETE" })
+  } catch (error) {
+    await loadSessions(false)
+    throw error
+  }
+  return [sessionID, ...descendants]
 }
 
 function archiveCurrentSession() {
@@ -425,20 +471,12 @@ async function applySessionDialog() {
     return
   }
   try {
-    await api(`/api/session/${sessionID}`, { method: "DELETE" })
-    state.sessions = state.sessions.filter((item) => item.id !== sessionID)
-    state.archivedSessions = (state.archivedSessions || []).filter((item) => item.id !== sessionID)
-    state.searchResults = state.searchResults?.filter((item) => item.id !== sessionID) ?? null
-    state.tabs = state.tabs.filter((id) => id !== sessionID)
-    state.closedTabs = state.closedTabs.filter((id) => id !== sessionID)
-    state.pins.delete(sessionID)
-    state.unread.delete(sessionID)
-    persistTabs()
-    persistPins()
-    updateDocumentTitle()
+    const deletedIDs = await deleteSessionWithSubagents(sessionID)
+    const wasCurrent = deletedIDs.includes(state.currentId)
+    removeDeletedSessions(deletedIDs)
     dialogReturnFocus = null // The session list re-renders below and removes the opener.
     closeSessionDialog()
-    if (state.currentId === sessionID) {
+    if (wasCurrent) {
       const nextTab = state.tabs[0] || null
       clearCurrent()
       if (nextTab && state.sessions.some((item) => item.id === nextTab)) await selectSession(nextTab)
@@ -446,7 +484,9 @@ async function applySessionDialog() {
     } else {
       renderSessions()
     }
-    toast("Session deleted")
+    const subagents = deletedIDs.length - 1
+    if (!subagents) toast("Session deleted")
+    else toast(`Session and ${subagents === 1 ? "1 subagent" : `${subagents} subagents`} deleted`)
   } catch (error) {
     toast(error.message, "error")
   }

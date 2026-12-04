@@ -116,6 +116,32 @@ test("visibleSessions filters by title and directory", () => {
   assert.deepEqual(ids(app.run("visibleSessions()")), ["title", "dir"])
 })
 
+test("visibleSessions hides a session with a missing parent", () => {
+  const app = harness()
+  app.state.sessions = [
+    session("root"),
+    session("child", { parentID: "root" }),
+    session("orphan", { parentID: "gone" }),
+  ]
+  assert.deepEqual(ids(app.run("visibleSessions()")), ["root", "child"])
+})
+
+test("visibleSessions hides a session with a missing ancestor", () => {
+  const app = harness()
+  app.state.sessions = [
+    session("parent", { parentID: "gone" }),
+    session("child", { parentID: "parent" }),
+  ]
+  assert.deepEqual(ids(app.run("visibleSessions()")), [])
+})
+
+test("visibleSessions keeps a child whose parent is archived", () => {
+  const app = harness()
+  app.state.sessions = [session("child", { parentID: "archived-root" })]
+  app.state.archivedSessions = [session("archived-root", { time: { archived: 1 } })]
+  assert.deepEqual(ids(app.run("visibleSessions()")), ["child"])
+})
+
 test("visibleSessions merges remote results, dedupes by ID and sorts by prompt", () => {
   const app = harness()
   app.state.query = "x"
@@ -338,7 +364,6 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
     session("recent-2", { title: "Recent Two", time: { created: 40 } }),
     session("older-1", { title: "Older One", time: { created: 30 } }),
     session("older-2", { title: "Older Two", time: { created: 20 } }),
-    session("orphan", { title: "Orphan", parentID: "gone", time: { created: 60 } }),
   ]
   app.state.pins = new Set(["pinned"])
   app.run("renderSessions()")
@@ -348,10 +373,8 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
   const pinnedAt = html.indexOf('data-session="pinned"')
   const recentAt = html.indexOf('data-session="recent-1"')
   const olderAt = html.indexOf("older-head")
-  const orphanAt = html.indexOf('data-session="orphan"')
   assert.ok(pinnedAt >= 0 && pinnedAt < recentAt, "pinned root comes first")
   assert.ok(recentAt < olderAt, "recent roots come before the older head")
-  assert.ok(olderAt < orphanAt, "orphans come after the older head")
   assert.match(html, /class="older-count">2</)
   assert.match(html, /aria-expanded="false"/)
   assert.doesNotMatch(html, /data-session="older-1"/)
@@ -403,6 +426,33 @@ test("renderSessions groups an active child under its archived parent", () => {
   assert.match(html, /data-fold="archived-root"/)
   assert.match(html, /1 sub/)
   assert.match(html, /data-archive="active-child"/)
+})
+
+test("renderSessions hides sessions with a missing parent", () => {
+  const app = harness()
+  app.state.archivedOpen = true
+  app.state.sessions = [
+    session("active", { time: { created: 3 } }),
+    session("active-orphan", { parentID: "gone", time: { created: 2 } }),
+  ]
+  app.state.archivedSessions = [
+    session("archived-orphan", { parentID: "gone", time: { created: 1, archived: 10 } }),
+  ]
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /data-session="active"/)
+  assert.doesNotMatch(html, /active-orphan/)
+  assert.doesNotMatch(html, /archived-orphan/)
+})
+
+test("renderSessions shows no sessions when only orphans remain", () => {
+  const app = harness()
+  app.state.sessions = [session("active-orphan", { parentID: "gone" })]
+  app.state.archivedSessions = [
+    session("archived-orphan", { parentID: "gone", time: { archived: 1 } }),
+  ]
+  app.run("renderSessions()")
+  assert.match(app.$("#session-list").innerHTML, /no sessions/)
 })
 
 test("renderSessions keeps an active child in the search results", () => {

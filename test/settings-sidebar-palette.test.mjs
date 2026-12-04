@@ -142,7 +142,7 @@ function settingsHarness(options = {}) {
     recentDirectories: 12,
     historyLimit: 50,
     maxAttachmentBytes: 20 * 1024 * 1024,
-    maxTabs: 1,
+    maxTabs: 3,
     maxClosedTabs: 20,
     sidebarWidth: 272,
     sidebarVisible: true,
@@ -305,6 +305,63 @@ test("readNumberSettings rejects zero, negative, decimal and text values", () =>
     assert.match(app.toasts[0].message, /overall bar height must be a positive number/)
     assert.equal(app.toasts[0].kind, "error")
   }
+})
+
+test("the settings wheel steps number fields and clamps them", () => {
+  const app = settingsHarness()
+  assert.equal(typeof app.node("#settings-wrap").listeners.wheel, "function")
+  const input = app.node("#settings-max-tabs")
+  input.type = "number"
+  input.step = "1"
+  input.min = "1"
+  input.max = "4"
+  input.value = "2"
+  let prevented = 0
+  const wheel = (deltaY) => {
+    app.context.handleSettingsWheel({
+      target: input,
+      deltaY,
+      preventDefault() {
+        prevented += 1
+      },
+    })
+  }
+  wheel(-1)
+  assert.equal(input.value, "3")
+  wheel(-1)
+  assert.equal(input.value, "4")
+  wheel(-1)
+  assert.equal(input.value, "4")
+  wheel(1)
+  assert.equal(input.value, "3")
+  input.value = "1"
+  wheel(1)
+  assert.equal(input.value, "1")
+  assert.equal(prevented, 5)
+})
+
+test("the settings wheel ignores other controls and an empty delta", () => {
+  const app = settingsHarness()
+  const input = app.node("#settings-max-tabs")
+  input.type = "number"
+  input.step = "1"
+  input.min = "1"
+  input.value = "2"
+  let prevented = 0
+  const wheel = (target, deltaY) => {
+    app.context.handleSettingsWheel({
+      target,
+      deltaY,
+      preventDefault() {
+        prevented += 1
+      },
+    })
+  }
+  wheel(app.node("#settings-theme"), -1)
+  wheel(app.node("#settings-notifications"), -1)
+  wheel(input, 0)
+  assert.equal(input.value, "2")
+  assert.equal(prevented, 0)
 })
 
 test("readTheme keeps a known theme and falls back to dark", () => {

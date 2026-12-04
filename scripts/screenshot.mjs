@@ -375,12 +375,6 @@ async function main() {
       () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.querySelector('#conn.on'))"),
       "the timeline",
     )
-    await evaluate(`localStorage.setItem("ocweb.settings", JSON.stringify({ maxTabs: 4 }))`)
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` })
-    await waitFor(
-      () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.querySelector('#conn.on'))"),
-      "the timeline with four tabs allowed",
-    )
     await waitFor(() => evaluate("document.querySelector('figure.img img')?.complete"), "the chart")
     await evaluate(`(() => {
       const rows = [...document.querySelectorAll("[data-session]")]

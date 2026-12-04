@@ -2,6 +2,49 @@
 
 const MESSAGE_PAGE_LIMIT = 200
 
+function allLoadedSessions() {
+  return [...state.sessions, ...(state.archivedSessions || [])]
+}
+
+function missingParentIDs() {
+  const sessions = allLoadedSessions()
+  const known = new Set(sessions.map((session) => session.id))
+  const missing = new Set()
+  for (const session of sessions) {
+    if (!session.parentID || known.has(session.parentID)) continue
+    if (state.missingParents.has(session.parentID)) continue
+    missing.add(session.parentID)
+  }
+  return [...missing]
+}
+
+async function loadMissingParents() {
+  for (let pass = 0; pass < 5; pass += 1) {
+    const missing = missingParentIDs()
+    if (!missing.length) return
+    let added = 0
+    const parents = await Promise.all(
+      missing.map(async (id) => {
+        try {
+          const body = await api(`/api/session/${id}`)
+          return body.data || body
+        } catch (error) {
+          if (/^404\b/.test(error.message)) state.missingParents.add(id)
+          return null
+        }
+      }),
+    )
+    for (const parent of parents) {
+      if (!parent?.id) continue
+      if (allLoadedSessions().some((session) => session.id === parent.id)) continue
+      const list = parent.time?.archived != null ? state.archivedSessions : state.sessions
+      list.push(parent)
+      added += 1
+    }
+    if (!added) return
+  }
+}
+
 async function loadSessions(select = true) {
   try {
     const body = await api("/api/session?limit=100&order=desc&archived=false")
@@ -12,6 +55,7 @@ async function loadSessions(select = true) {
     } catch {
       /* archived sessions may not be available on older servers */
     }
+    await loadMissingParents()
     seedRecentDirs(state.sessions)
     if (
       state.currentId &&

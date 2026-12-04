@@ -826,6 +826,15 @@ html.side-dragging * {
   border-right: 1px solid var(--border);
 }
 
+.tabs > .tab:only-child {
+  flex: 1 1 auto;
+  max-width: none;
+}
+
+.tabs > .tab:only-child .tab-main {
+  flex: 1;
+}
+
 .tab-main {
   display: flex;
   align-items: center;
