@@ -285,12 +285,7 @@ function wire() {
 
   $("#session-dir").addEventListener("click", startDirEdit)
   $("#dir-input").addEventListener("keydown", handleDirInputKeys)
-  $("#dir-input").addEventListener("blur", (event) => {
-    if (dirBusy) return
-    const next = event.relatedTarget
-    if (next instanceof Element && (next.closest("#dir-menu") || next.closest(".dir-wrap"))) return
-    stopDirEdit()
-  })
+  $("#dir-input").addEventListener("blur", handleDirInputBlur)
 
   $("#dir-menu").addEventListener("keydown", handleDirMenuKeys)
   $("#dir-menu").addEventListener("mousedown", (event) => event.preventDefault())

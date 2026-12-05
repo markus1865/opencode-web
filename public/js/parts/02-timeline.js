@@ -181,21 +181,48 @@ function turnStats(message) {
   let tokens = 0
   let time = 0
   let complete = true
+  const usage = { input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }
   for (let i = from; i <= index; i += 1) {
     const item = state.messages[i]
     if (item.type !== "assistant") continue
+    const used = item.tokens
+    if (used) {
+      usage.input += used.input || 0
+      usage.output += used.output || 0
+      usage.reasoning += used.reasoning || 0
+      usage.cacheRead += used.cache?.read || 0
+      usage.cacheWrite += used.cache?.write || 0
+    }
     if (item.time?.streamed === undefined) {
       complete = false
       break
     }
     time += Math.max(0, item.time.streamed - (item.time.firstToken ?? item.time.created))
-    tokens += (item.tokens?.output ?? 0) + (item.tokens?.reasoning ?? 0)
+    tokens += (used?.output ?? 0) + (used?.reasoning ?? 0)
   }
   const tps = complete && time > 0 && tokens > 0 ? tokens / (time / 1000) : null
   const duration = message.time?.completed
     ? Math.max(0, message.time.completed - (startMessage.time?.created ?? message.time.created))
     : 0
-  return { duration, tps }
+  return { duration, tps, usage }
+}
+
+function tokenUsageHtml(usage) {
+  if (!usage) return ""
+  const output = usage.output + usage.reasoning
+  const total = usage.input + output + usage.cacheRead + usage.cacheWrite
+  if (!total) return ""
+  const title = [
+    `input ${usage.input}`,
+    `output ${usage.output}`,
+    `reasoning ${usage.reasoning}`,
+    `cache read ${usage.cacheRead}`,
+    `cache write ${usage.cacheWrite}`,
+    `total ${total}`,
+  ].join(" · ")
+  const label = [`${fmtNum(usage.input)} in`, `${fmtNum(output)} out`]
+  if (usage.cacheRead) label.push(`${fmtNum(usage.cacheRead)} cache hit`)
+  return `<span title="${esc(title)}">${esc(label.join(" · "))}</span>`
 }
 
 function replyFooter(message) {
@@ -207,6 +234,8 @@ function replyFooter(message) {
   if (model) parts.push(`<span>${esc(model)}</span>`)
   if (stats) parts.push(`<span>${esc(formatDuration(stats.duration))}</span>`)
   if (stats?.tps) parts.push(`<span>${stats.tps.toFixed(1)} tok/s</span>`)
+  const usage = tokenUsageHtml(stats?.usage)
+  if (usage) parts.push(usage)
   parts.push(`<span>${esc(fullStamp(completed))}</span>`)
   return `<div class="reply-meta">${parts.join(`<span class="sep">·</span>`)}</div>`
 }

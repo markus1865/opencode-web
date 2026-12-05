@@ -100,7 +100,7 @@ The client has a dark theme and a light theme:
 ## What it does
 
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. An archived parent stays with its active subagents, even when the parent is outside the archived list. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group. Press Alt+L to focus the session list. Use Up and Down to move through the sessions, and press Enter to open the focused session. A click also keeps the keyboard focus in the list. In the session search, press Down to move to the first result and Up to go back to the search box. The search includes archived sessions. A matching archived row shows an archived label and the restore button.
-2. It streams text, reasoning, and tool output with server events. It renders tables in the reply.
+2. It streams text, reasoning, and tool output with server events. It renders tables in the reply. The line below a reply shows the agent, the model, the duration, the token rate, the input, output, and cache-hit token counts, and the completion time. The counts cover the whole turn.
 3. It renders tool output as text and as an image. A tool image stays visible when the tool output is closed.
 4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later.

@@ -19,6 +19,7 @@ function renderDirMenu() {
 
 let dirEditing = false
 let dirBusy = false
+let dirPicking = false
 
 const DIR_MENU_ITEM = "[data-dir], [data-worktree], #dir-pick, #worktree-new, #worktree-refresh"
 
@@ -107,18 +108,15 @@ function stopDirEdit() {
   $("#dir-menu").hidden = true
 }
 
-async function applyDirEdit() {
-  if (!dirEditing || dirBusy) return
+function handleDirInputBlur(event) {
+  if (dirBusy || dirPicking) return
+  const next = event.relatedTarget
+  if (next?.closest?.("#dir-menu") || next?.closest?.(".dir-wrap")) return
+  stopDirEdit()
+}
+
+async function moveSessionDirectory(directory) {
   const input = $("#dir-input")
-  const directory = input.value.trim()
-  const session = state.sessions.find((item) => item.id === state.currentId)
-  if (!state.currentId || !directory) return stopDirEdit()
-  if (directory === session?.location?.directory) return stopDirEdit()
-  if (!directory.startsWith("/")) {
-    toast("Use an absolute path", "error")
-    input.focus()
-    return
-  }
   dirBusy = true
   input.disabled = true
   try {
@@ -137,30 +135,52 @@ async function applyDirEdit() {
     toast(`Working directory: ${directory}`)
   } catch (error) {
     toast(error.message, "error")
-    input.focus()
+    if (dirEditing) input.focus()
   } finally {
     dirBusy = false
     input.disabled = false
   }
 }
 
+async function applyDirEdit() {
+  if (!dirEditing || dirBusy) return
+  const input = $("#dir-input")
+  const directory = input.value.trim()
+  const session = state.sessions.find((item) => item.id === state.currentId)
+  if (!state.currentId || !directory) return stopDirEdit()
+  if (directory === session?.location?.directory) return stopDirEdit()
+  if (!directory.startsWith("/")) {
+    toast("Use an absolute path", "error")
+    input.focus()
+    return
+  }
+  await moveSessionDirectory(directory)
+}
+
 async function pickDirectory() {
-  if (!state.currentId || dirBusy) return
+  if (!state.currentId || dirBusy || dirPicking) return
   const button = $("#dir-pick")
+  dirPicking = true
   button.disabled = true
   button.textContent = "opening…"
   try {
     const body = await api("/picker/directory", { method: "POST" })
     const directory = body?.data?.directory
-    if (typeof directory === "string" && directory) {
-      $("#dir-input").value = directory
-      await applyDirEdit()
+    if (typeof directory !== "string" || !directory) return
+    $("#dir-input").value = directory
+    const session = state.sessions.find((item) => item.id === state.currentId)
+    if (directory === session?.location?.directory) {
+      stopDirEdit()
+      return
     }
+    await moveSessionDirectory(directory)
   } catch (error) {
     toast(error.message, "error")
   } finally {
+    dirPicking = false
     button.disabled = false
     button.textContent = "browse…"
+    if (dirEditing) $("#dir-input").focus()
   }
 }
 

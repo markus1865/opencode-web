@@ -581,6 +581,63 @@ test("pickDirectory guards a missing session and a busy editor", async () => {
   app.run("dirBusy = true")
   await app.context.pickDirectory()
   assert.equal(app.calls.api.length, 0)
+
+  app.run("dirBusy = false")
+  app.run("dirPicking = true")
+  await app.context.pickDirectory()
+  assert.equal(app.calls.api.length, 0)
+})
+
+test("pickDirectory closes the editor without a move when the path does not change", async () => {
+  const app = workspaceHarness({
+    api: async (url) => (url === "/picker/directory" ? { data: { directory: "/project" } } : {}),
+  })
+  edit(app, "/other")
+  await app.context.pickDirectory()
+  assert.equal(app.calls.api.length, 1)
+  assert.equal(app.run("dirEditing"), false)
+  assert.equal(app.node("#dir-input").hidden, true)
+})
+
+test("handleDirInputBlur keeps the editor open while a pick or a move is active", () => {
+  const app = workspaceHarness()
+  edit(app, "/project")
+  app.run("dirPicking = true")
+  app.context.handleDirInputBlur({ relatedTarget: null })
+  assert.equal(app.run("dirEditing"), true)
+
+  app.run("dirPicking = false")
+  app.run("dirBusy = true")
+  app.context.handleDirInputBlur({ relatedTarget: null })
+  assert.equal(app.run("dirEditing"), true)
+
+  app.run("dirBusy = false")
+  app.context.handleDirInputBlur({ relatedTarget: null })
+  assert.equal(app.run("dirEditing"), false)
+})
+
+test("handleDirInputBlur keeps the editor open for focus inside the directory menu", () => {
+  const app = workspaceHarness()
+  edit(app, "/project")
+  const menuItem = {
+    closest(selector) {
+      return selector === "#dir-menu" ? this : null
+    },
+  }
+  app.context.handleDirInputBlur({ relatedTarget: menuItem })
+  assert.equal(app.run("dirEditing"), true)
+
+  const dirWrap = {
+    closest(selector) {
+      return selector === ".dir-wrap" ? this : null
+    },
+  }
+  app.context.handleDirInputBlur({ relatedTarget: dirWrap })
+  assert.equal(app.run("dirEditing"), true)
+
+  const elsewhere = { closest: () => null }
+  app.context.handleDirInputBlur({ relatedTarget: elsewhere })
+  assert.equal(app.run("dirEditing"), false)
 })
 
 test("pickDirectory disables the button and applies the returned directory", async () => {
@@ -618,6 +675,31 @@ test("pickDirectory ignores a cancel and resets the button", async () => {
   assert.equal(app.calls.api.length, 1)
   assert.equal(app.node("#dir-pick").disabled, false)
   assert.equal(app.node("#dir-pick").textContent, "browse…")
+})
+
+test("pickDirectory applies the picked directory after the editor closed during the dialog", async () => {
+  let respond
+  const app = workspaceHarness({
+    api: async (url) => {
+      if (url === "/picker/directory") {
+        await new Promise((resolve) => {
+          respond = resolve
+        })
+        return { data: { directory: "/picked" } }
+      }
+      return {}
+    },
+  })
+  edit(app, "/project")
+  const pending = app.context.pickDirectory()
+  app.context.stopDirEdit()
+  respond()
+  await pending
+  assert.equal(app.node("#dir-input").value, "/picked")
+  const move = app.calls.api.find((call) => call.url === "/api/session/s1/move")
+  assert.deepEqual(JSON.parse(move.options.body), { directory: "/picked" })
+  assert.equal(app.run("dirPicking"), false)
+  assert.equal(app.run("dirBusy"), false)
 })
 
 test("pickDirectory shows an error and resets the button", async () => {

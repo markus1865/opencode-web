@@ -4,6 +4,7 @@ import fs from "node:fs"
 import vm from "node:vm"
 import {
   escapeHtml as esc,
+  fmtNum,
   formatDuration,
   fullStamp,
   imageTag,
@@ -52,6 +53,7 @@ function harness({ messages = [], edit = null, busy = false, expanded = [], clos
     state,
     $,
     esc,
+    fmtNum,
     formatDuration,
     fullStamp,
     imageTag,
@@ -426,7 +428,11 @@ test("turnStats sums output and reasoning tokens and computes tokens per second"
     tokens: { output: 200, reasoning: 25 },
   }
   app.state.messages = [start, first, last]
-  assert.deepEqual(plain(app.context.turnStats(last)), { duration: 2500, tps: 250 })
+  assert.deepEqual(plain(app.context.turnStats(last)), {
+    duration: 2500,
+    tps: 250,
+    usage: { input: 0, output: 300, reasoning: 75, cacheRead: 0, cacheWrite: 0 },
+  })
 })
 
 test("turnStats returns no tokens per second for incomplete streamed data", () => {
@@ -439,7 +445,11 @@ test("turnStats returns no tokens per second for incomplete streamed data", () =
     tokens: { output: 50 },
   }
   app.state.messages = [start, reply]
-  assert.deepEqual(plain(app.context.turnStats(reply)), { duration: 1200, tps: null })
+  assert.deepEqual(plain(app.context.turnStats(reply)), {
+    duration: 1200,
+    tps: null,
+    usage: { input: 0, output: 50, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+  })
 })
 
 test("turnStats starts at the nearest user or synthetic row after an idle row", () => {
@@ -454,7 +464,11 @@ test("turnStats starts at the nearest user or synthetic row after an idle row", 
     tokens: { output: 300, reasoning: 0 },
   }
   app.state.messages = [user, idle, synthetic, reply]
-  assert.deepEqual(plain(app.context.turnStats(reply)), { duration: 1700, tps: 600 })
+  assert.deepEqual(plain(app.context.turnStats(reply)), {
+    duration: 1700,
+    tps: 600,
+    usage: { input: 0, output: 300, reasoning: 0, cacheRead: 0, cacheWrite: 0 },
+  })
 })
 
 test("turnStats returns null for a message that is not in the timeline", () => {
@@ -482,10 +496,60 @@ test("replyFooter shows the agent, model, duration, rate and full timestamp for 
     '<span class="sep">·</span><span>GPT-5</span>',
     '<span class="sep">·</span><span>2.0s</span>',
     '<span class="sep">·</span><span>500.0 tok/s</span>',
+    '<span class="sep">·</span><span title="input 0 · output 500 · reasoning 0 · cache read 0 · cache write 0 · total 500">0 in · 500 out</span>',
     `<span class="sep">·</span><span>${fullStamp(2000)}</span>`,
     "</div>",
   ].join("")
   assert.equal(app.context.replyFooter(reply), expected)
+})
+
+test("replyFooter shows input, output and cache hits for the whole turn", () => {
+  const app = harness()
+  const start = { id: "u1", type: "user", time: { created: 0 } }
+  const first = {
+    id: "a1",
+    type: "assistant",
+    time: { created: 1000, firstToken: 1000, streamed: 2000 },
+    tokens: { input: 600, output: 100, reasoning: 10, cache: { read: 40_000, write: 0 } },
+  }
+  const reply = {
+    id: "a2",
+    type: "assistant",
+    agent: "build",
+    model: { providerID: "openai", id: "gpt-5" },
+    time: { created: 2000, firstToken: 2000, streamed: 3000, completed: 3000 },
+    tokens: { input: 12, output: 16, reasoning: 4, cache: { read: 1600, write: 0 } },
+  }
+  app.state.messages = [start, first, reply]
+  const html = app.context.replyFooter(reply)
+  assert.match(html, /<span title="input 612 · output 116 · reasoning 14 · cache read 41600 · cache write 0 · total 42342">612 in · 130 out · 41\.6k cache hit<\/span>/)
+})
+
+test("tokenUsageHtml hides zero usage and puts cache writes in the title", () => {
+  const app = harness()
+  assert.equal(
+    app.context.tokenUsageHtml({ input: 0, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }),
+    "",
+  )
+  assert.equal(
+    app.context.tokenUsageHtml({ input: 900, output: 50, reasoning: 10, cacheRead: 0, cacheWrite: 300 }),
+    '<span title="input 900 · output 50 · reasoning 10 · cache read 0 · cache write 300 · total 1260">900 in · 60 out</span>',
+  )
+})
+
+test("replyFooter omits token usage when the turn has no token counts", () => {
+  const app = harness()
+  const start = { id: "u1", type: "user", time: { created: 0 } }
+  const reply = {
+    id: "a1",
+    type: "assistant",
+    time: { created: 1000, firstToken: 1000, streamed: 2000, completed: 2000 },
+  }
+  app.state.messages = [start, reply]
+  const html = app.context.replyFooter(reply)
+  assert.doesNotMatch(html, / in · /)
+  assert.match(html, /<span class="sep">·<\/span><span>2\.0s<\/span>/)
+  assert.ok(html.includes(`<span>${fullStamp(2000)}</span>`))
 })
 
 test("replyFooter is empty until the reply is complete", () => {
