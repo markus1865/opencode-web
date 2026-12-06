@@ -40,6 +40,21 @@ function renderModelMenu() {
   list.querySelector(".model-item.active")?.scrollIntoView({ block: "nearest" })
 }
 
+async function refreshModels(directory = currentSession()?.location?.directory || state.recentDirs?.[0]) {
+  await loadModels(directory)
+  updateHeader()
+  updateStatus()
+  if (!$("#model-menu").hidden) renderModelMenu()
+}
+
+function scheduleModelRefresh(delay = 200) {
+  clearTimeout(state.modelTimer)
+  state.modelTimer = setTimeout(() => {
+    state.modelTimer = null
+    refreshModels()
+  }, delay)
+}
+
 function openModelMenu() {
   if (!state.currentId) return
   closeEffortMenu()
@@ -53,6 +68,7 @@ function openModelMenu() {
   $("#model-menu").hidden = false
   renderModelMenu()
   $("#model-search").focus()
+  refreshModels()
 }
 
 function resetModelSearch() {

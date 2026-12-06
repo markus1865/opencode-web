@@ -2,7 +2,8 @@
 
 const LOCAL_COMMANDS = [
   { name: "new", description: "create a new session" },
-  { name: "model", description: "select the model" },
+  { name: "models", description: "select the model" },
+  { name: "reload", description: "reload the config and the model list" },
   { name: "effort", description: "select the effort level" },
   { name: "agent", description: "select the agent" },
   { name: "stop", description: "interrupt the current run" },
@@ -49,7 +50,11 @@ function runLocalCommand(name, args = "") {
       createSession().catch((error) => toast(error.message, "error"))
       return true
     case "model":
+    case "models":
       if (state.currentId) openModelMenu()
+      return true
+    case "reload":
+      reloadConfig()
       return true
     case "effort":
       if (state.currentId) openEffortMenu()

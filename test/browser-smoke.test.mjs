@@ -512,6 +512,19 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     )
     await pressKey("Escape", "Escape", 27)
 
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = "/models"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      document.querySelector("#send").click()
+      return true
+    })()`)
+    await waitFor(
+      () => evaluate(`document.querySelector("#model-menu").hidden === false`),
+      "the model picker after the /models click",
+    )
+    await evaluate(`document.querySelector("#model-menu").hidden = true`)
+
     await sleep(300)
     const exceptions = cdp.events
       .filter((event) => event.method === "Runtime.exceptionThrown")

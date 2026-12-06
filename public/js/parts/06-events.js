@@ -1,5 +1,9 @@
 /* --------------------------------- events ---------------------------------- */
 
+function eventDirectory(event) {
+  return event.location?.directory || event.data?.location?.directory || ""
+}
+
 function handleEvent(event) {
   const data = event.data || {}
   const type = event.type
@@ -18,7 +22,7 @@ function handleEvent(event) {
     return
   }
   if (type === "vcs.branch.updated") {
-    const directory = data.location?.directory
+    const directory = eventDirectory(event)
     if (!directory || directory === currentSession()?.location?.directory) {
       if (state.vcs?.branch) state.vcs.branch.current = data.branch
       renderVcs()
@@ -27,6 +31,18 @@ function handleEvent(event) {
   }
   if (type === "agent.updated") {
     loadAgents()
+    return
+  }
+  if (type === "command.updated") {
+    loadCommands(currentSession()?.location?.directory)
+    return
+  }
+  if (
+    type === "model.updated" ||
+    type === "provider.updated" ||
+    type === "models-dev.refreshed"
+  ) {
+    scheduleModelRefresh()
     return
   }
   if (type === "session.moved") {

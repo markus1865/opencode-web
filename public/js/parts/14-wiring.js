@@ -429,7 +429,12 @@ function wire() {
     }
   })
 
-  $("#send").addEventListener("click", submitPrompt)
+  $("#send").addEventListener("click", (event) => {
+    // A local command can open a picker. Keep the document click handlers from
+    // closing that picker with the same click.
+    event.stopPropagation()
+    submitPrompt()
+  })
   $("#stop").addEventListener("click", stopSession)
   $("#background").addEventListener("click", sendToBackground)
 

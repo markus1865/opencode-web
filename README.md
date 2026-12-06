@@ -80,7 +80,7 @@ The client has a dark theme and a light theme:
 
 1. Run `npm test`. Node.js 22 or newer is enough. The tests need no dependencies.
 2. The tests cover the static server, the API proxy, the file route, the directory picker route, the composed page and app, and the browser helpers.
-3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, and the DOM contract.
+3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, the model reload, and the DOM contract.
 4. They cover the terminal UI bar state and the hazard stripe pattern.
 5. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
@@ -111,7 +111,7 @@ The client has a dark theme and a light theme:
 10. It has a jump rail on the left to move between your prompts. Press Alt+Up or Alt+Down to move between prompts. At the first loaded prompt, Alt+Up loads the older messages, so the jump continues past the loaded page.
 11. It shows the used context and the context window of the model in the status row, before the OpenCode Go usage.
 12. It lets you edit an old prompt. Run resets the session to that point, keeps your files, and sends the edited prompt.
-13. It lets you pick a model with Alt+M. It lets you pick an agent from the agent pill or with Alt+A; the picker discovers visible agents for the active session's working directory. Pick reasoning effort from its pill or with Alt+E when the model supports it. These shortcuts open the picker without changing the current choice. If the browser intercepts Alt+E for its Edit menu, try Alt+Shift+E, click the effort pill, or run `/effort`. A model without effort variants shows an explanation instead of an empty picker. Use Up/Down or Home/End to move, Enter to select, and Escape to close and return focus to the pill.
+13. It lets you pick a model with Alt+M or with `/models`. `/model` does the same. The list refreshes when the server reports a model or config change. Run `/reload` to read the config and the model list again when the list is stale. It lets you pick an agent from the agent pill or with Alt+A; the picker discovers visible agents for the active session's working directory. Pick reasoning effort from its pill or with Alt+E when the model supports it. These shortcuts open the picker without changing the current choice. If the browser intercepts Alt+E for its Edit menu, try Alt+Shift+E, click the effort pill, or run `/effort`. A model without effort variants shows an explanation instead of an empty picker. Use Up/Down or Home/End to move, Enter to select, and Escape to close and return focus to the pill.
 14. It shows the files the session changed. Click `changes` or press Alt+D.
 15. It shows the current todo list above the composer while items are open.
 16. It forks a session from the session menu, or from a prompt with `fork`. A prompt fork copies the history before that prompt and puts the prompt in the composer.

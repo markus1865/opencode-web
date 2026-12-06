@@ -65,6 +65,8 @@ const state = {
   messages: [],
   models: new Map(),
   modelList: [],
+  modelLoadToken: 0,
+  modelTimer: null,
   limits: null,
   questions: new Set(),
   active: new Set(),

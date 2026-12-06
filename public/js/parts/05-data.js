@@ -106,12 +106,15 @@ async function loadActive() {
   }
 }
 
-async function loadModels() {
+async function loadModels(directory = currentSession()?.location?.directory || state.recentDirs?.[0]) {
+  const token = ++state.modelLoadToken
   try {
-    const body = await api("/api/model")
+    const body = await api(`/api/model${locationQuery(directory)}`)
+    if (token !== state.modelLoadToken) return
     const list = body.data || body
     if (!Array.isArray(list)) return
     state.modelList = selectableModels(list).sort(compareModels)
+    state.models.clear()
     for (const model of state.modelList) {
       state.models.set(`${model.providerID}/${model.id}`, model.name || model.id)
     }
@@ -547,6 +550,7 @@ async function selectSession(sessionID) {
     loadCommands(session?.location?.directory),
     loadSkills(session?.location?.directory),
     loadAgents(session?.location?.directory),
+    loadModels(session?.location?.directory),
     loadMcp(),
     loadQueue(sessionID),
     loadVcs(),
@@ -620,3 +624,32 @@ function scheduleSessions() {
   state.sessionsTimer = setTimeout(() => loadSessions(false), 400)
 }
 
+async function refreshConfiguration() {
+  const directory = currentSession()?.location?.directory
+  await Promise.all([
+    refreshModels(directory),
+    loadCommands(directory),
+    loadSkills(directory),
+    loadAgents(directory),
+    loadMcp(),
+    loadLimits(),
+  ])
+  if (!state.currentId) return
+  await Promise.all([
+    refreshSession(state.currentId),
+    loadPermissions(state.currentId),
+    loadForms(state.currentId),
+  ])
+  loadQuestions()
+}
+
+async function reloadConfig() {
+  try {
+    await api("/api/location/reload", { method: "POST" })
+  } catch (error) {
+    toast(error.message, "error")
+    return
+  }
+  await refreshConfiguration()
+  toast("Config reloaded")
+}

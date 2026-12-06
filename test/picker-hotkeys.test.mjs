@@ -53,6 +53,7 @@ function pickerHarness() {
     titleCase: (value) => value,
     api: async (url, options) => { calls.push({ url, body: JSON.parse(options.body) }) },
     rememberModel() {}, updateHeader() {}, toast() {}, loadAgents() {},
+    loadModels() {}, updateStatus() {},
   })
   const head = part("01-head.js")
   const wiring = part("14-wiring.js")
