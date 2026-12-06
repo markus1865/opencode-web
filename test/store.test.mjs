@@ -342,6 +342,19 @@ test("togglePin rejects a child session", () => {
   assert.equal(app.storage.writes.length, 0)
 })
 
+test("togglePin rejects an archived session", () => {
+  const app = harness()
+  app.state.sessions = [{ id: "old" }]
+  app.state.archivedSessions = [{ id: "old", time: { archived: 1 } }]
+  app.run('togglePin("old")')
+  assert.deepEqual([...app.state.pins], [])
+  assert.deepEqual(app.calls.toasts, [
+    { message: "Restore the session before you pin it.", kind: "error" },
+  ])
+  assert.equal(app.calls.renders, 0)
+  assert.equal(app.storage.writes.length, 0)
+})
+
 test("togglePin toggles a root session, persists and renders", () => {
   const app = harness()
   app.state.sessions = [{ id: "root" }]

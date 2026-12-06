@@ -268,6 +268,33 @@ test("sessionRow marks the current session", () => {
   assert.match(html, /class="session current /)
 })
 
+test("sessionRow shows a pin control for a root session", () => {
+  const app = harness()
+  const html = app.run('sessionRow({ id: "s", title: "Work" })')
+  assert.match(html, /class="session-pin" data-pin="s"/)
+  assert.match(html, /title="Pin session to the top"/)
+  assert.match(html, /aria-label="Pin Work"/)
+  assert.match(html, /aria-pressed="false"/)
+})
+
+test("sessionRow marks a pinned session and offers unpin", () => {
+  const app = harness()
+  app.state.pins.add("s")
+  const html = app.run('sessionRow({ id: "s", title: "Work" })')
+  assert.match(html, /class="session-wrap [^"]*\broot\b[^"]*pinned/)
+  assert.match(html, /class="session-pin on"/)
+  assert.match(html, /title="Unpin session"/)
+  assert.match(html, /aria-label="Unpin Work"/)
+  assert.match(html, /aria-pressed="true"/)
+})
+
+test("sessionRow hides the pin control for a child or an archived session", () => {
+  const app = harness()
+  assert.doesNotMatch(app.run('sessionRow({ id: "child", parentID: "root" })'), /data-pin=/)
+  app.state.archivedSessions = [session("old", { title: "Old" })]
+  assert.doesNotMatch(app.run('sessionRow({ id: "old", title: "Old" })'), /data-pin=/)
+})
+
 test("sessionRow shows the child count and fold state", () => {
   const app = harness()
   const two = app.run('sessionRow({ id: "s" }, 2)')
@@ -421,6 +448,23 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
   assert.match(html, /aria-expanded="false"/)
   assert.doesNotMatch(html, /data-session="older-1"/)
   assert.equal(app.calls.renders, 1)
+})
+
+test("renderSessions keeps pinned sessions above the other search results", () => {
+  const app = harness()
+  app.state.query = "fix"
+  app.state.sessions = [
+    session("new", { title: "fix new", time: { created: 30 } }),
+    session("pinned", { title: "fix pinned", time: { created: 10 } }),
+  ]
+  app.state.pins = new Set(["pinned"])
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /pinned-label[^>]*>pinned</)
+  const pinnedAt = html.indexOf('data-session="pinned"')
+  const newAt = html.indexOf('data-session="new"')
+  assert.ok(pinnedAt >= 0 && pinnedAt < newAt, "pinned result comes first")
+  assert.equal((html.match(/data-session="pinned"/g) || []).length, 1)
 })
 
 test("renderSessions lists archived sessions in their own collapsible group", () => {

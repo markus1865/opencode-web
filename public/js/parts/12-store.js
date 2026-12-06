@@ -197,6 +197,10 @@ function togglePin(sessionID) {
     toast("Pin a root session.", "error")
     return
   }
+  if ((state.archivedSessions || []).some((item) => item.id === sessionID)) {
+    toast("Restore the session before you pin it.", "error")
+    return
+  }
   if (state.pins.has(sessionID)) {
     state.pins.delete(sessionID)
     toast("Session unpinned")

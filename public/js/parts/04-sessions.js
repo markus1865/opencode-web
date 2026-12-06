@@ -237,16 +237,25 @@ function sessionRow(session, childCount = 0, collapsed = false) {
   const archived =
     session.time?.archived != null ||
     (state.archivedSessions || []).some((item) => item.id === session.id)
+  const pinned = state.pins.has(session.id)
+  const canPin = !sub && !archived
   const fold = hasSubs
     ? `<button class="session-fold" data-fold="${sessionID}" title="${
         collapsed ? "Show" : "Hide"
       } ${childCount} subagent${childCount === 1 ? "" : "s"}">${collapsed ? "▸" : "▾"}</button>`
     : ""
+  const pinButton = canPin
+    ? `<button class="session-pin${pinned ? " on" : ""}" data-pin="${sessionID}" title="${
+        pinned ? "Unpin session" : "Pin session to the top"
+      }" aria-label="${pinned ? "Unpin" : "Pin"} ${title}" aria-pressed="${pinned}">⚑</button>`
+    : ""
   const action = archived
     ? `<button class="session-archive restore" data-restore="${sessionID}" title="Restore session" aria-label="Restore ${title}">⊞</button>`
     : `<button class="session-archive" data-archive="${sessionID}" title="Archive session" aria-label="Archive ${title}">⊟</button>`
-  return `<div class="session-wrap ${session.id === state.currentId ? "current" : ""} ${
-    archived ? "archived" : ""
+  return `<div class="session-wrap ${
+    session.id === state.currentId ? "current" : ""
+  } ${sub ? "sub" : "root"} ${canPin ? "has-pin" : ""} ${archived ? "archived" : ""} ${
+    pinned ? "pinned" : ""
   }">
     <button class="session ${session.id === state.currentId ? "current" : ""} ${
       waiting ? "waiting" : ""
@@ -262,6 +271,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
       </span>
     </button>
     ${fold}
+    ${pinButton}
     ${action}
     <button class="session-more" data-more="${sessionID}" title="Session actions">⋯</button>
   </div>`
@@ -404,14 +414,12 @@ function renderSessions() {
   }
   const html = []
   if (!sessions.length) html.push(`<div class="side-empty">no sessions</div>`)
-  if (!state.query) {
-    const pinned = roots.filter((session) => state.pins.has(session.id))
-    if (pinned.length) {
-      html.push(`<div class="side-label pinned-label">pinned</div>`)
-      html.push(...sessionRows(pinned, groups))
-    }
+  const pinned = roots.filter((session) => state.pins.has(session.id))
+  if (pinned.length) {
+    html.push(`<div class="side-label pinned-label">pinned</div>`)
+    html.push(...sessionRows(pinned, groups))
   }
-  const rest = state.query ? roots : roots.filter((session) => !state.pins.has(session.id))
+  const rest = roots.filter((session) => !state.pins.has(session.id))
   if (state.query) {
     html.push(...sessionRows(rest, groups))
     for (const orphan of tree.orphans) html.push(sessionRow(orphan))

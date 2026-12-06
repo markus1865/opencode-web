@@ -428,6 +428,39 @@ html.side-dragging * {
   cursor: pointer;
 }
 
+.session-pin {
+  position: absolute;
+  top: 4px;
+  right: 43px;
+  width: 18px;
+  height: 18px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.session-wrap:hover .session-pin,
+.session-wrap:focus-within .session-pin,
+.session-wrap.current .session-pin,
+.session-wrap.pinned .session-pin {
+  opacity: 1;
+}
+
+.session-pin:hover {
+  color: var(--text);
+  background: var(--active-bg);
+}
+
+.session-pin.on {
+  color: var(--primary);
+}
+
 .session-archive {
   position: absolute;
   top: 4px;
@@ -509,6 +542,18 @@ html.side-dragging * {
 
 .session.has-subs {
   padding-right: 67px;
+}
+
+.session-wrap.has-pin .session {
+  padding-right: 67px;
+}
+
+.session-wrap.has-pin .session.has-subs {
+  padding-right: 86px;
+}
+
+.session-wrap.has-pin .session-fold {
+  right: 62px;
 }
 
 .session-fold {
@@ -3153,6 +3198,7 @@ figure.img figcaption {
 .mcp-btn:focus-visible,
 .search-clear:focus-visible,
 .session-more:focus-visible,
+.session-pin:focus-visible,
 .session-archive:focus-visible,
 .session-fold:focus-visible,
 .older-head:focus-visible,

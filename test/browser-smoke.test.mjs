@@ -458,6 +458,33 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     await pressKey("ArrowDown", "ArrowDown", 40)
     assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
 
+    await evaluate(`document.querySelector('[data-pin="ses_browser_beta"]')?.click()`)
+    await waitFor(
+      () =>
+        evaluate(
+          `document.querySelector("#session-list [data-session]")?.dataset.session === "ses_browser_beta"`,
+        ),
+      "the pinned session at the top",
+    )
+    assert.equal(
+      await evaluate(`document.querySelector("#session-list .pinned-label")?.textContent || ""`),
+      "pinned",
+    )
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[data-pin="ses_browser_beta"]')?.getAttribute("aria-pressed")`,
+      ),
+      "true",
+    )
+    await evaluate(`document.querySelector('[data-pin="ses_browser_beta"]')?.click()`)
+    await waitFor(
+      () =>
+        evaluate(
+          `document.querySelector('[data-pin="ses_browser_beta"]')?.getAttribute("aria-pressed") === "false"`,
+        ),
+      "the unpinned session",
+    )
+
     await evaluate(`(() => {
       const search = document.querySelector("#session-search")
       search.focus()

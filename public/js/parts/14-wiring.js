@@ -216,6 +216,16 @@ function wire() {
       toggleSessionGroup(fold.dataset.fold)
       return
     }
+    const pinButton = event.target.closest("[data-pin]")
+    if (pinButton) {
+      event.stopPropagation()
+      closeSessionMenu()
+      togglePin(pinButton.dataset.pin)
+      focusSessionRow(
+        sessionListRows().find((item) => item.dataset.session === pinButton.dataset.pin),
+      )
+      return
+    }
     const more = event.target.closest("[data-more]")
     if (more) {
       event.stopPropagation()

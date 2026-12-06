@@ -20,7 +20,7 @@ function openSessionMenu(sessionID, anchor) {
   archive.dataset.action = archived ? "unarchive" : "archive"
   archive.textContent = archived ? "restore" : "archive"
   const pin = $("#session-pin")
-  pin.hidden = Boolean(session?.parentID)
+  pin.hidden = Boolean(session?.parentID) || archived
   pin.textContent = state.pins.has(sessionID) ? "unpin" : "pin"
   const menu = $("#session-menu")
   const rect = anchor.getBoundingClientRect()
