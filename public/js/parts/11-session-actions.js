@@ -70,11 +70,29 @@ function dialogFocusables() {
   )
 }
 
+function dialogActionButtons() {
+  return dialogFocusables().filter((node) => node.tagName === "BUTTON")
+}
+
+function moveDialogSelection(step) {
+  const buttons = dialogActionButtons()
+  const index = buttons.indexOf(document.activeElement)
+  if (buttons.length < 2 || index === -1) return false
+  const next = (index + step + buttons.length) % buttons.length
+  buttons[next].focus()
+  return true
+}
+
 function handleDialogKeys(event) {
   if (event.key === "Escape") {
     event.preventDefault()
     event.stopPropagation()
     closeSessionDialog()
+    return
+  }
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key]
+  if (step && moveDialogSelection(step)) {
+    event.preventDefault()
     return
   }
   if (event.key !== "Tab") return

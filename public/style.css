@@ -2843,6 +2843,11 @@ figure.img figcaption {
   padding: 5px 12px;
 }
 
+.dialog-actions .btn:focus {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+
 .btn.danger {
   border-color: var(--danger-border);
   color: var(--red);

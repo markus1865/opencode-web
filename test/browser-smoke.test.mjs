@@ -552,6 +552,41 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     )
     await evaluate(`document.querySelector("#model-menu").hidden = true`)
 
+    await evaluate(`(() => {
+      const search = document.querySelector("#session-search")
+      search.value = ""
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    })()`)
+    await waitFor(
+      () => evaluate(`Boolean(document.querySelector('[data-more="${SESSION_ID}"]'))`),
+      "the session actions button",
+    )
+    await evaluate(`(() => {
+      document.querySelector('[data-more="${SESSION_ID}"]')?.click()
+      return true
+    })()`)
+    await waitFor(
+      () => evaluate(`document.querySelector("#session-menu").hidden === false`),
+      "the session menu",
+    )
+    await evaluate(`document.querySelector('#session-menu [data-action="delete"]')?.click()`)
+    await waitFor(
+      () => evaluate(`document.querySelector("#session-dialog").hidden === false`),
+      "the delete dialog",
+    )
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "dialog-cancel")
+    await pressKey("ArrowRight", "ArrowRight", 39)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "dialog-confirm")
+    await pressKey("ArrowDown", "ArrowDown", 40)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "dialog-cancel")
+    await pressKey("ArrowLeft", "ArrowLeft", 37)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "dialog-confirm")
+    await pressKey("ArrowUp", "ArrowUp", 38)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "dialog-cancel")
+    await pressKey("Escape", "Escape", 27)
+    assert.equal(await evaluate(`document.querySelector("#session-dialog").hidden`), true)
+
     await sleep(300)
     const exceptions = cdp.events
       .filter((event) => event.method === "Runtime.exceptionThrown")

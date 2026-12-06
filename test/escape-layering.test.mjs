@@ -117,7 +117,11 @@ function dialogHarness() {
   const nodes = new Map()
   const document = { activeElement: null }
   const node = (selector) => {
-    if (!nodes.has(selector)) nodes.set(selector, makeFakeElement(document))
+    if (!nodes.has(selector)) {
+      const element = makeFakeElement(document)
+      element.tagName = selector === "#dialog-input" ? "INPUT" : "BUTTON"
+      nodes.set(selector, element)
+    }
     return nodes.get(selector)
   }
   const context = vm.createContext({
@@ -126,6 +130,7 @@ function dialogHarness() {
     HTMLElement: FakeElement,
     state: { sessions: [{ id: "s1", title: "One" }, { id: "s2", title: "Two" }] },
     currentSession: () => ({ projectID: "p1", location: { directory: "/current" } }),
+    olderSessionIDs: () => ["s1", "s2"],
     stopDirEdit() {},
     toast() {},
   })
@@ -141,6 +146,7 @@ function dialogHarness() {
     document,
     node,
     openSessionDialog: context.openSessionDialog,
+    openArchiveOlderDialog: context.openArchiveOlderDialog,
     openRemoveWorktreeDialog: context.openRemoveWorktreeDialog,
     closeSessionDialog: context.closeSessionDialog,
     handleDialogKeys: context.handleDialogKeys,
@@ -181,6 +187,41 @@ test("the remove worktree dialog focuses the cancel button", () => {
   const app = dialogHarness()
   app.openRemoveWorktreeDialog("/worktree")
   assert.equal(app.node("#dialog-cancel").focused, true)
+})
+
+test("the archive older dialog focuses the cancel button", () => {
+  const app = dialogHarness()
+  app.openArchiveOlderDialog()
+  assert.equal(app.node("#session-dialog").hidden, false)
+  assert.equal(app.node("#dialog-cancel").focused, true)
+})
+
+test("arrow keys move the dialog selection between the buttons", () => {
+  const app = dialogHarness()
+  app.openArchiveOlderDialog()
+  const cancel = app.node("#dialog-cancel")
+  const confirm = app.node("#dialog-confirm")
+
+  for (const [key, expected] of [
+    ["ArrowRight", confirm],
+    ["ArrowDown", cancel],
+    ["ArrowUp", confirm],
+    ["ArrowLeft", cancel],
+  ]) {
+    const event = keyEvent(key)
+    app.handleDialogKeys(event)
+    assert.equal(event.prevented, true, `${key} is handled`)
+    assert.equal(app.document.activeElement, expected, `${key} selects the button`)
+  }
+})
+
+test("arrow keys keep working inside the rename input", () => {
+  const app = dialogHarness()
+  app.openSessionDialog("rename", "s1")
+  const event = keyEvent("ArrowRight")
+  app.handleDialogKeys(event)
+  assert.equal(event.prevented, false)
+  assert.equal(app.document.activeElement, app.node("#dialog-input"))
 })
 
 test("closing a dialog returns focus to the opener", () => {
