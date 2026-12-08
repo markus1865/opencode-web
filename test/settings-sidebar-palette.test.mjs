@@ -1037,6 +1037,30 @@ test("saveSidebarDrag saves the current width and resetSidebarWidth restores 272
   assert.equal(app.document.documentElement.style.properties.get("--sidebar-width"), "272px")
 })
 
+test("resizing and resetting the sidebar updates the settings dialog", async () => {
+  const app = settingsHarness()
+  app.document.documentElement.classList = classList()
+  app.node(".app").classList = classList()
+  const sidebar = app.node("#sidebar")
+  sidebar.getBoundingClientRect = () => ({ width: 333 })
+  const grip = app.node("#side-grip")
+  grip.setPointerCapture = () => {}
+  grip.hasPointerCapture = () => true
+  grip.releasePointerCapture = () => {}
+  vm.runInContext(read("14d-sidebar.js"), app.context)
+
+  app.context.startSidebarDrag(pointerEvent({ currentTarget: grip }))
+  app.context.saveSidebarDrag(pointerEvent({ currentTarget: grip }))
+  app.context.openSettings()
+  assert.equal(app.node("#settings-sidebar-width").value, "333")
+  await app.context.saveSettings()
+  assert.equal(JSON.parse(app.storage.get("ocweb.settings")).sidebarWidth, 333)
+
+  app.context.resetSidebarWidth()
+  app.context.openSettings()
+  assert.equal(app.node("#settings-sidebar-width").value, "272")
+})
+
 test("setSidebarHidden toggles the hidden class", () => {
   const app = sidebarHarness()
   app.context.setSidebarHidden(true)

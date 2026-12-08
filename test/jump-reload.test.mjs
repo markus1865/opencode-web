@@ -97,6 +97,39 @@ test("jumpIndexAt reports the prompt at the viewport top", () => {
   assert.equal(at(5000), 2)
 })
 
+test("the current jump follows the last prompt at the bottom, otherwise the viewport top", () => {
+  const messages = [user("a"), user("b"), user("c")]
+  const timeline = {
+    scrollTop: 0,
+    scrollHeight: 600,
+    clientHeight: 600,
+    getBoundingClientRect: () => ({ top: 0 }),
+  }
+  const body = { getBoundingClientRect: () => ({ top: -timeline.scrollTop }) }
+  let current = -1
+  const context = vm.createContext({
+    state: { messages },
+    $: (selector) => (selector === "#timeline" ? timeline : body),
+    offsetAt,
+    timelineRows: () => messages,
+    timelineHeights: () => [200, 200, 200],
+  })
+  vm.runInContext(sessionsPart.slice(jumpStart, jumpEnd), context)
+  context.markJumpCurrent = (index) => { current = index }
+
+  context.updateJumpCurrent(true)
+  assert.equal(current, 2, "all prompts fit without scrolling")
+
+  timeline.scrollHeight = 1200
+  timeline.scrollTop = 600
+  context.updateJumpCurrent(true)
+  assert.equal(current, 2, "scrolled to the bottom")
+
+  timeline.scrollTop = 220
+  context.updateJumpCurrent(true)
+  assert.equal(current, 1, "scrolled away from the bottom")
+})
+
 test("loadOlderMessages reports a page that it appended", async () => {
   const state = {
     currentId: "session-1",

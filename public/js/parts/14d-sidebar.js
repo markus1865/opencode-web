@@ -18,6 +18,7 @@ function applySidebarWidth(width) {
 function setSidebarWidth(width) {
   const value = clampSidebarWidth(width)
   applySidebarWidth(value)
+  config.sidebarWidth = value
   storeClientSetting({ sidebarWidth: value })
 }
 

@@ -64,10 +64,14 @@ function updateJumpCurrent(force = false) {
   if (!force && Date.now() < jumpLockUntil) return
   const users = userMessages()
   if (!users.length) return
+  const timeline = $("#timeline")
+  if (timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 1) {
+    markJumpCurrent(users.length - 1)
+    return
+  }
   const rows = timelineRows()
   const heights = timelineHeights(rows)
   const positions = new Map(rows.map((row, index) => [row.id, index]))
-  const timeline = $("#timeline")
   const body = $("#timeline-body")
   const bodyTop = body.getBoundingClientRect().top - timeline.getBoundingClientRect().top + timeline.scrollTop
   markJumpCurrent(jumpIndexAt(users, positions, heights, timeline.scrollTop - bodyTop))
@@ -630,4 +634,3 @@ function setConnected(value) {
   el.classList.toggle("on", value)
   el.querySelector("span").textContent = value ? "connected" : "reconnecting"
 }
-
