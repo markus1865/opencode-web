@@ -34,6 +34,7 @@ variables below to change the default behavior:
    `$XDG_CONFIG_HOME/opencode/service.json`. The default is `~/.config`.
 5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
 6. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
+7. `XDG_STATE_HOME` sets the state directory for shared pinned sessions. The default is `~/.local/state`.
 
 If an opencode web server already serves the port, the command prints the
 address and exits. If another program uses the port, the command prints an
@@ -100,6 +101,11 @@ The client has a dark theme and a light theme:
 ## What it does
 
 1. It lists sessions, including subagent sessions, and sorts them by the last prompt. You can collapse a subagent group. An archived parent stays with its active subagents, even when the parent is outside the archived list. The sidebar shows the 20 most recent sessions. The other sessions go under one expandable older group. Press Alt+L to focus the session list. Use Up and Down to move through the sessions, and press Enter to open the focused session. A click also keeps the keyboard focus in the list. Hold Ctrl or Cmd and click a session to select it. Hold Shift and click a session to select the range from the last selected session. The selection bar shows the count and the archive and delete actions. In the session search, press Down to move to the first result and Up to go back to the search box. The search includes archived sessions. A matching archived row shows an archived label and the restore button. Pin a session with the pin button on its row or from the session menu. A pinned session stays above the recent sessions, also during a search. Press Alt+Shift+I to pin or unpin the current session.
+
+   Pins are shared by browsers using the same web server. Refresh another browser
+   to see changes. Existing browser-local pins are imported the first time each
+   browser connects. Shared pins are saved in `$XDG_STATE_HOME/opencode-web/pins.json`
+   (or `~/.local/state/opencode-web/pins.json` by default).
 2. It streams text, reasoning, and tool output with server events. It renders tables in the reply. The line below a reply shows the agent, the model, the duration, the token rate, the input, output, and cache-hit token counts, and the completion time. The counts cover the whole turn.
 3. It renders tool output as text and as an image. A tool image stays visible when the tool output is closed.
 4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route.

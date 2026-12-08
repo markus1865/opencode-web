@@ -6,6 +6,7 @@ const LAST_MODEL_KEY = "ocweb.model"
 const COLLAPSED_KEY = "ocweb.collapsed"
 const TABS_KEY = "ocweb.tabs"
 const PINS_KEY = "ocweb.pins"
+const PINS_MIGRATED_KEY = "ocweb.pins.shared"
 const HISTORY_KEY = "ocweb.history"
 const STASH_KEY = "ocweb.stash"
 const HISTORY_LIMIT = config.historyLimit
@@ -181,13 +182,41 @@ function closeCurrentTab() {
   if (state.currentId) closeTab(state.currentId)
 }
 
-function loadPins() {
+async function loadPins() {
   const list = readStore(PINS_KEY, [])
   if (Array.isArray(list)) state.pins = new Set(list.filter((id) => typeof id === "string"))
+  try {
+    let result = await api("/web/pins")
+    if (!Array.isArray(result.pins)) throw new Error("Invalid shared pins")
+    if (!readStore(PINS_MIGRATED_KEY, false)) {
+      if (state.pins.size) {
+        result = await api("/web/pins", {
+          method: "POST",
+          body: JSON.stringify({ add: [...state.pins], remove: [] }),
+        })
+      }
+      if (!Array.isArray(result.pins)) throw new Error("Invalid shared pins")
+      writeStore(PINS_MIGRATED_KEY, true)
+    }
+    state.pins = new Set(result.pins.filter((id) => typeof id === "string"))
+    writeStore(PINS_KEY, [...state.pins])
+  } catch {
+    toast("Could not load shared pins; using browser pins.", "error")
+  }
 }
 
-function persistPins() {
+let pinsWrite = Promise.resolve()
+
+function persistPins(add = [], remove = []) {
   writeStore(PINS_KEY, [...state.pins])
+  if (!add.length && !remove.length) return pinsWrite
+  pinsWrite = pinsWrite.then(() => api("/web/pins", {
+    method: "POST",
+    body: JSON.stringify({ add, remove }),
+  })).catch(() => {
+    toast("Could not save shared pins.", "error")
+  })
+  return pinsWrite
 }
 
 function togglePin(sessionID) {
@@ -201,14 +230,15 @@ function togglePin(sessionID) {
     toast("Restore the session before you pin it.", "error")
     return
   }
-  if (state.pins.has(sessionID)) {
+  const pinned = !state.pins.has(sessionID)
+  if (!pinned) {
     state.pins.delete(sessionID)
     toast("Session unpinned")
   } else {
     state.pins.add(sessionID)
     toast("Session pinned")
   }
-  persistPins()
+  persistPins(pinned ? [sessionID] : [], pinned ? [] : [sessionID])
   renderSessions()
 }
 
@@ -486,4 +516,3 @@ function seedRecentDirs(sessions) {
   state.recentDirs = dirs
   persistRecentDirs()
 }
-

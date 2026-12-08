@@ -355,7 +355,7 @@ function removeDeletedSessions(sessionIDs) {
     state.unread.delete(id)
   }
   persistTabs()
-  persistPins()
+  persistPins([], [...deleted])
   updateDocumentTitle()
 }
 
@@ -664,4 +664,3 @@ async function applySessionDialog() {
     toast(error.message, "error")
   }
 }
-

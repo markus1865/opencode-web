@@ -97,7 +97,7 @@ function handleEvent(event) {
         state.pins.delete(sessionID)
         state.unread.delete(sessionID)
         persistTabs()
-        persistPins()
+        persistPins([], [sessionID])
         updateDocumentTitle()
       }
       scheduleSessions()
@@ -421,4 +421,3 @@ async function cancelForm() {
     toast(error.message, "error")
   }
 }
-

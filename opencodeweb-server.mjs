@@ -64,6 +64,14 @@ function configHome() {
   return path.join(os.homedir(), ".config")
 }
 
+function stateHome() {
+  const dir = process.env.XDG_STATE_HOME
+  if (dir && path.isAbsolute(dir)) return dir
+  return path.join(os.homedir(), ".local", "state")
+}
+
+const defaultPinsFile = () => path.join(stateHome(), "opencode-web", "pins.json")
+
 export function readPassword() {
   if (process.env.OPENCODE_PASSWORD) return process.env.OPENCODE_PASSWORD
   const file = process.env.OPENCODE_SERVICE_FILE || path.join(configHome(), "opencode", "service.json")
@@ -231,6 +239,62 @@ async function handleDirectoryPicker(req, res, pickDirectory) {
   }
 }
 
+async function handlePins(req, res, pinsFile) {
+  if (req.headers.origin) {
+    try {
+      if (new URL(req.headers.origin).host !== req.headers.host) throw new Error("origin")
+    } catch {
+      return sendJson(res, 403, { error: "Cross-origin request rejected" })
+    }
+  }
+  if (req.method !== "GET" && req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" })
+  let changes
+  if (req.method === "POST") {
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
+      return sendJson(res, 415, { error: "Expected JSON" })
+    }
+    let body = ""
+    try {
+      for await (const chunk of req) {
+        body += chunk
+        if (body.length > 65536) return sendJson(res, 413, { error: "Request too large" })
+      }
+    } catch {
+      return
+    }
+    try {
+      changes = JSON.parse(body)
+    } catch {
+      return sendJson(res, 400, { error: "Invalid JSON" })
+    }
+    if (!changes || ![changes.add, changes.remove].every(
+      (list) => Array.isArray(list) && list.every((id) => typeof id === "string" && id.length > 0 && id.length <= 256),
+    )) return sendJson(res, 400, { error: "Invalid pin changes" })
+  }
+  try {
+    let pins = []
+    try {
+      const saved = JSON.parse(fs.readFileSync(pinsFile, "utf8"))
+      if (!Array.isArray(saved) || !saved.every((id) => typeof id === "string")) throw new Error("Invalid pin file")
+      pins = saved
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error
+    }
+    const result = new Set(pins)
+    if (changes) {
+      for (const id of changes.add) result.add(id)
+      for (const id of changes.remove) result.delete(id)
+      fs.mkdirSync(path.dirname(pinsFile), { recursive: true, mode: 0o700 })
+      const temp = `${pinsFile}.${process.pid}.tmp`
+      fs.writeFileSync(temp, JSON.stringify([...result]), { mode: 0o600 })
+      fs.renameSync(temp, pinsFile)
+    }
+    sendJson(res, 200, { pins: [...result] })
+  } catch {
+    sendJson(res, 500, { error: "Could not access shared pins" })
+  }
+}
+
 function serveStatic(req, res, publicDir) {
   const url = new URL(req.url, "http://localhost")
   let name = decodeURIComponent(url.pathname)
@@ -352,12 +416,13 @@ function proxy(req, res, upstream, auth) {
   else req.pipe(upstreamReq)
 }
 
-function handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory }) {
+function handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/health") {
     return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
   }
   if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
+  if (url.pathname === "/web/pins") return handlePins(req, res, pinsFile)
   if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir)
   if (url.pathname.startsWith("/api/")) return proxy(req, res, upstream, auth)
   return serveStatic(req, res, publicDir)
@@ -369,13 +434,14 @@ export function createServer({
   upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374",
   password = readPassword(),
   pickDirectory = pickNativeDirectory,
+  pinsFile = defaultPinsFile(),
 } = {}) {
   const upstream = new URL(upstreamUrl)
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory })
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile })
   })
   server.requestTimeout = 0
   server.headersTimeout = 60_000

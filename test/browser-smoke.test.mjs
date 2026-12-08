@@ -358,6 +358,7 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       upstreamUrl: `http://127.0.0.1:${mockPort}`,
       password: null,
       pickDirectory: async () => null,
+      pinsFile: path.join(userDataDir, "pins.json"),
     })
     const webPort = await listen(web)
 

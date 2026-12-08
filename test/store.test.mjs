@@ -400,11 +400,12 @@ test("clearUnread updates the title and renders", () => {
   assert.equal(app.calls.renders, 1)
 })
 
-test("loadPins filters non-strings", () => {
+test("loadPins falls back to filtered browser pins if the server is unavailable", async () => {
   const app = harness()
   app.storage.setItem("ocweb.pins", JSON.stringify(["a", 7, null, "b", "a"]))
-  app.run("loadPins()")
+  await app.run("loadPins()")
   assert.deepEqual([...app.state.pins], ["a", "b"])
+  assert.equal(app.calls.toasts.at(-1).message, "Could not load shared pins; using browser pins.")
 })
 
 test("persistPins writes an array", () => {

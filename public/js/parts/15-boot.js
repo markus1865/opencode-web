@@ -5,7 +5,7 @@ async function boot() {
   loadRecentDirs()
   loadCollapsedSessions()
   loadTabs()
-  loadPins()
+  await loadPins()
   loadHistoryStore()
   loadStashStore()
   updateDocumentTitle()
