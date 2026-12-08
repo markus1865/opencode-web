@@ -31,7 +31,7 @@ function harness({ model = { providerID: "github-copilot", id: "gpt-6.1-sol", va
     modelList: [{ providerID: "github-copilot", id: "gpt-6.1-sol", variants: variants.map((id) => ({ id })) }],
   }
   const context = vm.createContext({
-    $, document, state, effortLabel, effortOptions, esc: escapeHtml,
+    $, document, state, effortLabel, effortOptions, esc: escapeHtml, TABS_LIMIT: 9,
     toast: (message) => notices.push(message), closeModelMenu() {}, closeAgentMenu() {},
     api() { throw new Error("Opening the effort picker must not change the session") },
   })

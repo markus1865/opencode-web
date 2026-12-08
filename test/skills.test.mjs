@@ -27,7 +27,7 @@ function harness(api = async () => ({ data: [] })) {
   }
   const context = vm.createContext({
     state, $, api, URLSearchParams, mentionQuery, skillMention, esc: escapeHtml,
-    clearTimeout, setTimeout, autoGrow() {}, renderAttachments() {},
+    clearTimeout, setTimeout, autoGrow() {}, renderAttachments() {}, TABS_LIMIT: 9,
   })
   vm.runInContext(source, context)
   return { context, state, $, run: (code) => vm.runInContext(code, context) }

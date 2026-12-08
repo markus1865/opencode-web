@@ -851,7 +851,7 @@ function wire() {
       reopenTab()
       return
     }
-    if (event.altKey && /^Digit[1-9]$/.test(event.code)) {
+    if (event.altKey && TABS_LIMIT > 1 && /^Digit[1-9]$/.test(event.code)) {
       event.preventDefault()
       const index = Number(event.code.slice(5)) - 1
       const sessionID = state.tabs[index]

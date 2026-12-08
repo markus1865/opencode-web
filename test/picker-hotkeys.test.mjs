@@ -46,7 +46,7 @@ function pickerHarness() {
   }
   const calls = []
   const context = vm.createContext({
-    $, document, state, esc: escapeHtml, effortLabel, effortOptions,
+    $, document, state, esc: escapeHtml, effortLabel, effortOptions, TABS_LIMIT: 9,
     currentSession: () => state.sessions.find((session) => session.id === state.currentId),
     currentModel: () => state.sessions.find((session) => session.id === state.currentId)?.model,
     modelVariants: () => state.modelList[0].variants,

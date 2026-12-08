@@ -470,7 +470,7 @@ const HOTKEYS = [
   { combo: "Alt Shift I", action: "Pin or unpin the current session", group: "session" },
   { combo: "Alt U", action: "Undo the last prompt", group: "session" },
   { combo: "Alt Shift U", action: "Redo a staged undo", group: "session" },
-  { combo: "Alt 1…9", action: "Switch to an open tab", group: "session" },
+  { combo: "Alt 1…9", action: "Switch to an open tab", group: "session", tabs: true },
   { combo: "Up / Down", action: "Move in the focused session list", group: "session" },
   { combo: "Alt Shift T", action: "Reopen the last closed tab", group: "session" },
   { combo: "Ctrl W", action: "Close the current tab", group: "session" },
@@ -502,10 +502,11 @@ function renderKeys() {
   const list = $("#keys-list")
   const rows = HOTKEYS.filter(
     (item) =>
-      !query ||
+      (!item.tabs || TABS_LIMIT > 1) &&
+      (!query ||
       item.combo.toLowerCase().includes(query) ||
       item.action.toLowerCase().includes(query) ||
-      item.group.toLowerCase().includes(query),
+      item.group.toLowerCase().includes(query)),
   )
   if (!rows.length) {
     list.innerHTML = `<div class="keys-empty">no shortcuts</div>`

@@ -5,7 +5,7 @@ import vm from "node:vm"
 
 const part = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, import.meta.url), "utf8")
 
-function harness() {
+function harness(tabsLimit = 9) {
   const calls = []
   const listeners = []
   const dialog = { hidden: true }
@@ -14,6 +14,7 @@ function harness() {
   const context = vm.createContext({
     state,
     calls,
+    TABS_LIMIT: tabsLimit,
     $: (selector) => (selector === "#session-dialog" ? dialog : undefined),
     document: { addEventListener: (type, handler) => type === "keydown" && listeners.push(handler) },
     togglePalette: make("palette"),
@@ -163,6 +164,22 @@ test("Alt+Up and Alt+Down jump between messages", () => {
 test("Alt+Up and Alt+Down keep Shift for no action", () => {
   const app = harness()
   assert.equal(app.press("ArrowUp", { altKey: true, shiftKey: true }).prevented, false)
+  assert.deepEqual(app.calls, [])
+})
+
+test("Alt+1 to Alt+9 switch tabs when more than one tab is allowed", () => {
+  const app = harness(4)
+  app.state.tabs = ["a", "b", "c"]
+  const event = app.press("2", { altKey: true, code: "Digit2" })
+  assert.equal(event.prevented, true)
+  assert.deepEqual(app.calls, [["select", "b"]])
+})
+
+test("Alt+1 to Alt+9 stay disabled when only one tab is allowed", () => {
+  const app = harness(1)
+  app.state.tabs = ["a", "b"]
+  const event = app.press("1", { altKey: true, code: "Digit1" })
+  assert.equal(event.prevented, false)
   assert.deepEqual(app.calls, [])
 })
 

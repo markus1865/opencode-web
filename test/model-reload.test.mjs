@@ -251,6 +251,7 @@ function promptHarness() {
   const calls = []
   const context = vm.createContext({
     state,
+    TABS_LIMIT: 9,
     $() {
       return fakeNode()
     },

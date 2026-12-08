@@ -25,6 +25,7 @@ function directoryShortcutHarness() {
   }
   const context = vm.createContext({
     state,
+    TABS_LIMIT: 9,
     $: (selector) => elements[selector],
     document: { addEventListener: (_type, callback) => { handler = callback } },
     renderWorktrees() {},
