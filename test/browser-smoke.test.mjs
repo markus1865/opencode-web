@@ -587,6 +587,54 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     await pressKey("Escape", "Escape", 27)
     assert.equal(await evaluate(`document.querySelector("#session-dialog").hidden`), true)
 
+    await evaluate(`(() => {
+      const click = (sessionID, options) => {
+        document
+          .querySelector('[data-session="' + sessionID + '"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true, ...options }))
+      }
+      click("ses_browser_alpha", { ctrlKey: true })
+      click("ses_browser_beta", { ctrlKey: true })
+      return true
+    })()`)
+    assert.equal(await evaluate(`document.querySelector("#session-selection").hidden`), false)
+    assert.equal(await evaluate(`document.querySelector("#selection-count").textContent`), "2 selected")
+    assert.equal(
+      await evaluate(
+        `document.querySelectorAll("#session-list .session-wrap.selected").length`,
+      ),
+      2,
+    )
+
+    await evaluate(`(() => {
+      document
+        .querySelector('[data-session="ses_browser_smoke"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }))
+      return true
+    })()`)
+    assert.equal(
+      await evaluate(
+        `[...document.querySelectorAll("#session-list .session-wrap.selected")].map((wrap) => wrap.querySelector("[data-session]").dataset.session).join(",")`,
+      ),
+      "ses_browser_beta,ses_browser_smoke",
+    )
+
+    await evaluate(`document.querySelector("#selection-delete")?.click()`)
+    await waitFor(
+      () => evaluate(`document.querySelector("#session-dialog").hidden === false`),
+      "the selected-session delete dialog",
+    )
+    assert.equal(await evaluate(`document.querySelector("#dialog-title").textContent`), "delete sessions")
+    assert.match(
+      await evaluate(`document.querySelector("#dialog-text").textContent`),
+      /Delete 2 selected sessions/,
+    )
+    await pressKey("Escape", "Escape", 27)
+    assert.equal(await evaluate(`document.querySelector("#session-dialog").hidden`), true)
+
+    await evaluate(`document.querySelector("#selection-clear")?.click()`)
+    assert.equal(await evaluate(`document.querySelector("#session-selection").hidden`), true)
+
     await sleep(300)
     const exceptions = cdp.events
       .filter((event) => event.method === "Runtime.exceptionThrown")

@@ -176,6 +176,33 @@ function openArchiveOlderDialog(returnFocus = null) {
   $("#dialog-cancel").focus()
 }
 
+function openDeleteSelectedDialog(returnFocus = null) {
+  const sessionIDs = [...state.selectedSessions]
+  if (!sessionIDs.length) return
+  rememberDialogFocus(returnFocus)
+  dialogMode = "delete-selected"
+  dialogSessionID = null
+  dialogSessionIDs = sessionIDs
+  dialogWorktree = null
+  dialogProjectID = null
+  $("#session-dialog").hidden = false
+  $("#dialog-confirm").disabled = false
+  $("#dialog-title").textContent = "delete sessions"
+  $("#dialog-input").hidden = true
+  const subagents = familySessionIDs(sessionIDs).length - sessionIDs.length
+  const sessionsLabel = `${sessionIDs.length} selected session${sessionIDs.length === 1 ? "" : "s"}`
+  const subagentsLabel = `${subagents} subagent${subagents === 1 ? "" : "s"}`
+  const text = $("#dialog-text")
+  text.hidden = false
+  text.textContent = subagents
+    ? `Delete ${sessionsLabel} and ${subagentsLabel}? This cannot be undone.`
+    : `Delete ${sessionsLabel}? This cannot be undone.`
+  const confirm = $("#dialog-confirm")
+  confirm.textContent = "delete"
+  confirm.classList.add("danger")
+  $("#dialog-cancel").focus()
+}
+
 function openWorktreeDialog() {
   const projectID = currentSession()?.projectID
   if (!projectID) {
@@ -258,6 +285,27 @@ function descendantSessionIDs(sessionID) {
   return ids
 }
 
+function familySessionIDs(sessionIDs) {
+  const family = new Set()
+  for (const sessionID of sessionIDs) {
+    family.add(sessionID)
+    for (const childID of descendantSessionIDs(sessionID)) family.add(childID)
+  }
+  return [...family]
+}
+
+function hasSelectedAncestor(sessionID, selected) {
+  const seen = new Set()
+  let parentID = findLoadedSession(sessionID)?.parentID
+  while (parentID) {
+    if (selected.has(parentID)) return true
+    if (seen.has(parentID)) return false
+    seen.add(parentID)
+    parentID = findLoadedSession(parentID)?.parentID
+  }
+  return false
+}
+
 function findLoadedSession(sessionID) {
   return (
     state.sessions.find((item) => item.id === sessionID) ||
@@ -337,6 +385,16 @@ async function deleteSessionWithSubagents(sessionID) {
   return [sessionID, ...descendants]
 }
 
+async function deleteSessionsWithSubagents(sessionIDs) {
+  const selected = new Set(sessionIDs)
+  const deleted = []
+  for (const sessionID of sessionIDs) {
+    if (hasSelectedAncestor(sessionID, selected)) continue
+    deleted.push(...(await deleteSessionWithSubagents(sessionID)))
+  }
+  return deleted
+}
+
 function archiveCurrentSession() {
   const sessionID = state.currentId
   if (!sessionID) return
@@ -391,6 +449,48 @@ async function setSessionArchived(sessionID, archived) {
   }
 }
 
+async function archiveSelectedSessions() {
+  if (!state.selectedSessions.size) return
+  const family = familySessionIDs([...state.selectedSessions])
+  if (family.some((id) => sessionArchivePending.has(id))) return
+  const targets = family.filter((id) => findLoadedSession(id) && !isArchivedSession(id))
+  if (!targets.length) {
+    toast("Selected sessions are already archived")
+    return
+  }
+  for (const id of family) sessionArchivePending.add(id)
+  try {
+    const results = await Promise.allSettled(
+      targets.map((id) =>
+        api(`/api/session/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ archived: true }),
+        }),
+      ),
+    )
+    const failed = results.filter((result) => result.status === "rejected").length
+    const currentID = state.currentId
+    await loadSessions(false)
+    if (state.query) {
+      state.searchResults = null
+      await searchSessions(state.query)
+    }
+    await closeArchivedTabs(family, currentID)
+    resetSessionSelection()
+    renderSessions()
+    if (failed) {
+      toast(`Archived ${targets.length - failed} of ${targets.length} sessions; ${failed} failed.`, "error")
+      return
+    }
+    if (targets.length === 1) toast("Session archived")
+    else toast(`Archived ${targets.length} sessions`)
+  } catch (error) {
+    toast(error.message, "error")
+  } finally {
+    for (const id of family) sessionArchivePending.delete(id)
+  }
+}
+
 async function applySessionDialog() {
   const mode = dialogMode
   if (!mode) return
@@ -418,6 +518,49 @@ async function applySessionDialog() {
       if (failed) toast(`Archived ${sessionIDs.length - failed} of ${sessionIDs.length}; ${failed} failed.`, "error")
       else toast(`Archived ${sessionIDs.length} older sessions`)
     } catch (error) {
+      toast(error.message, "error")
+    } finally {
+      dialogBusy = false
+      $("#dialog-confirm").disabled = false
+    }
+    return
+  }
+  if (mode === "delete-selected") {
+    if (dialogBusy) return
+    const sessionIDs = [...dialogSessionIDs]
+    dialogBusy = true
+    $("#dialog-confirm").disabled = true
+    try {
+      const deletedIDs = await deleteSessionsWithSubagents(sessionIDs)
+      const wasCurrent = deletedIDs.includes(state.currentId)
+      removeDeletedSessions(deletedIDs)
+      resetSessionSelection()
+      dialogReturnFocus = null
+      closeSessionDialog()
+      if (wasCurrent) {
+        const nextTab = state.tabs[0] || null
+        clearCurrent()
+        if (nextTab && state.sessions.some((item) => item.id === nextTab)) await selectSession(nextTab)
+        else if (state.sessions.length) await loadSessions(true)
+      } else {
+        renderSessions()
+      }
+      const subagents = deletedIDs.length - sessionIDs.length
+      if (sessionIDs.length === 1) {
+        if (!subagents) toast("Session deleted")
+        else toast(`Session and ${subagents === 1 ? "1 subagent" : `${subagents} subagents`} deleted`)
+      } else if (subagents) {
+        toast(
+          `Deleted ${sessionIDs.length} sessions and ${subagents} subagent${subagents === 1 ? "" : "s"}`,
+        )
+      } else {
+        toast(`Deleted ${sessionIDs.length} sessions`)
+      }
+    } catch (error) {
+      resetSessionSelection()
+      dialogReturnFocus = null
+      closeSessionDialog()
+      renderSessions()
       toast(error.message, "error")
     } finally {
       dialogBusy = false

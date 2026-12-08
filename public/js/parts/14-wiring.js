@@ -180,6 +180,22 @@ function closeTopOverlay() {
 function wire() {
   $("#session-list").addEventListener("click", (event) => {
     if (state.editRunning) return
+    const modifierRow = event.target.closest("[data-session]")
+    if (modifierRow && (event.ctrlKey || event.metaKey || event.shiftKey)) {
+      event.preventDefault()
+      event.stopPropagation()
+      closeSessionMenu()
+      let mode = "toggle"
+      if (event.shiftKey) mode = event.ctrlKey || event.metaKey ? "range-add" : "range"
+      const sessionID = modifierRow.dataset.session
+      updateSessionSelection(
+        sessionID,
+        mode,
+        sessionListRows().map((item) => item.dataset.session),
+      )
+      focusSessionRow(sessionListRows().find((item) => item.dataset.session === sessionID))
+      return
+    }
     if (event.target.closest("[data-older]")) {
       event.stopPropagation()
       toggleOlderSessions()
@@ -240,6 +256,8 @@ function wire() {
     }
     closeSessionMenu()
     const sessionID = row.dataset.session
+    resetSessionSelection()
+    state.selectionAnchor = sessionID
     selectSession(sessionID)
     setSidebar(false)
     if (window.innerWidth > 820) {
@@ -249,6 +267,12 @@ function wire() {
   $("#session-list").addEventListener("keydown", handleSessionListKeydown)
 
   $("#new-session").addEventListener("click", () => createSession().catch((error) => toast(error.message, "error")))
+  $("#selection-archive").addEventListener("click", () => archiveSelectedSessions())
+  $("#selection-delete").addEventListener("click", (event) => openDeleteSelectedDialog(event.currentTarget))
+  $("#selection-clear").addEventListener("click", () => {
+    clearSessionSelection()
+    $("#session-list").focus()
+  })
   $("#toggle-sidebar").addEventListener("click", toggleSidebar)
   $("#scrim").addEventListener("click", () => setSidebar(false))
 

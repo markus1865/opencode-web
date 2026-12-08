@@ -51,6 +51,8 @@ function harness() {
     questions: new Set(),
     currentId: null,
     collapsedSessions: new Set(),
+    selectedSessions: new Set(),
+    selectionAnchor: null,
     olderOpen: false,
     messages: [],
     modelList: [],
@@ -266,6 +268,56 @@ test("sessionRow marks the current session", () => {
   const html = app.run('sessionRow({ id: "s" })')
   assert.match(html, /session-wrap current/)
   assert.match(html, /class="session current /)
+})
+
+test("sessionRow marks a selected session", () => {
+  const app = harness()
+  app.state.selectedSessions.add("s")
+  const html = app.run('sessionRow({ id: "s", title: "Work" })')
+  assert.match(html, /class="session-wrap [^"]*\bselected\b/)
+})
+
+test("updateSessionSelection toggles a session and keeps the anchor", () => {
+  const app = harness()
+  app.state.sessions = [session("a"), session("b")]
+  app.run('updateSessionSelection("a", "toggle", ["a", "b"])')
+  assert.deepEqual([...app.state.selectedSessions], ["a"])
+  assert.equal(app.state.selectionAnchor, "a")
+  app.run('updateSessionSelection("b", "toggle", ["a", "b"])')
+  assert.deepEqual([...app.state.selectedSessions], ["a", "b"])
+  app.run('updateSessionSelection("a", "toggle", ["a", "b"])')
+  assert.deepEqual([...app.state.selectedSessions], ["b"])
+})
+
+test("updateSessionSelection selects a range from the anchor", () => {
+  const app = harness()
+  app.state.sessions = [session("a"), session("b"), session("c"), session("d")]
+  app.run('updateSessionSelection("b", "toggle", ["a", "b", "c", "d"])')
+  app.run('updateSessionSelection("d", "range", ["a", "b", "c", "d"])')
+  assert.deepEqual([...app.state.selectedSessions], ["b", "c", "d"])
+  assert.equal(app.state.selectionAnchor, "b")
+})
+
+test("updateSessionSelection adds a range to the selection", () => {
+  const app = harness()
+  app.state.sessions = [session("a"), session("b"), session("c"), session("d")]
+  app.state.selectedSessions.add("a")
+  app.state.selectionAnchor = "b"
+  app.run('updateSessionSelection("c", "range-add", ["a", "b", "c", "d"])')
+  assert.deepEqual([...app.state.selectedSessions], ["a", "b", "c"])
+})
+
+test("renderSessionSelectionBar shows the count and drops unloaded sessions", () => {
+  const app = harness()
+  app.state.sessions = [session("a")]
+  app.state.selectedSessions = new Set(["a", "gone"])
+  app.run("renderSessions()")
+  assert.equal(app.$("#session-selection").hidden, false)
+  assert.equal(app.$("#selection-count").textContent, "1 selected")
+  assert.deepEqual([...app.state.selectedSessions], ["a"])
+  app.state.selectedSessions.clear()
+  app.run("renderSessions()")
+  assert.equal(app.$("#session-selection").hidden, true)
 })
 
 test("sessionRow shows a pin control for a root session", () => {

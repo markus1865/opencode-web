@@ -14,6 +14,12 @@
           <input id="session-search" type="search" placeholder="search sessions" autocomplete="off" spellcheck="false" />
           <button class="search-clear" id="search-clear" hidden title="Clear search">×</button>
         </div>
+        <div class="session-selection" id="session-selection" hidden>
+          <span class="selection-count" id="selection-count"></span>
+          <button class="selection-action" id="selection-archive" title="Archive the selected sessions">archive</button>
+          <button class="selection-action danger" id="selection-delete" title="Delete the selected sessions">delete</button>
+          <button class="selection-clear" id="selection-clear" title="Clear the selection" aria-label="Clear the selection">×</button>
+        </div>
         <div class="session-list" id="session-list" tabindex="0"></div>
         <div class="side-foot">
           <span class="conn" id="conn"><i></i><span>connecting</span></span>

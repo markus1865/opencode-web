@@ -186,6 +186,60 @@ function hasLoadedParent(session, lookup) {
   return true
 }
 
+function updateSessionSelection(sessionID, mode, rowIDs) {
+  if (mode === "range" || mode === "range-add") {
+    const anchorID = rowIDs.includes(state.selectionAnchor) ? state.selectionAnchor : sessionID
+    const from = rowIDs.indexOf(anchorID)
+    const to = rowIDs.indexOf(sessionID)
+    if (from === -1 || to === -1) return
+    if (mode === "range") state.selectedSessions.clear()
+    const start = Math.min(from, to)
+    const end = Math.max(from, to)
+    for (const id of rowIDs.slice(start, end + 1)) state.selectedSessions.add(id)
+    state.selectionAnchor = anchorID
+  } else if (mode === "toggle") {
+    if (state.selectedSessions.has(sessionID)) state.selectedSessions.delete(sessionID)
+    else state.selectedSessions.add(sessionID)
+    state.selectionAnchor = sessionID
+  } else {
+    return
+  }
+  renderSessions()
+}
+
+function resetSessionSelection() {
+  state.selectedSessions.clear()
+  state.selectionAnchor = null
+}
+
+function clearSessionSelection() {
+  resetSessionSelection()
+  renderSessions()
+}
+
+function loadedSessionIDs() {
+  const ids = new Set()
+  for (const session of [
+    ...state.sessions,
+    ...(state.archivedSessions || []),
+    ...(state.searchResults || []),
+  ]) {
+    ids.add(session.id)
+  }
+  return ids
+}
+
+function renderSessionSelectionBar() {
+  const bar = $("#session-selection")
+  if (!bar) return
+  const loaded = loadedSessionIDs()
+  for (const id of state.selectedSessions) {
+    if (!loaded.has(id)) state.selectedSessions.delete(id)
+  }
+  bar.hidden = state.selectedSessions.size === 0
+  if (!bar.hidden) $("#selection-count").textContent = `${state.selectedSessions.size} selected`
+}
+
 function setQuery(value) {
   state.query = value
   state.searchResults = null
@@ -238,6 +292,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
     session.time?.archived != null ||
     (state.archivedSessions || []).some((item) => item.id === session.id)
   const pinned = state.pins.has(session.id)
+  const selected = state.selectedSessions.has(session.id)
   const canPin = !sub && !archived
   const fold = hasSubs
     ? `<button class="session-fold" data-fold="${sessionID}" title="${
@@ -256,10 +311,11 @@ function sessionRow(session, childCount = 0, collapsed = false) {
     session.id === state.currentId ? "current" : ""
   } ${sub ? "sub" : "root"} ${canPin ? "has-pin" : ""} ${archived ? "archived" : ""} ${
     pinned ? "pinned" : ""
-  }">
+  } ${selected ? "selected" : ""}">
     <button class="session ${session.id === state.currentId ? "current" : ""} ${
       waiting ? "waiting" : ""
-    } ${sub ? "sub" : ""} ${hasSubs ? "has-subs" : ""}" data-session="${sessionID}">
+    } ${sub ? "sub" : ""} ${hasSubs ? "has-subs" : ""}" data-session="${sessionID}"
+      title="Ctrl or Cmd click to select. Shift click to select a range.">
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${title}</span>
@@ -389,6 +445,7 @@ function restoreSessionListFocus(list, focus) {
 
 function renderSessions() {
   const list = $("#session-list")
+  renderSessionSelectionBar()
   const focus = sessionListFocus(list)
   const sessions = visibleSessions()
   const lookup = sessionLookup()

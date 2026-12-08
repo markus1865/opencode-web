@@ -102,6 +102,8 @@ const state = {
   recentDirs: [],
   lastModel: null,
   collapsedSessions: new Set(),
+  selectedSessions: new Set(),
+  selectionAnchor: null,
   olderOpen: false,
   archivedOpen: false,
   connected: false,

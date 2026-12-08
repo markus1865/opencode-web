@@ -398,6 +398,69 @@ html.side-dragging * {
   color: var(--text);
 }
 
+.session-selection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 10px 8px;
+  padding: 4px 6px 4px 8px;
+  border: 1px solid var(--border-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+  font-size: 11px;
+}
+
+.selection-count {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selection-action {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 9px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.selection-action:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.selection-action.danger:hover {
+  border-color: var(--danger-border);
+  color: var(--red);
+}
+
+.selection-clear {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.selection-clear:hover {
+  color: var(--text);
+  background: var(--active-bg);
+}
+
 .session-list {
   flex: 1;
   min-height: 0;
@@ -529,6 +592,17 @@ html.side-dragging * {
 .session.current {
   background: var(--selected-bg);
   box-shadow: inset -2px 0 0 var(--primary);
+}
+
+.session-wrap.selected .session {
+  background: var(--active-bg);
+  box-shadow: inset 2px 0 0 var(--blue);
+}
+
+.session-wrap.selected .session.current {
+  box-shadow:
+    inset 2px 0 0 var(--blue),
+    inset -2px 0 0 var(--primary);
 }
 
 .session:focus-visible {
@@ -3208,6 +3282,8 @@ figure.img figcaption {
 .session-fold:focus-visible,
 .older-head:focus-visible,
 .archive-older:focus-visible,
+.selection-action:focus-visible,
+.selection-clear:focus-visible,
 .tab-main:focus-visible,
 .tab-close:focus-visible,
 .queue-action:focus-visible,

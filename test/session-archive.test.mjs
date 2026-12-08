@@ -18,11 +18,14 @@ function harness({ fail = () => false } = {}) {
     closedTabs: [],
     query: "",
     searchResults: null,
+    selectedSessions: new Set(),
+    selectionAnchor: null,
   }
   const requests = []
   const toasts = []
   const selections = []
   const pendingChanges = new Map()
+  let renders = 0
   const context = vm.createContext({
     state,
     sessionArchivePending: new Set(),
@@ -64,9 +67,16 @@ function harness({ fail = () => false } = {}) {
       state.tabs = state.tabs.filter((id) => !targets.has(id))
       state.closedTabs.push(...closed)
     },
+    resetSessionSelection() {
+      state.selectedSessions.clear()
+      state.selectionAnchor = null
+    },
+    renderSessions() {
+      renders += 1
+    },
   })
   vm.runInContext(source, context)
-  return { context, state, requests, toasts, selections }
+  return { context, state, requests, toasts, selections, get renders() { return renders } }
 }
 
 test("setSessionArchived archives active descendants", async () => {
@@ -196,4 +206,32 @@ test("setSessionArchived reports a partial failure", async () => {
   assert.deepEqual(app.toasts, [
     { message: "Archived 1 of 2 sessions; 1 failed.", kind: "error" },
   ])
+})
+
+test("archiveSelectedSessions archives each selected family and clears the selection", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "root" },
+    { id: "child", parentID: "root" },
+    { id: "other" },
+  ]
+  app.state.selectedSessions = new Set(["root", "other"])
+  await app.context.archiveSelectedSessions()
+  assert.deepEqual(app.requests, [
+    { url: "/api/session/root", archived: true },
+    { url: "/api/session/child", archived: true },
+    { url: "/api/session/other", archived: true },
+  ])
+  assert.deepEqual(app.toasts, [{ message: "Archived 3 sessions", kind: "" }])
+  assert.deepEqual([...app.state.selectedSessions], [])
+  assert.ok(app.renders > 0)
+})
+
+test("archiveSelectedSessions skips sessions that are already archived", async () => {
+  const app = harness()
+  app.state.archivedSessions = [{ id: "old" }]
+  app.state.selectedSessions = new Set(["old"])
+  await app.context.archiveSelectedSessions()
+  assert.deepEqual(app.requests, [])
+  assert.deepEqual(app.toasts, [{ message: "Selected sessions are already archived", kind: "" }])
 })

@@ -139,3 +139,34 @@ test("removeDeletedSessions clears the session state and the tabs", () => {
   assert.equal(app.persistedPins, 1)
   assert.equal(app.titleUpdates, 1)
 })
+
+test("deleteSessionsWithSubagents deletes a selected family once", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "root" },
+    { id: "child", parentID: "root" },
+    { id: "other" },
+  ]
+  const deleted = await app.context.deleteSessionsWithSubagents(["root", "child", "other"])
+  assert.deepEqual(app.requests, [
+    { id: "child", method: "DELETE" },
+    { id: "root", method: "DELETE" },
+    { id: "other", method: "DELETE" },
+  ])
+  assert.deepEqual(plain(deleted), ["root", "child", "other"])
+})
+
+test("deleteSessionsWithSubagents deletes a child that has no selected ancestor", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "root" },
+    { id: "child", parentID: "root" },
+    { id: "grandchild", parentID: "child" },
+  ]
+  const deleted = await app.context.deleteSessionsWithSubagents(["child"])
+  assert.deepEqual(app.requests, [
+    { id: "grandchild", method: "DELETE" },
+    { id: "child", method: "DELETE" },
+  ])
+  assert.deepEqual(plain(deleted), ["child", "grandchild"])
+})
