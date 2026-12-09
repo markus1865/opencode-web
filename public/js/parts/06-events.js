@@ -55,7 +55,11 @@ function handleEvent(event) {
     return
   }
   if (type === "permission.asked") {
-    if (sessionID) state.questions.add(sessionID)
+    if (sessionID) {
+      state.questions.delete(sessionID)
+      state.questions.add(sessionID)
+      state.questionRevision = (state.questionRevision || 0) + 1
+    }
     renderSessions()
     updateStatus()
     if (sessionID === state.currentId) loadPermissions(sessionID)
@@ -63,6 +67,7 @@ function handleEvent(event) {
     return
   }
   if (type === "permission.replied") {
+    state.questionRevision = (state.questionRevision || 0) + 1
     state.permissions = state.permissions.filter((item) => item.id !== data.id)
     renderQuestions()
     loadQuestions()
@@ -71,7 +76,9 @@ function handleEvent(event) {
   if (type === "form.created") {
     const form = data.form
     if (form?.sessionID) {
+      state.questions.delete(form.sessionID)
       state.questions.add(form.sessionID)
+      state.questionRevision = (state.questionRevision || 0) + 1
       renderSessions()
       updateStatus()
       if (form.sessionID === state.currentId) loadForms(form.sessionID)
@@ -79,6 +86,7 @@ function handleEvent(event) {
     return
   }
   if (type === "form.replied" || type === "form.cancelled") {
+    state.questionRevision = (state.questionRevision || 0) + 1
     if (data.sessionID === state.currentId) loadForms(data.sessionID)
     loadQuestions()
     return
@@ -207,8 +215,12 @@ function notifyBackground(sessionID, body) {
 
 function syncCurrentQuestion() {
   if (!state.currentId) return
+  const wasWaiting = state.questions.has(state.currentId)
   if (state.permissions.length || state.forms.length) state.questions.add(state.currentId)
   else state.questions.delete(state.currentId)
+  if (wasWaiting !== state.questions.has(state.currentId)) {
+    state.questionRevision = (state.questionRevision || 0) + 1
+  }
   renderSessions()
   updateStatus()
 }
@@ -360,7 +372,23 @@ function formCard(form) {
   </div>`
 }
 
-function renderQuestions() {
+function revealQuestion() {
+  if (!state.permissions.length && !state.forms.length) return
+  renderTimeline(true)
+  $("#questions").scrollIntoView({ block: "start" })
+  state.stick = isStuck()
+}
+
+async function jumpToLatestQuestion() {
+  const sessionID = [...state.questions].at(-1)
+  if (!sessionID) return
+  if (sessionID !== state.currentId) await selectSession(sessionID)
+  if (state.currentId === sessionID) revealQuestion()
+}
+
+let renderedQuestionKey = ""
+
+function renderQuestions(sync = true) {
   const el = $("#questions")
   if (!el) return
   const permission = state.permissions[0]
@@ -368,8 +396,12 @@ function renderQuestions() {
   const cards = []
   if (permission) cards.push(permissionCard(permission))
   if (form) cards.push(formCard(form))
+  const key = cards.length ? JSON.stringify([state.currentId, permission?.id, form?.id]) : ""
+  const changed = key !== renderedQuestionKey
+  renderedQuestionKey = key
   el.innerHTML = cards.join("")
-  syncCurrentQuestion()
+  if (sync || cards.length) syncCurrentQuestion()
+  if (changed && cards.length) revealQuestion()
 }
 
 async function submitForm() {

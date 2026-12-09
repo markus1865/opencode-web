@@ -174,14 +174,21 @@ async function loadSkills(directory = currentSession()?.location?.directory || s
 }
 
 async function loadQuestions() {
+  const revision = state.questionRevision || 0
   try {
     const [permissions, forms] = await Promise.all([api("/api/permission/request"), api("/api/form")])
+    // A newer event is more authoritative than an in-flight snapshot.
+    if (revision !== (state.questionRevision || 0)) return
     const questions = new Set((permissions.data || []).map((request) => request.sessionID))
     for (const form of forms.data || []) {
       if (form.sessionID) questions.add(form.sessionID)
     }
     if (state.currentId && (state.permissions.length || state.forms.length)) questions.add(state.currentId)
-    state.questions = questions
+    // Keep event arrival order so the workbar can jump to the latest pending session.
+    state.questions = new Set([
+      ...[...state.questions].filter((id) => questions.has(id)),
+      ...questions,
+    ])
   } catch {
     /* keep the last known set */
   }
@@ -438,26 +445,40 @@ async function refreshSession(sessionID) {
   }
 }
 
-async function loadPermissions(sessionID) {
+const questionLoads = new Map()
+const questionLoadTokens = new Map()
+
+async function loadQuestionItems(sessionID, kind, path) {
+  const key = `${sessionID}:${kind}`
+  const token = Symbol()
+  questionLoadTokens.set(key, token)
+  questionLoads.set(sessionID, (questionLoads.get(sessionID) || 0) + 1)
+  let loaded = false
   try {
-    const body = await api(`/api/session/${sessionID}/permission`)
-    if (state.currentId !== sessionID) return
-    state.permissions = body.data || []
-    renderQuestions()
+    const body = await api(path)
+    if (state.currentId !== sessionID || questionLoadTokens.get(key) !== token) return
+    state[kind] =
+      kind === "forms"
+        ? (body.data || []).filter((form) => !form.state || form.state.status === "pending")
+        : body.data || []
+    loaded = true
   } catch {
-    /* ignore */
+    /* keep the last known pending state */
+  } finally {
+    if (questionLoadTokens.get(key) === token) questionLoadTokens.delete(key)
+    const remaining = questionLoads.get(sessionID) - 1
+    if (remaining) questionLoads.set(sessionID, remaining)
+    else questionLoads.delete(sessionID)
+    if (state.currentId === sessionID && loaded) renderQuestions(remaining === 0)
   }
 }
 
-async function loadForms(sessionID) {
-  try {
-    const body = await api(`/api/session/${sessionID}/form`)
-    if (state.currentId !== sessionID) return
-    state.forms = (body.data || []).filter((form) => !form.state || form.state.status === "pending")
-    renderQuestions()
-  } catch {
-    /* ignore */
-  }
+function loadPermissions(sessionID) {
+  return loadQuestionItems(sessionID, "permissions", `/api/session/${sessionID}/permission`)
+}
+
+function loadForms(sessionID) {
+  return loadQuestionItems(sessionID, "forms", `/api/session/${sessionID}/form`)
 }
 
 async function selectSession(sessionID) {
@@ -539,7 +560,8 @@ async function selectSession(sessionID) {
   renderUndo()
   updateHeader()
   updateStatus()
-  renderQuestions()
+  // Empty cards while loading must not clear this session's known pending state.
+  renderQuestions(false)
   const session =
     state.sessions.find((item) => item.id === sessionID) ||
     state.archivedSessions.find((item) => item.id === sessionID)
@@ -559,6 +581,7 @@ async function selectSession(sessionID) {
   if (token !== state.selectToken) return
   updateHeader()
   renderTabs()
+  revealQuestion()
 }
 
 function upsertMessage(message) {

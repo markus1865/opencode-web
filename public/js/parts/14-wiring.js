@@ -631,6 +631,9 @@ function wire() {
     addFiles([...event.dataTransfer.files])
   })
 
+  $("#workbar").addEventListener("click", jumpToLatestQuestion)
+  $("#thinkbar").addEventListener("click", jumpToLatestQuestion)
+
   const questions = $("#questions")
   questions.addEventListener("click", (event) => {
     const button = event.target.closest("[data-decision]")

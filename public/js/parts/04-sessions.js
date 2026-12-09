@@ -286,6 +286,9 @@ function sessionRow(session, childCount = 0, collapsed = false) {
     state.questions.has(session.id) || family.some((item) => state.questions.has(item.id))
   const running = state.active.has(session.id) || family.some((item) => state.active.has(item.id))
   const dot = waiting ? "waiting" : running ? "running" : state.unread.has(session.id) ? "unread" : ""
+  const question = waiting
+    ? `<span class="s-question">${state.questions.has(session.id) ? "answer needed" : "subagent needs answer"}</span> · `
+    : ""
   const title = esc(session.title?.trim() || "untitled")
   const sessionID = esc(session.id)
   const directory = session.location?.directory || ""
@@ -323,7 +326,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${title}</span>
-        <span class="s-meta">${ago(promptTime(session))}${
+        <span class="s-meta">${question}${ago(promptTime(session))}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
         }${hasSubs ? ` · ${childCount} sub` : ""}${
           archived && state.query ? ` · <span class="s-archived">archived</span>` : ""
@@ -475,12 +478,20 @@ function renderSessions() {
   }
   const html = []
   if (!sessions.length) html.push(`<div class="side-empty">no sessions</div>`)
-  const pinned = roots.filter((session) => state.pins.has(session.id))
+  const needsAnswer = (session) =>
+    state.questions.has(session.id) ||
+    (groups.get(session.id) || []).some((child) => state.questions.has(child.id))
+  const waiting = roots.filter(needsAnswer)
+  if (waiting.length) {
+    html.push(`<div class="side-label waiting-label">needs answer</div>`)
+    html.push(...sessionRows(waiting, groups))
+  }
+  const pinned = roots.filter((session) => state.pins.has(session.id) && !needsAnswer(session))
   if (pinned.length) {
     html.push(`<div class="side-label pinned-label">pinned</div>`)
     html.push(...sessionRows(pinned, groups))
   }
-  const rest = roots.filter((session) => !state.pins.has(session.id))
+  const rest = roots.filter((session) => !state.pins.has(session.id) && !needsAnswer(session))
   if (state.query) {
     html.push(...sessionRows(rest, groups))
     for (const orphan of tree.orphans) html.push(sessionRow(orphan))
@@ -560,8 +571,16 @@ function updateWorkbar() {
   const waiting =
     state.questions.size > 0 || state.permissions.length > 0 || state.forms.length > 0
   bar.dataset.state = workbarState(state.active.size, waiting)
+  bar.disabled = !waiting
+  bar.title = waiting ? "Jump to the latest unanswered question" : "Overall session activity"
+  bar.setAttribute("aria-label", bar.title)
   const thinkbar = $("#thinkbar")
-  if (thinkbar) thinkbar.dataset.state = thinkbarState(state.busy, waiting)
+  if (thinkbar) {
+    thinkbar.dataset.state = thinkbarState(state.busy, waiting)
+    thinkbar.disabled = !waiting
+    thinkbar.title = waiting ? "Jump to the latest unanswered question" : "Current session activity"
+    thinkbar.setAttribute("aria-label", thinkbar.title)
+  }
 }
 
 function usageParts() {

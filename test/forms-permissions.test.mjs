@@ -20,6 +20,9 @@ function harness(api = async () => ({})) {
         querySelector: () => null,
         querySelectorAll: () => [],
         focus() {},
+        scrollIntoView(options) {
+          calls.scrolls.push({ selector, options })
+        },
       })
     }
     return nodes.get(selector)
@@ -43,12 +46,22 @@ function harness(api = async () => ({})) {
     reloads: [],
     toasts: [],
     notifications: [],
+    scrolls: [],
+    timelines: [],
+    selections: [],
   }
   const context = vm.createContext({
     state,
     $,
     api,
     esc,
+    renderTimeline: (bottom) => calls.timelines.push(bottom),
+    isStuck: () => false,
+    selectSession: async (id) => {
+      calls.selections.push(id)
+      state.currentId = id
+      state.forms = [{ id: "pending", sessionID: id }]
+    },
     renderSessions: () => {
       calls.renderSessions += 1
     },
@@ -75,9 +88,9 @@ function harness(api = async () => ({})) {
   })
   vm.runInContext(source, context)
   const renderQuestions = context.renderQuestions
-  context.renderQuestions = () => {
+  context.renderQuestions = (...args) => {
     calls.renderQuestions += 1
-    return renderQuestions()
+    return renderQuestions(...args)
   }
   context.notifyBackground = (sessionID, body) => {
     calls.notifications.push([sessionID, body])

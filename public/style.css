@@ -164,6 +164,9 @@ body {
 }
 
 .workbar {
+  width: 100%;
+  border: 0;
+  padding: 0;
   position: fixed;
   top: 0;
   left: 0;
@@ -180,9 +183,19 @@ body {
 
 .workbar[data-state="waiting"] {
   background: var(--yellow);
+  cursor: pointer;
+}
+
+.workbar:focus-visible,
+.thinkbar:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
 }
 
 .thinkbar {
+  width: 100%;
+  border: 0;
+  padding: 0;
   position: fixed;
   top: var(--workbar-height);
   left: 0;
@@ -205,6 +218,7 @@ body {
 
 .thinkbar[data-state="waiting"] {
   background: var(--yellow);
+  cursor: pointer;
 }
 
 button {
@@ -738,6 +752,24 @@ html.side-dragging * {
   color: var(--yellow);
 }
 
+.session.waiting {
+  box-shadow: inset 3px 0 var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 12%, transparent);
+}
+
+.waiting-label {
+  color: var(--yellow);
+}
+
+.s-question {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--yellow);
+  color: var(--bg);
+  font-weight: 700;
+}
+
 .s-arrow {
   color: var(--faint);
 }
@@ -758,7 +790,7 @@ html.side-dragging * {
 
 .s-dot.waiting {
   background: var(--yellow);
-  animation: pulse 1.4s ease-in-out infinite;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--yellow) 25%, transparent);
 }
 
 .s-dot.unread {

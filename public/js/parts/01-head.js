@@ -69,6 +69,7 @@ const state = {
   modelTimer: null,
   limits: null,
   questions: new Set(),
+  questionRevision: 0,
   active: new Set(),
   busy: false,
   permissions: [],

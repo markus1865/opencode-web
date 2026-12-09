@@ -34,6 +34,7 @@ function harness() {
         dataset: {},
         value: "",
         scrollTop: 0,
+        setAttribute(name, value) { this[name] = value },
         focus() {},
         contains() {
           return false
@@ -517,6 +518,40 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
   assert.match(html, /aria-expanded="false"/)
   assert.doesNotMatch(html, /data-session="older-1"/)
   assert.equal(app.calls.renders, 1)
+})
+
+test("renderSessions promotes waiting older sessions above pinned and working sessions", () => {
+  const app = harness()
+  app.state.sessions = [
+    session("working", { time: { created: 50 } }),
+    session("pinned", { time: { created: 40 } }),
+    session("recent", { time: { created: 30 } }),
+    session("waiting", { time: { created: 1 } }),
+  ]
+  app.state.pins.add("pinned")
+  app.state.active = new Set(["working", "waiting"])
+  app.state.questions.add("waiting")
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /waiting-label[^>]*>needs answer</)
+  assert.match(html, /s-question[^>]*>answer needed</)
+  assert.ok(html.indexOf('data-session="waiting"') < html.indexOf('data-session="pinned"'))
+  assert.equal((html.match(/data-session="waiting"/g) || []).length, 1)
+})
+
+test("renderSessions promotes a collapsed parent whose child needs an answer", () => {
+  const app = harness()
+  app.state.sessions = [session("root"), session("child", { parentID: "root" })]
+  app.state.collapsedSessions.add("root")
+  app.state.active.add("root")
+  app.state.questions.add("child")
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /waiting-label[^>]*>needs answer</)
+  assert.match(html, /subagent needs answer/)
+  assert.match(html, /s-dot waiting/)
+  assert.doesNotMatch(html, /s-dot running/)
+  assert.doesNotMatch(html, /data-session="child"/)
 })
 
 test("renderSessions keeps pinned sessions above the other search results", () => {
