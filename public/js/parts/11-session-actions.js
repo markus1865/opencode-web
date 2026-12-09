@@ -40,6 +40,15 @@ function closeSessionMenu() {
   sessionMenuAnchor = null
 }
 
+async function copySessionID(sessionID) {
+  try {
+    await navigator.clipboard.writeText(sessionID)
+    toast("copied")
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
 function rememberDialogFocus(returnFocus = null) {
   const active = document.activeElement
   dialogReturnFocus =

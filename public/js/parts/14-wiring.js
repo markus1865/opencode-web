@@ -427,7 +427,8 @@ function wire() {
     const more = sessionID ? document.querySelector(`[data-more="${CSS.escape(sessionID)}"]`) : null
     closeSessionMenu()
     if (!sessionID) return
-    if (action.dataset.action === "pin") togglePin(sessionID)
+    if (action.dataset.action === "copy-id") copySessionID(sessionID)
+    else if (action.dataset.action === "pin") togglePin(sessionID)
     else if (action.dataset.action === "archive") setSessionArchived(sessionID, true)
     else if (action.dataset.action === "unarchive") setSessionArchived(sessionID, false)
     else if (action.dataset.action === "fork") forkSession(sessionID)
