@@ -111,6 +111,9 @@ const state = {
   agents: [],
   agentDirectory: null,
   agentLoadToken: 0,
+  awayMode: ["off", "safe", "risky"].includes(localStorage.getItem("ocweb.awayMode"))
+    ? localStorage.getItem("ocweb.awayMode")
+    : "off",
   olderCursor: null,
   loadingOlder: false,
   loadedOlder: false,

@@ -3399,6 +3399,40 @@ figure.img figcaption {
   color: var(--purple);
 }
 
+.away-mode-wrap {
+  position: relative;
+  display: flex;
+}
+
+.away-mode-pill[data-mode="safe"] {
+  color: var(--yellow);
+}
+
+.away-mode-pill[data-mode="risky"] {
+  color: var(--red);
+}
+
+.away-mode-menu {
+  width: 220px;
+}
+
+.away-mode-option {
+  display: grid;
+  gap: 2px;
+}
+
+.away-mode-detail,
+.away-mode-note {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.away-mode-note {
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+  padding: 6px 8px 3px;
+}
+
 .changes-pill {
   color: var(--muted);
 }

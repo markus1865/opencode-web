@@ -8,6 +8,14 @@ const source = fs.readFileSync(
   new URL("../public/js/parts/03-prompt-edit.js", import.meta.url),
   "utf8",
 )
+const composerSource = fs.readFileSync(
+  new URL("../public/js/parts/08-composer.js", import.meta.url),
+  "utf8",
+)
+const awayPromptSource = composerSource.slice(
+  composerSource.indexOf("const AWAY_PROMPT_INSTRUCTIONS ="),
+  composerSource.indexOf("function autoGrow()"),
+)
 
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const draft = (text = "Try again") => ({ messageID: "m1", text, files: [] })
@@ -56,6 +64,7 @@ function harness(handler = async () => ({})) {
     skillMentions: [],
     attachments: [],
     skills: [],
+    awayMode: "off",
   }
   const apiCalls = []
   const events = []
@@ -122,6 +131,7 @@ function harness(handler = async () => ({})) {
     setTimeout,
     clearTimeout,
   })
+  vm.runInContext(awayPromptSource, context)
   vm.runInContext(source, context)
   return {
     context,
@@ -176,6 +186,18 @@ test("runEdit resets the history, sends the prompt and clears the edit state", a
   assert.equal(app.calls.scroll, 1)
   assert.deepEqual(app.calls.reload, [200])
   assert.equal(app.$("#undo-bar").hidden, true)
+})
+
+test("runEdit applies the selected away mode to the edited prompt", async () => {
+  const app = harness()
+  app.state.awayMode = "risky"
+  app.state.messages = [{ id: "m1", type: "user" }]
+  app.state.edit = draft("Keep the change focused")
+  await app.run("runEdit()")
+
+  const prompt = app.apiCalls.find((call) => call.url.endsWith("/prompt"))
+  assert.match(prompt.body.text, /\[OpenCode Web risky away mode\]/)
+  assert.deepEqual(app.calls.remembered, ["Keep the change focused"])
 })
 
 test("runEdit reports a failed stage and keeps the run button enabled", async () => {

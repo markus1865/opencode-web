@@ -511,6 +511,7 @@ function updateHeader() {
     state.sessions.find((item) => item.id === state.currentId) ||
     (state.archivedSessions || []).find((item) => item.id === state.currentId)
   $("#session-dir").textContent = session?.location?.directory || ""
+  renderAwayMode()
   const model = currentModel()
   const pill = $("#model-pill")
   if (state.currentId) {

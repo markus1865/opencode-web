@@ -18,21 +18,25 @@ function pickerHarness() {
   }
   const $ = (selector) => {
     if (!nodes.has(selector)) nodes.set(selector, {
-      hidden: true, value: "", buttons: [], listeners: {},
+      hidden: true, value: "", buttons: [], listeners: {}, dataset: {},
       addEventListener(type, callback) { this.listeners[type] = callback },
+      setAttribute(name, value) { this[name] = value },
       focus() { document.activeElement = this },
       contains(node) { return node === this || this.buttons.includes(node) },
       querySelector(selector) { return selector === ".current" ? this.buttons.find((button) => button.current) : this.buttons[0] },
       querySelectorAll() { return this.buttons },
       set innerHTML(html) {
         this.html = html
-        this.buttons = [...html.matchAll(/<button class="([^"]*)" data-(agent|effort)="([^"]*)"/g)].map((match) => ({
-          current: match[1].includes("current"),
-          dataset: { [match[2]]: match[3] },
-          focus() { document.activeElement = this },
-          closest: (selector) => selector === "[hidden]" ? (this.hidden ? this : null) : null,
-          click: () => this.listeners.click({ target: { closest: () => ({ dataset: { [match[2]]: match[3] } }) } }),
-        }))
+        this.buttons = [...html.matchAll(/<button class="([^"]*)" data-(agent|effort|away-mode)="([^"]*)"/g)].map((match) => {
+          const key = match[2] === "away-mode" ? "awayMode" : match[2]
+          return {
+            current: match[1].includes("current"),
+            dataset: { [key]: match[3] },
+            focus() { document.activeElement = this },
+            closest: (selector) => selector === "[hidden]" ? (this.hidden ? this : null) : null,
+            click: () => this.listeners.click({ target: { closest: () => ({ dataset: { [key]: match[3] } }) } }),
+          }
+        })
       },
     })
     return nodes.get(selector)
@@ -41,12 +45,15 @@ function pickerHarness() {
     currentId: "session-1",
     sessions: [{ id: "session-1", agent: "plan", model: { providerID: "provider", id: "model", variant: "medium" } }],
     messages: [],
+    awayMode: "off",
     agents: [{ id: "build", name: "Build" }, { id: "plan", name: "Plan" }],
     modelList: [{ providerID: "provider", id: "model", variants: [{ id: "low" }, { id: "medium" }, { id: "high" }] }],
   }
   const calls = []
+  const saved = new Map()
   const context = vm.createContext({
     $, document, state, esc: escapeHtml, effortLabel, effortOptions, TABS_LIMIT: 9,
+    localStorage: { setItem: (key, value) => saved.set(key, value), getItem: (key) => saved.get(key) || null },
     currentSession: () => state.sessions.find((session) => session.id === state.currentId),
     currentModel: () => state.sessions.find((session) => session.id === state.currentId)?.model,
     modelVariants: () => state.modelList[0].variants,
@@ -69,7 +76,7 @@ function pickerHarness() {
     preventDefault() { this.prevented = true }, stopPropagation() { this.stopped = true }, ...extra,
   })
   return {
-    $, state, calls, document,
+    $, state, calls, document, saved,
     run: (code) => vm.runInContext(code, context),
     shortcut(key, modifiers = { altKey: true }) {
       const e = event(key, modifiers)
@@ -138,6 +145,60 @@ for (const [kind, key, selected, target] of [["agent", "a", "plan", "build"], ["
   })
 }
 
+test("Alt+Y opens the away-mode picker and arrow keys select a mode", () => {
+  const app = pickerHarness()
+  assert.equal(app.shortcut("y").prevented, true)
+  assert.equal(app.$("#away-mode-menu").hidden, false)
+  assert.equal(app.$("#away-mode-pill")["aria-expanded"], "true")
+  assert.equal(app.document.activeElement.dataset.awayMode, "off")
+  const buttons = app.$("#away-mode-menu").buttons
+  assert.deepEqual(buttons.map((button) => button.dataset.awayMode), ["off", "safe", "risky"])
+  assert.match(app.$("#away-mode-menu").html, /Permissions and OpenCode forms still need you/)
+  app.menuKey("away-mode", "ArrowDown")
+  assert.equal(app.document.activeElement.dataset.awayMode, "safe")
+  app.menuKey("away-mode", "End")
+  assert.equal(app.document.activeElement.dataset.awayMode, "risky")
+  app.menuKey("away-mode", "Home")
+  app.menuKey("away-mode", "ArrowDown")
+  app.menuKey("away-mode", "Enter")
+  assert.equal(app.state.awayMode, "safe")
+  assert.equal(app.saved.get("ocweb.awayMode"), "safe")
+  assert.equal(app.$("#away-mode-pill").textContent, "away: safe")
+  assert.equal(app.$("#away-mode-menu").hidden, true)
+  assert.equal(app.$("#away-mode-pill")["aria-expanded"], "false")
+  assert.equal(app.document.activeElement, app.$("#away-mode-pill"))
+  assert.equal(app.calls.length, 0)
+})
+
+test("Alt+Shift+Y cycles off, safe, risky, and back to off", () => {
+  const app = pickerHarness()
+  for (const mode of ["safe", "risky", "off"]) {
+    assert.equal(app.shortcut("y", { altKey: true, shiftKey: true }).prevented, true)
+    assert.equal(app.state.awayMode, mode)
+    assert.equal(app.$("#away-mode-pill").textContent, `away: ${mode}`)
+  }
+  assert.equal(app.$("#away-mode-menu").hidden, true)
+})
+
+test("physical Alt+Shift+Y cycles when the keyboard reports a different character", () => {
+  const app = pickerHarness()
+  const event = app.shortcut("Dead", { altKey: true, shiftKey: true, code: "KeyY" })
+  assert.equal(event.prevented, true)
+  assert.equal(app.state.awayMode, "safe")
+})
+
+test("away mode picker Escape closes and restores focus without changing the mode", () => {
+  const app = pickerHarness()
+  app.shortcut("y")
+  app.menuKey("away-mode", "ArrowDown")
+  const escape = app.menuKey("away-mode", "Escape")
+  assert.equal(escape.prevented, true)
+  assert.equal(escape.stopped, true)
+  assert.equal(app.state.awayMode, "off")
+  assert.equal(app.$("#away-mode-menu").hidden, true)
+  assert.equal(app.document.activeElement, app.$("#away-mode-pill"))
+})
+
 test("picker shortcuts require Alt and an active session; unsupported effort does not open", () => {
   const app = pickerHarness()
   for (const key of ["a", "e"]) assert.equal(app.shortcut(key, {}).prevented, false)
@@ -174,11 +235,14 @@ test("picker shortcuts are discoverable in help, pill titles, and the README", (
   const app = composeApp(publicDir)
   const html = composeIndex(publicDir)
   assert.match(app, /combo: "Alt A", action: "Open the agent picker"/)
+  assert.match(app, /combo: "Alt Y", action: "Open the away-mode picker"/)
+  assert.match(app, /combo: "Alt Shift Y", action: "Cycle away mode"/)
   assert.match(app, /combo: "Alt E", action: "Open the effort picker"/)
   assert.match(app, /combo: "Alt M", action: "Select the model"/)
   assert.doesNotMatch(app, /combo: "Ctrl M", action: "Select the model"/)
   assert.match(app, /effort.title = "Select reasoning effort \(Alt\+E\)"/)
   assert.match(html, /id="agent-pill"[^>]*title="Select agent \(Alt\+A\)"/)
+  assert.match(html, /id="away-mode-pill"[^>]*title="Away mode \(Alt\+Y\)"/)
   assert.match(html, /id="effort-pill"[^>]*title="Select reasoning effort \(Alt\+E\)"/)
   assert.doesNotMatch(app + html, /Cycle the (agent|effort)|Alt\+A cycles/)
   const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8")

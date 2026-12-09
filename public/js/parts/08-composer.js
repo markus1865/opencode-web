@@ -1,6 +1,24 @@
 /* --------------------------------- composer -------------------------------- */
 
 const FILE_LIMIT = config.maxAttachmentBytes
+const AWAY_PROMPT_INSTRUCTIONS = {
+  safe: "Work independently. Make conservative, reversible choices within the requested scope. Do not ask routine follow-up questions; state assumptions in your final summary. Do not perform destructive or external actions, expose secrets, or change scope. If safe progress requires one of those actions or a decision with significant impact, stop and ask.",
+  risky: "Work independently and prioritize completing the requested task. Make reasonable assumptions and take broader reversible actions within the requested scope; state assumptions in your final summary. You may change project files and run relevant local checks. Do not perform destructive or external actions, expose secrets, change scope, or bypass OpenCode permissions. If a necessary action needs permission or a formal answer, stop and wait.",
+}
+
+function promptWithAwayMode(text) {
+  let prompt = String(text ?? "")
+  for (const [mode, instruction] of Object.entries(AWAY_PROMPT_INSTRUCTIONS)) {
+    const suffix = `\n\n[OpenCode Web ${mode} away mode]\n${instruction}`
+    if (prompt.endsWith(suffix)) {
+      prompt = prompt.slice(0, -suffix.length)
+      break
+    }
+  }
+  const instruction = AWAY_PROMPT_INSTRUCTIONS[state.awayMode]
+  if (!instruction || !prompt.trim()) return prompt
+  return `${prompt}\n\n[OpenCode Web ${state.awayMode} away mode]\n${instruction}`
+}
 
 function autoGrow() {
   const input = $("#input")
@@ -240,7 +258,7 @@ async function send(delivery = "steer") {
   try {
     if (!state.currentId) await createSession()
     if (state.revert) await commitRevert()
-    const payload = { text }
+    const payload = { text: promptWithAwayMode(text) }
     if (delivery === "queue") payload.delivery = "queue"
     const files = [
       ...state.attachments.map((file) => ({ uri: file.uri, name: file.name })),

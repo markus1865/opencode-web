@@ -153,6 +153,11 @@ function closeTopOverlay() {
       return true
     },
     () => {
+      if ($("#away-mode-menu").hidden) return false
+      closeAwayModeMenu()
+      return true
+    },
+    () => {
       if ($("#agent-menu").hidden) return false
       closeAgentMenu()
       return true
@@ -399,6 +404,24 @@ function wire() {
   )
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".agent-wrap")) closeAgentMenu()
+  })
+
+  $("#away-mode-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleAwayModeMenu()
+  })
+  $("#away-mode-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-away-mode]")
+    if (item) selectAwayMode(item.dataset.awayMode)
+  })
+  $("#away-mode-menu").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      closeAwayModeMenu()
+      $("#away-mode-pill").focus()
+    }),
+  )
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".away-mode-wrap")) closeAwayModeMenu()
   })
 
   $("#changes-pill").addEventListener("click", openDiff)
@@ -731,6 +754,11 @@ function wire() {
       startDirEdit()
       return
     }
+    if (event.altKey && event.shiftKey && !mod && !event.isComposing && (key === "y" || event.code === "KeyY")) {
+      event.preventDefault()
+      cycleAwayMode()
+      return
+    }
     if (mod && key === "p") {
       event.preventDefault()
       toggleKeys()
@@ -864,6 +892,11 @@ function wire() {
     if (event.altKey && !mod && !event.isComposing && (key === "e" || event.code === "KeyE")) {
       event.preventDefault()
       openEffortMenu()
+      return
+    }
+    if (event.altKey && !mod && !event.isComposing && (key === "y" || event.code === "KeyY")) {
+      event.preventDefault()
+      toggleAwayModeMenu()
       return
     }
     if (event.altKey && key === "a") {

@@ -49,6 +49,7 @@ function harness(handler = async () => ({})) {
     lastModel: null,
     lastUser: null,
     query: "",
+    awayMode: "off",
   }
   const calls = {
     api: [],
@@ -192,6 +193,32 @@ test("send posts the exact text, attachments, mentions and skills", async () => 
   assert.deepEqual(app.calls.mentions, ["Fix @app.js and @release"])
   assert.deepEqual(app.calls.skills, ["Fix @app.js and @release"])
   assert.equal("delivery" in app.calls.api[0].body, false)
+})
+
+test("away modes add distinct guidance to sent prompts without changing prompt history", async () => {
+  for (const mode of ["safe", "risky"]) {
+    const app = harness()
+    app.state.awayMode = mode
+    app.$("#input").value = "Review the code"
+    await app.run("send()")
+
+    assert.match(app.calls.api[0].body.text, new RegExp(`\\[OpenCode Web ${mode} away mode\\]`))
+    assert.notEqual(app.calls.api[0].body.text, "Review the code")
+    assert.deepEqual(app.calls.remembered, ["Review the code"])
+  }
+})
+
+test("away guidance is not duplicated when an away prompt is edited or mode is turned off", () => {
+  const app = harness()
+  const original = "Fix the issue"
+  app.state.awayMode = "safe"
+  const safe = app.run(`promptWithAwayMode(${JSON.stringify(original)})`)
+  app.state.awayMode = "risky"
+  const risky = app.run(`promptWithAwayMode(${JSON.stringify(safe)})`)
+  assert.equal((risky.match(/\[OpenCode Web/g) || []).length, 1)
+  assert.match(risky, /risky away mode/)
+  app.state.awayMode = "off"
+  assert.equal(app.run(`promptWithAwayMode(${JSON.stringify(risky)})`), original)
 })
 
 test("send commits a staged revert before it posts the prompt", async () => {

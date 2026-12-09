@@ -299,6 +299,81 @@ async function selectAgent(agentID) {
   }
 }
 
+/* ------------------------------- away modes -------------------------------- */
+
+const AWAY_MODES = ["off", "safe", "risky"]
+const AWAY_MODE_DETAILS = {
+  off: "No extra prompt guidance.",
+  safe: "Conservative choices within the request.",
+  risky: "Broader reversible changes within the request.",
+}
+
+function renderAwayMode() {
+  const pill = $("#away-mode-pill")
+  const mode = AWAY_MODES.includes(state.awayMode) ? state.awayMode : "off"
+  pill.textContent = `away: ${mode}`
+  pill.dataset.mode = mode
+  pill.title = `Away mode: ${mode}. Prompt guidance only; OpenCode permissions and questions still apply. (Alt+Y)`
+}
+
+function renderAwayModeMenu() {
+  const menu = $("#away-mode-menu")
+  const focusedMode = menu.contains(document.activeElement) ? document.activeElement?.dataset?.awayMode : null
+  menu.innerHTML = AWAY_MODES.map(
+    (mode) => `<button class="effort-item ${mode === state.awayMode ? "current" : ""}" data-away-mode="${mode}" aria-pressed="${mode === state.awayMode}" title="${esc(
+      AWAY_MODE_DETAILS[mode],
+    )}">
+      <span class="effort-check">${mode === state.awayMode ? "✓" : ""}</span>
+      <span class="away-mode-option">
+        <span>${mode === "off" ? "off" : `${mode} away`}</span>
+        <span class="away-mode-detail">${esc(AWAY_MODE_DETAILS[mode])}</span>
+      </span>
+    </button>`,
+  ).join("") + `<div class="away-mode-note">Permissions and OpenCode forms still need you.</div>`
+  if (focusedMode) {
+    const focused = [...menu.querySelectorAll("[data-away-mode]")].find((button) => button.dataset.awayMode === focusedMode)
+    const target = focused || menu.querySelector(".current") || menu.querySelector("button")
+    target?.focus()
+  }
+}
+
+function openAwayModeMenu() {
+  closeAgentMenu()
+  closeModelMenu()
+  closeEffortMenu()
+  renderAwayModeMenu()
+  const menu = $("#away-mode-menu")
+  menu.hidden = false
+  $("#away-mode-pill").setAttribute("aria-expanded", "true")
+  menu.querySelector(".current")?.focus()
+}
+
+function closeAwayModeMenu() {
+  const menu = $("#away-mode-menu")
+  if (menu.contains(document.activeElement)) $("#away-mode-pill").focus()
+  menu.hidden = true
+  $("#away-mode-pill").setAttribute("aria-expanded", "false")
+}
+
+function toggleAwayModeMenu() {
+  if ($("#away-mode-menu").hidden) openAwayModeMenu()
+  else closeAwayModeMenu()
+}
+
+function selectAwayMode(mode) {
+  if (!AWAY_MODES.includes(mode)) return
+  state.awayMode = mode
+  localStorage.setItem("ocweb.awayMode", mode)
+  renderAwayMode()
+  closeAwayModeMenu()
+  toast(`Away mode: ${mode}`)
+}
+
+function cycleAwayMode() {
+  const current = AWAY_MODES.indexOf(state.awayMode)
+  selectAwayMode(AWAY_MODES[(current + 1) % AWAY_MODES.length])
+}
+
 /* ------------------------------- fork, compact ------------------------------ */
 
 async function forkSession(sessionID, before = null) {

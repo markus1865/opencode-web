@@ -482,6 +482,8 @@ const HOTKEYS = [
   { combo: "Alt E", action: "Open the effort picker", group: "model" },
   { combo: "Alt Shift E", action: "Open the effort picker (browser menu alternative)", group: "model" },
   { combo: "Alt A", action: "Open the agent picker", group: "model" },
+  { combo: "Alt Y", action: "Open the away-mode picker", group: "model" },
+  { combo: "Alt Shift Y", action: "Cycle away mode", group: "model" },
   { combo: "Alt D", action: "Show the changed files", group: "session" },
   { combo: "Alt P", action: "Focus the prompt", group: "prompt" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },

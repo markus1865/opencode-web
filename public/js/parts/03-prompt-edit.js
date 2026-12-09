@@ -81,7 +81,7 @@ async function runEdit() {
   try {
     await api(`/api/session/${sessionID}/prompt`, {
       method: "POST",
-      body: JSON.stringify(promptPayload(draft, draft.text, state.skills)),
+      body: JSON.stringify(promptPayload(draft, promptWithAwayMode(draft.text), state.skills)),
     })
   } catch (error) {
     state.editRunning = false
