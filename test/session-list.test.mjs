@@ -2,13 +2,23 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
-import { ago, contextMeter, escapeHtml, promptTime, sortByPrompted } from "../public/lib.js"
+import {
+  ago,
+  contextMeter,
+  escapeHtml,
+  promptTime,
+  sortByPrompted,
+  thinkbarState,
+  workbarState,
+} from "../public/lib.js"
 
 const part = fs.readFileSync(new URL("../public/js/parts/04-sessions.js", import.meta.url), "utf8")
 const listStart = part.indexOf("function visibleSessions()")
 const listEnd = part.indexOf("function updateHeader()")
 const usageStart = part.indexOf("function usageParts()")
 const usageEnd = part.indexOf("function updateStatus()")
+const workbarStart = part.indexOf("function updateWorkbar()")
+const workbarEnd = part.indexOf("function setBusy(")
 
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const ids = (sessions) => plain(sessions).map((session) => session.id)
@@ -21,6 +31,7 @@ function harness() {
       nodes.set(selector, {
         hidden: true,
         innerHTML: "",
+        dataset: {},
         value: "",
         scrollTop: 0,
         focus() {},
@@ -49,6 +60,8 @@ function harness() {
     unread: new Set(),
     active: new Set(),
     questions: new Set(),
+    permissions: [],
+    forms: [],
     currentId: null,
     collapsedSessions: new Set(),
     selectedSessions: new Set(),
@@ -68,6 +81,8 @@ function harness() {
     promptTime,
     sortByPrompted,
     contextMeter,
+    thinkbarState,
+    workbarState,
     renderTabs() {
       calls.renders += 1
     },
@@ -103,8 +118,10 @@ function harness() {
   })
   assert.ok(listStart >= 0 && listEnd > listStart, "session list source exists")
   assert.ok(usageStart >= 0 && usageEnd > usageStart, "usage source exists")
+  assert.ok(workbarStart >= 0 && workbarEnd > workbarStart, "workbar source exists")
   vm.runInContext(part.slice(listStart, listEnd), context)
   vm.runInContext(part.slice(usageStart, usageEnd), context)
+  vm.runInContext(part.slice(workbarStart, workbarEnd), context)
   return { context, state, $, calls, timers, cleared, run: (code) => vm.runInContext(code, context) }
 }
 
@@ -691,6 +708,18 @@ test("recentRootIds skips pinned sessions and stops at the recent limit", () => 
   ]
   app.state.pins = new Set(["pinned"])
   assert.deepEqual([...app.run("recentRootIds()")], ["first", "second"])
+})
+
+test("updateWorkbar lets an open permission or form override active sessions", () => {
+  const app = harness()
+  app.state.active.add("busy-session")
+  for (const question of ["permissions", "forms"]) {
+    app.state[question] = [{ id: "open-question" }]
+    app.run("updateWorkbar()")
+    assert.equal(app.$("#workbar").dataset.state, "waiting", question)
+    assert.equal(app.$("#thinkbar").dataset.state, "waiting", question)
+    app.state[question] = []
+  }
 })
 
 test("usageParts shows tones and reset times", () => {

@@ -556,7 +556,8 @@ let frame = 0
 function updateWorkbar() {
   const bar = $("#workbar")
   if (!bar) return
-  const waiting = state.questions.size > 0
+  const waiting =
+    state.questions.size > 0 || state.permissions.length > 0 || state.forms.length > 0
   bar.dataset.state = workbarState(state.active.size, waiting)
   const thinkbar = $("#thinkbar")
   if (thinkbar) thinkbar.dataset.state = thinkbarState(state.busy, waiting)
