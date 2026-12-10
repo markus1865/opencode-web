@@ -14,7 +14,7 @@ function harness() {
   const state = {
     currentId: "a", questions: new Set(), questionRevision: 0,
     permissions: [], forms: [], formAnswers: {}, formCustom: {},
-    messages: [], active: new Set(["a", "b"]), busy: true,
+    messages: [], active: new Set(["a", "b"]), busy: true, sessions: [], archivedSessions: [],
   }
   const nodes = new Map()
   const $ = (selector) => {
@@ -33,6 +33,9 @@ function harness() {
     renderTimeline(bottom) { calls.renders.push(bottom) }, isStuck: () => false,
     notifyBackground() {},
     selectSession: async (id) => { calls.selections.push(id); state.currentId = id },
+    allLoadedSessions: () => [...state.sessions, ...(state.archivedSessions || [])],
+    locationQuery: (directory) =>
+      directory ? `?location%5Bdirectory%5D=${encodeURIComponent(directory)}` : "",
   })
   vm.runInContext(events, context)
   context.notifyBackground = () => {}
@@ -189,4 +192,62 @@ test("both activity bars are keyboard-accessible buttons wired to question navig
     await handlers.get(`#${id}:click`)()
   }
   assert.deepEqual(app.calls.selections, ["b", "b"])
+})
+
+test("question snapshots query every session directory so other projects keep their indicator", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "a", location: { directory: "/one" } },
+    { id: "b", location: { directory: "/two" } },
+    { id: "c", location: { directory: "/two" } },
+  ]
+  app.state.questions = new Set(["b"])
+  const loading = app.context.loadQuestions()
+  assert.equal(app.pending.length, 4, "permissions and forms for each of the two directories")
+  const urls = app.pending.map((request) => decodeURIComponent(request.url))
+  assert.ok(urls.some((url) => url.startsWith("/api/form") && url.includes("/one")))
+  assert.ok(urls.some((url) => url.startsWith("/api/permission/request") && url.includes("/two")))
+  for (const request of app.pending) {
+    const two = decodeURIComponent(request.url).includes("/two")
+    const isForm = request.url.startsWith("/api/form")
+    request.resolve({ data: two && isForm ? [form("f9", "b")] : [] })
+  }
+  await loading
+  assert.equal(app.state.questions.has("b"), true)
+  assertWaiting(app)
+})
+
+test("a failing directory keeps its known questions and a pending-only filter drops answered forms", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "a", location: { directory: "/one" } },
+    { id: "b", location: { directory: "/two" } },
+  ]
+  app.state.questions = new Set(["a", "b"])
+  const loading = app.context.loadQuestions()
+  for (const request of app.pending) {
+    const one = decodeURIComponent(request.url).includes("/one")
+    if (one) request.reject(new Error("offline"))
+    else request.resolve({ data: request.url.startsWith("/api/form") ? [{ ...form("f1", "b"), state: { status: "replied" } }] : [] })
+  }
+  await loading
+  assert.equal(app.state.questions.has("a"), true, "failed directory is kept")
+  assert.equal(app.state.questions.has("b"), false, "answered form is not pending")
+})
+
+test("a chosen model survives a session fetch that started before the switch", () => {
+  const app = harness()
+  vm.runInContext(read("01-head.js").slice(read("01-head.js").indexOf("function sameModel("), read("01-head.js").indexOf("function modelEntry(")), app.context)
+  app.state.modelOverrides = new Map()
+  app.state.sessions = [{ id: "a", model: { id: "old", providerID: "p", variant: "default" } }]
+  const ref = { id: "new", providerID: "p" }
+  app.context.setModelOverride("a", ref)
+  assert.equal(app.context.currentModel().id, "new")
+  app.state.sessions = [{ id: "a", model: { id: "old", providerID: "p", variant: "default" } }]
+  app.context.reconcileModelOverrides(app.state.sessions)
+  assert.equal(app.context.currentModel().id, "new", "a stale server answer does not revert the display")
+  app.state.sessions = [{ id: "a", model: { id: "new", providerID: "p", variant: "default" } }]
+  app.context.reconcileModelOverrides(app.state.sessions)
+  assert.equal(app.state.modelOverrides.size, 0, "cleared once the server reports the choice")
+  assert.equal(app.context.currentModel().id, "new")
 })

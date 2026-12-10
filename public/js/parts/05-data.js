@@ -49,6 +49,7 @@ async function loadSessions(select = true) {
   try {
     const body = await api("/api/session?limit=100&order=desc&archived=false")
     state.sessions = body.data || []
+    reconcileModelOverrides(state.sessions)
     try {
       const archived = await api("/api/session?limit=100&order=desc&archived=true")
       state.archivedSessions = archived.data || []
@@ -176,12 +177,40 @@ async function loadSkills(directory = currentSession()?.location?.directory || s
 async function loadQuestions() {
   const revision = state.questionRevision || 0
   try {
-    const [permissions, forms] = await Promise.all([api("/api/permission/request"), api("/api/form")])
+    // The server scopes these lists to one directory, so ask for every directory with a session.
+    const known = allLoadedSessions()
+    const directories = [...new Set(known.map((session) => session.location?.directory).filter(Boolean))]
+    if (!directories.length) directories.push("")
+    const results = await Promise.all(
+      directories.map(async (directory) => {
+        try {
+          const query = locationQuery(directory)
+          const [permissions, forms] = await Promise.all([
+            api(`/api/permission/request${query}`),
+            api(`/api/form${query}`),
+          ])
+          return { directory, permissions: permissions.data || [], forms: forms.data || [] }
+        } catch {
+          return { directory, failed: true }
+        }
+      }),
+    )
     // A newer event is more authoritative than an in-flight snapshot.
     if (revision !== (state.questionRevision || 0)) return
-    const questions = new Set((permissions.data || []).map((request) => request.sessionID))
-    for (const form of forms.data || []) {
-      if (form.sessionID) questions.add(form.sessionID)
+    if (results.every((result) => result.failed)) return
+    const questions = new Set()
+    for (const result of results) {
+      if (result.failed) continue
+      for (const request of result.permissions) if (request.sessionID) questions.add(request.sessionID)
+      for (const form of result.forms) {
+        if (form.sessionID && (!form.state || form.state.status === "pending")) questions.add(form.sessionID)
+      }
+    }
+    // A failed directory keeps its last known questions.
+    const failed = new Set(results.filter((result) => result.failed).map((result) => result.directory))
+    for (const id of state.questions) {
+      const session = known.find((item) => item.id === id)
+      if (session && failed.has(session.location?.directory)) questions.add(id)
     }
     if (state.currentId && (state.permissions.length || state.forms.length)) questions.add(state.currentId)
     // Keep event arrival order so the workbar can jump to the latest pending session.
@@ -429,6 +458,7 @@ async function refreshSession(sessionID) {
     const fresh = body.data || body
     const index = state.sessions.findIndex((item) => item.id === sessionID)
     if (index !== -1 && fresh?.id) state.sessions[index] = { ...state.sessions[index], ...fresh }
+    if (fresh?.id) reconcileModelOverrides([fresh])
     if (sessionID === state.currentId) {
       if (fresh?.id && fresh.location?.directory !== state.agentDirectory) {
         await loadAgents(fresh.location?.directory)

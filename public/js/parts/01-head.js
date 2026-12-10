@@ -69,6 +69,7 @@ const state = {
   modelTimer: null,
   limits: null,
   questions: new Set(),
+  modelOverrides: new Map(),
   questionRevision: 0,
   active: new Set(),
   busy: false,
@@ -134,8 +135,39 @@ function modelName(model) {
   return state.models.get(key) || key
 }
 
+function sameModel(a, b) {
+  return (
+    a?.id === b?.id &&
+    a?.providerID === b?.providerID &&
+    (a?.variant || "default") === (b?.variant || "default")
+  )
+}
+
+function setModelOverride(sessionID, ref) {
+  if (!sessionID) return
+  const session = state.sessions.find((item) => item.id === sessionID)
+  if (session) session.model = ref
+  state.modelOverrides.set(sessionID, { ref, at: Date.now() })
+}
+
+// A session fetch that started before the switch can return the old model. Keep the
+// chosen model until the server reports it, and give up after a while.
+function reconcileModelOverrides(sessions) {
+  for (const session of sessions || []) {
+    const override = state.modelOverrides.get(session?.id)
+    if (!override) continue
+    if (sameModel(session.model, override.ref) || Date.now() - override.at > 15000) {
+      state.modelOverrides.delete(session.id)
+    }
+  }
+}
+
 function currentModel() {
-  const session = state.sessions.find((item) => item.id === state.currentId)
+  const override = state.modelOverrides?.get(state.currentId)
+  if (override) return override.ref
+  const session =
+    state.sessions.find((item) => item.id === state.currentId) ||
+    (state.archivedSessions || []).find((item) => item.id === state.currentId)
   if (session?.model) return session.model
   const last = [...state.messages].reverse().find((message) => message.type === "assistant" && message.model)
   return last?.model || null

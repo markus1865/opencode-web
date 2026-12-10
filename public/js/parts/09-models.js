@@ -135,8 +135,7 @@ async function selectModel(providerID, id) {
       method: "POST",
       body: JSON.stringify({ model: ref }),
     })
-    const session = state.sessions.find((item) => item.id === state.currentId)
-    if (session) session.model = ref
+    setModelOverride(state.currentId, ref)
     rememberModel(ref)
     updateHeader()
     updateStatus()
@@ -213,8 +212,7 @@ async function selectEffort(variant) {
       method: "POST",
       body: JSON.stringify({ model: ref }),
     })
-    const session = state.sessions.find((item) => item.id === state.currentId)
-    if (session) session.model = ref
+    setModelOverride(state.currentId, ref)
     rememberModel(ref)
     updateHeader()
     closeEffortMenu()

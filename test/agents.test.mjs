@@ -31,7 +31,7 @@ function harness(api = async () => ({ data: [] })) {
   const context = vm.createContext({
     state, $, api, URLSearchParams, esc: escapeHtml, titleCase, document: { activeElement: null },
     currentSession() { return state.sessions.find((session) => session.id === state.currentId) },
-    currentModel() { return null }, modelVariants() { return [] },
+    currentModel() { return null }, modelVariants() { return [] }, reconcileModelOverrides() {},
     closeModelMenu() {}, closeEffortMenu() {},
     renderUndo() {}, renderTabs() {}, updateStatus() {}, scheduleSessions() {},
     toast(message) { toasts.push(message) }, clearTimeout, setTimeout,
