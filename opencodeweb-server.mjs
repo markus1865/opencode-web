@@ -7,6 +7,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
+import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -378,7 +379,7 @@ function serveLocalFile(req, res, pagesDir) {
   })
 }
 
-function proxy(req, res, upstream, auth) {
+function proxy(req, res, upstream, auth, bodyOverride) {
   const target = new URL(req.url, upstream)
   if (target.origin !== upstream.origin) return send(res, 400, "bad target")
   if (req.url.startsWith("/api/event")) {
@@ -398,6 +399,9 @@ function proxy(req, res, upstream, auth) {
     }
     out["x-accel-buffering"] = "no"
     res.writeHead(upstreamRes.statusCode || 502, out)
+    // A reset upstream does not end the pipe, so an event stream would stay open without events.
+    upstreamRes.on("error", () => res.destroy())
+    upstreamRes.on("aborted", () => res.destroy())
     upstreamRes.pipe(res)
   })
 
@@ -413,10 +417,296 @@ function proxy(req, res, upstream, auth) {
   })
 
   if (req.method === "GET" || req.method === "HEAD") upstreamReq.end()
-  else req.pipe(upstreamReq)
+  else if (bodyOverride !== undefined) {
+    upstreamReq.setHeader("content-length", Buffer.byteLength(bodyOverride))
+    upstreamReq.end(bodyOverride)
+  } else req.pipe(upstreamReq)
 }
 
-function handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile }) {
+const MAX_BODY = 40 * 1024 * 1024
+
+async function readBody(req) {
+  let body = ""
+  for await (const chunk of req) {
+    body += chunk
+    if (body.length > MAX_BODY) throw Object.assign(new Error("Request too large"), { status: 413 })
+  }
+  return body
+}
+
+function sameOrigin(req) {
+  if (!req.headers.origin) return true
+  try {
+    return new URL(req.headers.origin).host === req.headers.host
+  } catch {
+    return false
+  }
+}
+
+// Only the path and query come from the request. A request target such as
+// "//host/api/session" must not move the request, with the password, to another host.
+function upstreamTarget(req, upstream) {
+  const url = new URL(req.url, "http://localhost")
+  return new URL(url.pathname + url.search, upstream)
+}
+
+function upstreamJson(req, upstream, auth) {
+  return new Promise((resolve, reject) => {
+    const target = upstreamTarget(req, upstream)
+    const headers = { accept: "application/json" }
+    if (auth) headers.authorization = auth
+    const request = http.request(target, { method: "GET", headers }, (response) => {
+      let text = ""
+      response.setEncoding("utf8")
+      response.on("data", (chunk) => {
+        text += chunk
+      })
+      response.on("end", () => {
+        try {
+          resolve({ status: response.statusCode, json: JSON.parse(text) })
+        } catch (error) {
+          reject(error)
+        }
+      })
+    })
+    request.setTimeout(10_000, () => request.destroy(new Error("upstream timeout")))
+    request.on("error", reject)
+    request.end()
+  })
+}
+
+// An OpenCode failure must not hide the Copilot sessions, so a failed fetch gives an empty body.
+async function upstreamOrEmpty(req, upstream, auth, empty) {
+  try {
+    const result = await upstreamJson(req, upstream, auth)
+    if (result.status === 200 && result.json && typeof result.json === "object") return result.json
+  } catch {
+    /* OpenCode is not reachable */
+  }
+  return empty
+}
+
+const COPILOT_WAIT = 1500
+const LATE = Symbol("late")
+
+// Copilot can need a few seconds to start. OpenCode data must not wait for it, so a slow
+// answer is replaced by the fallback and an event tells the browser to ask again.
+async function withinCopilotWait(promise, fallback, onLate) {
+  let timer
+  const slow = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(LATE), COPILOT_WAIT)
+  })
+  const value = await Promise.race([promise.catch(() => fallback), slow])
+  clearTimeout(timer)
+  if (value !== LATE) return value
+  promise.then(onLate, () => {})
+  return fallback
+}
+
+function sortedByPrompt(list) {
+  return list.sort((a, b) => (b.time?.busy || b.time?.created || 0) - (a.time?.busy || a.time?.created || 0))
+}
+
+function mergedEvents(req, res, { upstream, auth, copilot }) {
+  req.setTimeout(0)
+  res.setTimeout(0)
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+    "x-accel-buffering": "no",
+  })
+  const write = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`)
+  const onEvent = (event) => write(event)
+  copilot.on("event", onEvent)
+  let upstreamReq
+  let retry
+  let closed = false
+  let down = false
+  const cleanup = () => {
+    closed = true
+    copilot.off("event", onEvent)
+    clearTimeout(retry)
+    upstreamReq?.destroy()
+  }
+  res.on("close", cleanup)
+  const headers = {}
+  for (const name of FORWARD_REQUEST) if (req.headers[name]) headers[name] = req.headers[name]
+  if (auth) headers.authorization = auth
+  // While OpenCode is down, the stream stays open for Copilot events and tries OpenCode
+  // again. The browser shows OpenCode as disconnected until OpenCode sends server.connected.
+  const unavailable = () => {
+    if (closed) return
+    if (!down) write({ type: "opencode.disconnected", data: {} })
+    down = true
+    retry = setTimeout(connectUpstream, 5000)
+  }
+  const connectUpstream = () => {
+    if (closed) return
+    upstreamReq = http.request(new URL("/api/event", upstream), { method: "GET", headers }, (upstreamRes) => {
+      if (upstreamRes.statusCode !== 200) {
+        upstreamRes.resume()
+        unavailable()
+        return
+      }
+      down = false
+      pipeUpstreamEvents(upstreamRes, res, unavailable)
+    })
+    upstreamReq.on("error", unavailable)
+    upstreamReq.end()
+  }
+  connectUpstream()
+}
+
+function pipeUpstreamEvents(upstreamRes, res, onLost) {
+  let buffer = ""
+  let lost = false
+  const lose = () => {
+    if (lost) return
+    lost = true
+    onLost()
+  }
+  upstreamRes.setEncoding("utf8")
+  upstreamRes.on("data", (chunk) => {
+    buffer += chunk
+    const end = buffer.lastIndexOf("\n\n")
+    if (end === -1) return
+    res.write(buffer.slice(0, end + 2))
+    buffer = buffer.slice(end + 2)
+  })
+  upstreamRes.on("error", lose)
+  upstreamRes.on("close", lose)
+}
+
+async function handleBackends(res, copilot) {
+  if (!copilot) {
+    return sendJson(res, 200, { backends: [{ id: "opencode" }], copilot: { available: false } })
+  }
+  const status = await copilot.status()
+  sendJson(res, 200, {
+    backends: [{ id: "opencode" }, { id: "copilot", available: !status.error, connected: status.connected }],
+    copilot: { available: !status.error, connected: status.connected, error: status.error },
+  })
+}
+
+// Returns true when the request belongs to the Copilot adapter or needs data from both backends.
+async function handleMerged(req, res, { upstream, auth, copilot }) {
+  const url = new URL(req.url, "http://localhost")
+  const pathname = url.pathname
+  const query = Object.fromEntries(url.searchParams)
+  if (pathname === "/web/backends") {
+    await handleBackends(res, copilot)
+    return true
+  }
+  if (!copilot || !pathname.startsWith("/api/")) return false
+  if (pathname === "/api/event" && req.method === "GET") {
+    mergedEvents(req, res, { upstream, auth, copilot })
+    return true
+  }
+  if (pathname === "/api/session/active" && req.method === "GET") {
+    const body = await upstreamOrEmpty(req, upstream, auth, { data: {} })
+    body.data = { ...(body.data || {}), ...copilot.activeSessions() }
+    sendJson(res, 200, body)
+    return true
+  }
+  if (pathname === "/api/session" && req.method === "GET") {
+    const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })
+    const extra = await withinCopilotWait(copilot.listSessions(query), [], () =>
+      copilot.emit("event", { type: "copilot.sessions.updated", data: {} }),
+    )
+    const limit = Number(query.limit)
+    const merged = sortedByPrompt([...(body.data || []), ...extra])
+    body.data = Number.isInteger(limit) && limit > 0 ? merged.slice(0, limit) : merged
+    sendJson(res, 200, body)
+    return true
+  }
+  if (pathname === "/api/model" && req.method === "GET") {
+    const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })
+    const extra = await withinCopilotWait(copilot.models(), [], () =>
+      copilot.emit("event", { type: "model.updated", data: {} }),
+    )
+    const list = Array.isArray(body.data) ? body.data : Array.isArray(body) ? body : []
+    sendJson(res, 200, { ...(Array.isArray(body) ? {} : body), data: [...list, ...extra] })
+    return true
+  }
+  if (pathname === "/api/permission/request" && req.method === "GET") {
+    const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })
+    const directory = query["location[directory]"]
+    const extra = copilot
+      .pendingPermissions()
+      .filter((item) => !directory || item.location?.directory === directory)
+    body.data = [...(body.data || []), ...extra]
+    sendJson(res, 200, body)
+    return true
+  }
+  const isCopilotRoute = /^\/api\/session\/cop_/.test(pathname)
+  const isCreate = pathname === "/api/session" && req.method === "POST"
+  if (!isCopilotRoute && !isCreate) return false
+  if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) {
+    sendJson(res, 403, { error: "Cross-origin request rejected" })
+    return true
+  }
+  let text = ""
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    try {
+      text = await readBody(req)
+    } catch (error) {
+      sendJson(res, error.status || 400, { error: error.message })
+      return true
+    }
+  }
+  let body = {}
+  if (text) {
+    try {
+      body = JSON.parse(text)
+    } catch {
+      sendJson(res, 400, { error: "Invalid JSON" })
+      return true
+    }
+  }
+  if (isCreate) {
+    const wantsCopilot = body.backend === "copilot" || body.model?.providerID === COPILOT_PROVIDER
+    if (!wantsCopilot) {
+      proxy(req, res, upstream, auth, text)
+      return true
+    }
+    try {
+      sendJson(res, 200, { data: await copilot.createSession(body) })
+    } catch (error) {
+      sendJson(res, error.status || 500, { error: error.message })
+    }
+    return true
+  }
+  try {
+    const result = await copilot.route({ method: req.method, pathname, query, body })
+    sendJson(res, result.status, result.json)
+  } catch (error) {
+    sendJson(res, error.status || 500, { error: error.message })
+  }
+  return true
+}
+
+function handleRequest(req, res, context) {
+  const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot } = context
+  const url = new URL(req.url, "http://localhost")
+  if (url.pathname === "/web/backends" || (copilot && url.pathname.startsWith("/api/"))) {
+    handleMerged(req, res, context)
+      .then((handled) => {
+        if (!handled) route()
+      })
+      .catch((error) => {
+        if (res.headersSent) return res.end()
+        sendJson(res, error.status || 500, { error: error.message })
+      })
+    return
+  }
+  route()
+  function route() {
+    dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile })
+  }
+}
+
+function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/health") {
     return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
@@ -435,14 +725,16 @@ export function createServer({
   password = readPassword(),
   pickDirectory = pickNativeDirectory,
   pinsFile = defaultPinsFile(),
+  copilot = null,
 } = {}) {
   const upstream = new URL(upstreamUrl)
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile })
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot })
   })
+  server.on("close", () => copilot?.close())
   server.requestTimeout = 0
   server.headersTimeout = 60_000
   server.keepAliveTimeout = 65_000
@@ -454,13 +746,15 @@ export function start() {
   const port = readPort(process.env.OPENCODE_WEB_PORT || 5173)
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
-  const server = createServer({ upstreamUrl, password })
+  const copilot = createCopilotBackend()
+  const server = createServer({ upstreamUrl, password, copilot })
   const handleListenError = (error) => reportListenError(error, host, port)
   server.once("error", handleListenError)
   server.listen(port, host, () => {
     server.off("error", handleListenError)
     console.log(`opencode web on http://${host}:${port}`)
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
+    console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
   })
   return server
 }

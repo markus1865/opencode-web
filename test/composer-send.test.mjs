@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
 import { escapeHtml } from "../public/lib.js"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const source = fs.readFileSync(
   new URL("../public/js/parts/08-composer.js", import.meta.url),
@@ -108,7 +109,7 @@ function harness(handler = async () => ({})) {
     clearTimeout: () => {},
     URLSearchParams,
   })
-  vm.runInContext(source, context)
+  vm.runInContext(`${backendHelpers}\n${source}`, context)
   context.loadLastUser = (...args) => {
     calls.lastUser.push(args)
     return Promise.resolve()

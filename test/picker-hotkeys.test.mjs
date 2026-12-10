@@ -5,6 +5,7 @@ import vm from "node:vm"
 import { fileURLToPath } from "node:url"
 import { composeApp, composeIndex } from "../compose.mjs"
 import { escapeHtml, effortLabel, effortOptions } from "../public/lib.js"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
 const part = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, import.meta.url), "utf8")
@@ -73,7 +74,7 @@ function pickerHarness() {
   const shortcutStart = wiring.indexOf('  document.addEventListener("keydown", (event) => {\n    const mod')
   const shortcutEnd = wiring.indexOf('\n\n  $("#timeline").addEventListener', shortcutStart)
   assert.ok(menuStart >= 0 && menuEnd > menuStart && shortcutStart >= 0 && shortcutEnd > shortcutStart)
-  vm.runInContext(`${head.slice(head.indexOf("function menuButtons("))}\n${part("09-models.js")}\n${wiring.slice(menuStart, menuEnd)}\n${wiring.slice(shortcutStart, shortcutEnd)}`, context)
+  vm.runInContext(`${backendHelpers}\n${head.slice(head.indexOf("function menuButtons("))}\n${part("09-models.js")}\n${wiring.slice(menuStart, menuEnd)}\n${wiring.slice(shortcutStart, shortcutEnd)}`, context)
   const event = (key, extra = {}) => ({
     key, altKey: false, shiftKey: false, ctrlKey: false, metaKey: false,
     prevented: false, stopped: false,

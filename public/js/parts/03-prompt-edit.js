@@ -109,7 +109,12 @@ function renderUndo() {
   const button = $("#undo-btn")
   if (!bar || !button) return
   bar.hidden = !state.revert
-  button.hidden = !state.currentId || state.busy || !state.lastUser || Boolean(state.revert)
+  button.hidden =
+    !state.currentId ||
+    state.currentId.startsWith("cop_") ||
+    state.busy ||
+    !state.lastUser ||
+    Boolean(state.revert)
 }
 
 async function stageUndo() {

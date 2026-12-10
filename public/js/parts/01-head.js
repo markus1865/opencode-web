@@ -125,6 +125,30 @@ const state = {
   renderedHeights: [],
   mcp: [],
   todosOpen: true,
+  backend: localStorage.getItem("ocweb.backend") === "copilot" ? "copilot" : "opencode",
+  copilot: { available: false, connected: false },
+}
+
+const COPILOT_PROVIDER = "copilot-cli"
+
+function sessionBackend(sessionID) {
+  return String(sessionID || "").startsWith("cop_") ? "copilot" : "opencode"
+}
+
+function modelBackend(model) {
+  return model?.providerID === COPILOT_PROVIDER ? "copilot" : "opencode"
+}
+
+// The open session decides the backend. Without a session, the choice for new sessions applies.
+function activeBackend() {
+  // A cop_ session is a Copilot session even before /web/backends answers.
+  if (state.currentId) return sessionBackend(state.currentId)
+  return state.copilot?.available ? state.backend : "opencode"
+}
+
+function backendModels() {
+  const backend = activeBackend()
+  return state.modelList.filter((model) => modelBackend(model) === backend)
 }
 
 /* --------------------------------- helpers --------------------------------- */

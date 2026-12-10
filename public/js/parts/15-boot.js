@@ -17,6 +17,7 @@ async function boot() {
   } catch {
     /* ignore */
   }
+  loadBackends()
   await loadActive()
   await loadModels()
   await loadLimits()

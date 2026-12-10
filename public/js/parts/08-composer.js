@@ -218,11 +218,14 @@ async function createSession(directoryOverride = null) {
   if (state.query) clearSearch()
   const current = state.sessions.find((item) => item.id === state.currentId)
   const directory = directoryOverride || current?.location?.directory || state.recentDirs[0] || null
-  const model = current?.model || state.lastModel || null
+  const backend = state.copilot?.available ? state.backend : "opencode"
+  const model =
+    [current?.model, state.lastModel].find((item) => item && modelBackend(item) === backend) || null
   const create = async (withLocation) => {
     const body = {}
     if (withLocation && directory) body.location = { directory }
     if (model) body.model = model
+    if (backend === "copilot") body.backend = "copilot"
     return api("/api/session", { method: "POST", body: JSON.stringify(body) })
   }
   let response

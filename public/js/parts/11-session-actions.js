@@ -22,6 +22,9 @@ function openSessionMenu(sessionID, anchor) {
   const pin = $("#session-pin")
   pin.hidden = Boolean(session?.parentID) || archived
   pin.textContent = state.pins.has(sessionID) ? "unpin" : "pin"
+  const copilotSession = String(sessionID).startsWith("cop_")
+  $("#session-fork").hidden = copilotSession
+  $("#session-compact").hidden = copilotSession
   const menu = $("#session-menu")
   const rect = anchor.getBoundingClientRect()
   menu.hidden = false

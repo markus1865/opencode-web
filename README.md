@@ -3,7 +3,8 @@
 [![test](https://github.com/markus1865/opencode-web/actions/workflows/test.yml/badge.svg)](https://github.com/markus1865/opencode-web/actions/workflows/test.yml)
 
 A small browser client for a local OpenCode server. It looks like the terminal
-UI, and it shows pictures inline.
+UI, and it shows pictures inline. It can also drive the GitHub Copilot CLI, and
+you switch between the two backends in the page.
 
 ![opencode-web](docs/screenshot.png)
 
@@ -39,6 +40,53 @@ variables below to change the default behavior:
 If an opencode web server already serves the port, the command prints the
 address and exits. If another program uses the port, the command prints an
 error and exits. Set `OPENCODE_WEB_PORT` to use a free port.
+
+## Copilot CLI backend
+
+The server can run `copilot --acp` (the Agent Client Protocol mode of the
+GitHub Copilot CLI) next to the OpenCode proxy. It needs no extra package. The
+`copilot` command must be on the `PATH` and logged in (`copilot login`). The
+backend starts on the first request and stops with the server. When the command
+is missing, the page hides every Copilot control and works as before.
+
+1. `OPENCODE_WEB_COPILOT=off` turns the Copilot backend off.
+2. `COPILOT_BIN` is the path of the `copilot` command. The default is `copilot`.
+
+How it works in the page:
+
+1. The sidebar has a backend switch, and the composer has a backend pill with a
+   menu. Both choose the backend of the next new session. Opening a session
+   moves the choice to the backend of that session. The choice persists in this
+   browser.
+2. Each session row shows an `opencode` or `copilot` label. One list holds the
+   sessions of both backends, sorted by the last prompt. The footer shows the
+   Copilot connection.
+3. Copilot sessions come from the Copilot CLI's own session store, so sessions
+   that you started in the terminal also show up, and sessions from the page
+   show up in the terminal. Their IDs start with `cop_`. Rename and archive
+   state is kept in `$XDG_STATE_HOME/opencode-web/copilot.json`. Delete removes
+   the session folder under `~/.copilot/session-state` (or `$COPILOT_HOME`)
+   and also hides the session in the page if Copilot's index still lists it.
+4. The model picker lists only the models of the open session's backend. A
+   Copilot session shows the Copilot models. A model switch applies to the
+   open session.
+5. Tool calls, reasoning, replies, permission requests, stop, attachments, and
+   the context meter work. A permission request appears in the conversation like
+   an OpenCode request. Allow once, always, and reject map to the options of the
+   Copilot CLI.
+6. A slow Copilot start does not delay OpenCode. The page shows the OpenCode
+   sessions at once and adds the Copilot sessions when they arrive. An OpenCode
+   outage does not hide the Copilot sessions.
+
+Copilot sessions do not support these OpenCode features. The page hides the
+controls or answers with a clear message:
+
+1. Agents, reasoning effort, `/` commands, `@` skills, and MCP status.
+2. Edit and fork of a prompt, undo, fork and compact of a session.
+3. Queueing a prompt while the session works. Wait for the reply, or stop it.
+4. The OpenCode Go usage limits, and the session cost.
+5. Workspace moves and worktrees.
+6. The changes view shows no files.
 
 ## Configure
 
@@ -83,6 +131,7 @@ The client has a dark theme and a light theme:
 2. The tests cover the static server, the API proxy, the file route, the directory picker route, the composed page and app, and the browser helpers.
 3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, the model reload, and the DOM contract.
 4. They cover the terminal UI bar state and the hazard stripe pattern.
+   The Copilot backend tests run against a fake ACP agent in `test/fixtures`, so they need no Copilot login.
 5. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## Contribute
@@ -173,6 +222,12 @@ Change the path to your clone. Restart the TUI. Read
 
 1. `opencodeweb-server.mjs` serves the composed page and app, and proxies `/api/*`
    to the OpenCode server with Basic auth. The browser never sees the password.
+   It merges the session list, the model list, the active sessions, the
+   permission requests, and the event stream with the Copilot backend, and it
+   sends every `/api/session/cop_*` request to that backend.
+   `copilot-backend.mjs` talks ACP to `copilot --acp` and presents the sessions,
+   messages, and events in the OpenCode shape, so the page needs no second
+   client. Writes to Copilot routes need a same-origin request.
 2. `public/index.html` is the page shell. `public/partials/` holds the page
    sections. `public/js/parts/` holds the client code. `public/js/app.parts.json`
    sets the order. `compose.mjs` joins the parts for `/app.js` and inserts the

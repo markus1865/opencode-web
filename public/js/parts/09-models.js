@@ -4,7 +4,7 @@ let modelIndex = 0
 
 function modelSearchMatches() {
   const query = $("#model-search").value.trim().toLowerCase()
-  return state.modelList.filter((model) => {
+  return backendModels().filter((model) => {
     if (!query) return true
     return [model.name, model.id, model.providerID].some((value) =>
       String(value || "").toLowerCase().includes(query),
@@ -61,7 +61,7 @@ function openModelMenu() {
   closeAgentMenu()
   $("#model-search").value = ""
   const current = currentModel()
-  const index = state.modelList.findIndex(
+  const index = backendModels().findIndex(
     (model) => model.providerID === current?.providerID && model.id === current?.id,
   )
   modelIndex = index < 0 ? 0 : index
@@ -119,7 +119,7 @@ function toggleModelMenu() {
 
 async function selectModel(providerID, id) {
   if (!state.currentId) return
-  const model = state.modelList.find((item) => item.providerID === providerID && item.id === id)
+  const model = backendModels().find((item) => item.providerID === providerID && item.id === id)
   if (!model) return
   const current = currentModel()
   if (current?.providerID === providerID && current?.id === id) {

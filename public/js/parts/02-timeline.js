@@ -29,7 +29,9 @@ function renderEditForm(draft) {
 function renderUser(message) {
   const editing = state.edit?.messageID === message.id
   const files = (message.files || []).map(attachmentHtml).join("")
-  const edit = editing
+  // Copilot CLI sessions cannot rewind history, so they get no edit or fork.
+  const rewindable = !String(state.currentId || "").startsWith("cop_")
+  const edit = editing || !rewindable
     ? ""
     : `<button class="msg-edit" data-edit="${esc(message.id)}"
       title="Edit and run this prompt again">edit</button>

@@ -3,13 +3,14 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
 import { escapeHtml, titleCase } from "../public/lib.js"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const read = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, import.meta.url), "utf8")
 const sessions = read("04-sessions.js")
 const header = sessions.slice(sessions.indexOf("function updateHeader()"), sessions.indexOf("const frames ="))
 const models = read("09-models.js")
 const agents = models.slice(models.indexOf("function currentAgent()"), models.indexOf("/* ------------------------------- fork, compact"))
-const source = [read("05-data.js"), agents, read("06-events.js"), header].join("\n")
+const source = [backendHelpers, read("05-data.js"), agents, read("06-events.js"), header].join("\n")
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const myAgent = { id: "MyAgent", name: "MyAgent", description: "Local agent", mode: "primary", hidden: false }
 

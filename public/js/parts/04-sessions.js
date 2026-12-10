@@ -301,6 +301,11 @@ function sessionRow(session, childCount = 0, collapsed = false) {
   const pinned = state.pins.has(session.id)
   const selected = state.selectedSessions.has(session.id)
   const canPin = !sub && !archived
+  const badge = state.copilot?.available
+    ? ` · <span class="s-backend ${sessionBackend(session.id)}" title="${
+        sessionBackend(session.id) === "copilot" ? "Copilot CLI session" : "OpenCode session"
+      }">${sessionBackend(session.id)}</span>`
+    : ""
   const fold = hasSubs
     ? `<button class="session-fold" data-fold="${sessionID}" title="${
         collapsed ? "Show" : "Hide"
@@ -326,7 +331,7 @@ function sessionRow(session, childCount = 0, collapsed = false) {
       <span class="s-dot ${dot}"></span>
       <span class="s-body">
         <span class="s-title">${sub ? `<span class="s-arrow">↳</span> ` : ""}${title}</span>
-        <span class="s-meta">${question}${ago(promptTime(session))}${
+        <span class="s-meta">${question}${ago(promptTime(session))}${badge}${
           short ? ` · <span class="s-dir">${esc(short)}</span>` : ""
         }${hasSubs ? ` · ${childCount} sub` : ""}${
           archived && state.query ? ` · <span class="s-archived">archived</span>` : ""
@@ -555,7 +560,7 @@ function updateHeader() {
   }
   const effort = $("#effort-pill")
   const variants = modelVariants(model)
-  if (state.currentId && model && variants.length) {
+  if (state.currentId && model && variants.length && activeBackend() === "opencode") {
     effort.textContent = effortLabel(model.variant || "default")
     effort.title = "Select reasoning effort (Alt+E)"
     effort.hidden = false
@@ -564,7 +569,7 @@ function updateHeader() {
   }
   const lastAssistant = [...state.messages].reverse().find((message) => message.type === "assistant")
   const agentPill = $("#agent-pill")
-  if (state.currentId && state.agents.length) {
+  if (state.currentId && state.agents.length && activeBackend() === "opencode") {
     const agentID = currentAgent()
     agentPill.textContent = state.agents.find((agent) => agent.id === agentID)?.name || titleCase(agentID)
     agentPill.hidden = false
@@ -575,10 +580,11 @@ function updateHeader() {
   const runningTool = lastAssistant?.content?.some(
     (part) => part.type === "tool" && part.state?.status === "running",
   )
-  $("#background").hidden = !runningTool
+  $("#background").hidden = !runningTool || activeBackend() === "copilot"
   $("#stop").hidden = !state.busy
-  $("#queue-send").hidden = !state.busy
+  $("#queue-send").hidden = !state.busy || activeBackend() === "copilot"
   renderUndo()
+  renderBackend()
 }
 
 const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -646,7 +652,7 @@ function updateStatus() {
   if (cost > 0) parts.push(`<span title="Session cost">$${cost.toFixed(cost < 1 ? 3 : 2)}</span>`)
   const context = contextPart()
   if (context) parts.push(context)
-  const usage = usageParts()
+  const usage = activeBackend() === "opencode" ? usageParts() : ""
   if (usage) parts.push(usage)
   $("#status").innerHTML = parts.join(`<span class="sep">·</span>`)
   updateWorkbar()

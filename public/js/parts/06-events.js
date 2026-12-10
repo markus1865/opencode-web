@@ -11,6 +11,15 @@ function handleEvent(event) {
   if (type === "server.connected") {
     setConnected(true)
     loadActive()
+    loadBackends()
+    return
+  }
+  if (type === "opencode.disconnected") {
+    setConnected(false)
+    return
+  }
+  if (type === "copilot.sessions.updated") {
+    scheduleSessions()
     return
   }
   if (type === "project.updated") {

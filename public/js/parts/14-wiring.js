@@ -163,6 +163,12 @@ function closeTopOverlay() {
       return true
     },
     () => {
+      const menu = $("#backend-menu")
+      if (!menu || menu.hidden) return false
+      closeBackendMenu()
+      return true
+    },
+    () => {
       if (!dirEditing) return false
       stopDirEdit()
       $("#session-dir").focus()
