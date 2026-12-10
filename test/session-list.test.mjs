@@ -792,3 +792,27 @@ test("contextPart shows the context meter of the last assistant message", () => 
   assert.match(html, /class="context"/)
   assert.match(html, /150\/1k · 15%/)
 })
+
+test("collapsed archived and older headers show hidden working and waiting sessions", () => {
+  const app = harness()
+  app.state.sessions = [
+    session("r1", { time: { created: 50 } }),
+    session("r2", { time: { created: 40 } }),
+    session("old", { time: { created: 1 } }),
+  ]
+  app.state.archivedSessions = [session("arch", { time: { created: 2, archived: 9 } })]
+  app.state.active = new Set(["arch", "old"])
+  app.run("renderSessions()")
+  let html = app.$("#session-list").innerHTML
+  assert.match(html, /archived-head[\s\S]*?group-dot running/)
+  assert.match(html, /data-older[\s\S]*?group-dot running/)
+  app.state.questions.add("arch")
+  app.run("renderSessions()")
+  html = app.$("#session-list").innerHTML
+  assert.match(html, /archived-head[\s\S]*?group-dot waiting/)
+  app.state.archivedOpen = true
+  app.run("renderSessions()")
+  const head = app.$("#session-list").innerHTML.match(/<button class="older-head archived-head"[\s\S]*?<\/button>/)[0]
+  assert.doesNotMatch(head, /group-dot/, "an open group shows its own rows instead")
+  assert.match(app.$("#session-list").innerHTML, /data-session="arch"/)
+})

@@ -382,7 +382,7 @@ function addToParentGroup(tree, session) {
 
 const RECENT_SESSION_LIMIT = config.recentSessions
 
-function olderHead(count, open) {
+function olderHead(count, open, status = "") {
   return `<div class="session-group-head">
     <button class="older-head" data-older aria-expanded="${open}" title="${
       open ? "Hide" : "Show"
@@ -390,19 +390,32 @@ function olderHead(count, open) {
       <span class="older-arrow">${open ? "▾" : "▸"}</span>
       <span>older</span>
       <span class="older-count">${count}</span>
+      ${status && !open ? `<span class="s-dot group-dot ${status}" title="A hidden session ${status === "waiting" ? "needs an answer" : "is working"}"></span>` : ""}
     </button>
     <button class="archive-older" data-archive-older title="Archive all older sessions and subagents">archive all</button>
   </div>`
 }
 
-function archivedHead(count, open) {
+function archivedHead(count, open, status = "") {
   return `<button class="older-head archived-head" data-archived aria-expanded="${open}" title="${
     open ? "Hide" : "Show"
   } ${count} archived session${count === 1 ? "" : "s"}">
     <span class="older-arrow">${open ? "▾" : "▸"}</span>
     <span>archived</span>
     <span class="older-count">${count}</span>
+    ${status && !open ? `<span class="s-dot group-dot ${status}" title="A hidden session ${status === "waiting" ? "needs an answer" : "is working"}"></span>` : ""}
   </button>`
+}
+
+function hiddenGroupStatus(roots, groups) {
+  const ids = []
+  for (const root of roots) {
+    ids.push(root.id)
+    for (const child of groups.get(root.id) || []) ids.push(child.id)
+  }
+  if (ids.some((id) => state.questions.has(id))) return "waiting"
+  if (ids.some((id) => state.active.has(id))) return "running"
+  return ""
 }
 
 function olderSessionIDs() {
@@ -500,12 +513,18 @@ function renderSessions() {
     const older = rest.slice(RECENT_SESSION_LIMIT)
     html.push(...sessionRows(recent, groups))
     if (older.length) {
-      html.push(olderHead(older.length, state.olderOpen))
+      html.push(olderHead(older.length, state.olderOpen, hiddenGroupStatus(older, groups)))
       if (state.olderOpen) html.push(...sessionRows(older, groups))
     }
   }
   if (archivedTree && archivedSessions.length) {
-    html.push(archivedHead(archivedSessions.length, state.archivedOpen))
+    html.push(
+      archivedHead(
+        archivedSessions.length,
+        state.archivedOpen,
+        hiddenGroupStatus([...archivedTree.roots, ...archivedTree.orphans], archivedTree.groups),
+      ),
+    )
     if (state.archivedOpen) {
       html.push(...sessionRows(archivedTree.roots, archivedTree.groups))
       for (const orphan of archivedTree.orphans) html.push(sessionRow(orphan))

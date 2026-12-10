@@ -797,6 +797,12 @@ html.side-dragging * {
   background: var(--blue);
 }
 
+.group-dot {
+  display: inline-block;
+  margin: 0 0 0 6px;
+  vertical-align: middle;
+}
+
 @keyframes pulse {
   0%,
   100% {

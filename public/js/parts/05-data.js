@@ -554,6 +554,7 @@ async function selectSession(sessionID) {
   }
   const rootId = target?.parentID || sessionID
   if (target && !state.pins.has(rootId) && !recentRootIds().has(rootId)) state.olderOpen = true
+  if (target?.time?.archived != null) state.archivedOpen = true
   state.messages = []
   state.olderCursor = null
   state.loadedOlder = false
