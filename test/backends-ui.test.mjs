@@ -33,9 +33,16 @@ function harness({ backends, currentId = null, backend = "opencode" } = {}) {
   const store = new Map()
   const toasts = []
   const calls = []
-  const state = { currentId, backend, copilot: { available: false, connected: false }, modelList: [
-    { providerID: "anthropic", id: "claude" }, { providerID: "copilot-cli", id: "fast" },
-  ] }
+  const state = {
+    currentId,
+    backend,
+    opencode: { available: true },
+    copilot: { available: false, connected: false },
+    modelList: [
+      { providerID: "anthropic", id: "claude" },
+      { providerID: "copilot-cli", id: "fast" },
+    ],
+  }
   const context = vm.createContext({
     state, $, esc: escapeHtml, document: { activeElement: null },
     localStorage: { setItem: (k, v) => store.set(k, v), getItem: (k) => store.get(k) ?? null },
@@ -79,8 +86,8 @@ test("a restored Copilot session counts as Copilot before the backend check answ
   assert.deepEqual(plain(app.run("backendModels()")).map((m) => m.id), ["fast"])
 })
 
-test("loadBackends shows the switch only when Copilot is available", async () => {
-  const app = harness({ backends: { copilot: { available: true, connected: true } } })
+test("loadBackends shows the switch only when both backends are available", async () => {
+  const app = harness({ backends: { opencode: { available: true }, copilot: { available: true, connected: true } } })
   await app.run("loadBackends()")
   assert.equal(app.$("#backend-switch").hidden, false)
   assert.equal(app.$("#backend-label").hidden, false)
@@ -91,11 +98,27 @@ test("loadBackends shows the switch only when Copilot is available", async () =>
   assert.deepEqual(app.calls.slice(-2), ["renderSessions", "updateHeader"])
 })
 
-test("an unavailable or failing backend check falls back to OpenCode only", async () => {
+test("a Copilot-only setup hides the backend choice and uses Copilot", async () => {
+  const app = harness({
+    backends: { opencode: { available: false }, copilot: { available: true, connected: true } },
+  })
+  await app.run("loadBackends()")
+  assert.equal(app.run("usableBackend()"), "copilot")
+  assert.equal(app.run("activeBackend()"), "copilot")
+  assert.equal(app.$("#backend-switch").hidden, true)
+  assert.equal(app.$("#backend-label").hidden, true)
+  assert.equal(app.$("#backend-pill").hidden, true)
+  assert.equal(app.$("#new-session").textContent, "+ new session")
+  assert.equal(app.$("#conn-copilot").hidden, false)
+  assert.deepEqual(app.store.get("ocweb.backend"), undefined)
+})
+
+test("an unavailable or failing backend check uses OpenCode for new sessions", async () => {
   for (const backends of [{ copilot: { available: false } }, new Error("404")]) {
     const app = harness({ backends, backend: "copilot" })
     await app.run("loadBackends()")
-    assert.equal(app.state.backend, "opencode")
+    assert.equal(app.run("usableBackend()"), "opencode")
+    assert.equal(app.run("activeBackend()"), "opencode")
     assert.equal(app.$("#backend-switch").hidden, true)
     assert.equal(app.$("#backend-pill").hidden, true)
     assert.equal(app.$("#new-session").textContent, "+ new session")

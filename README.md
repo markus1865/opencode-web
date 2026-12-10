@@ -47,7 +47,9 @@ The server can run `copilot --acp` (the Agent Client Protocol mode of the
 GitHub Copilot CLI) next to the OpenCode proxy. It needs no extra package. The
 `copilot` command must be on the `PATH` and logged in (`copilot login`). The
 backend starts on the first request and stops with the server. When the command
-is missing, the page hides every Copilot control and works as before.
+is missing, the page hides every Copilot control and works as before. When the
+OpenCode server does not answer, the page hides the backend choice and puts new
+sessions in Copilot.
 
 1. `OPENCODE_WEB_COPILOT=off` turns the Copilot backend off.
 2. `COPILOT_BIN` is the path of the `copilot` command. The default is `copilot`.
@@ -55,12 +57,13 @@ is missing, the page hides every Copilot control and works as before.
 How it works in the page:
 
 1. The sidebar has a backend switch, and the composer has a backend pill with a
-   menu. Both choose the backend of the next new session. Opening a session
-   moves the choice to the backend of that session. The choice persists in this
-   browser.
-2. Each session row shows an `opencode` or `copilot` label. One list holds the
-   sessions of both backends, sorted by the last prompt. The footer shows the
-   Copilot connection.
+   menu. Both choose the backend of the next new session. They appear only when
+   both backends can run. With one backend, the page hides the choice. Opening a
+   session moves the choice to the backend of that session. The choice persists
+   in this browser.
+2. Each session row shows an `oc` or `cc` label when both backends run. `oc` is
+   OpenCode and `cc` is Copilot CLI. One list holds the sessions of both
+   backends, sorted by the last prompt. The footer shows the Copilot connection.
 3. Copilot sessions come from the Copilot CLI's own session store, so sessions
    that you started in the terminal also show up, and sessions from the page
    show up in the terminal. Their IDs start with `cop_`. Rename and archive

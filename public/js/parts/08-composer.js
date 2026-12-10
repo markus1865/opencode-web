@@ -218,7 +218,7 @@ async function createSession(directoryOverride = null) {
   if (state.query) clearSearch()
   const current = state.sessions.find((item) => item.id === state.currentId)
   const directory = directoryOverride || current?.location?.directory || state.recentDirs[0] || null
-  const backend = state.copilot?.available ? state.backend : "opencode"
+  const backend = usableBackend()
   const model =
     [current?.model, state.lastModel].find((item) => item && modelBackend(item) === backend) || null
   const create = async (withLocation) => {

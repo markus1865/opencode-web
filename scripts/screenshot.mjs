@@ -14,6 +14,15 @@ const settingsOutput = path.join(root, "docs", "settings.png")
 const lightOutput = path.join(root, "docs", "light.png")
 const mentionsOutput = path.join(root, "docs", "mentions.png")
 const demo = createDemo()
+// Show both backend labels in the published screenshots.
+const copilotSessions = new Map([
+  ["ses_demo_flaky", "cop_flaky"],
+  ["ses_demo_pnpm", "cop_pnpm"],
+])
+for (const session of demo.sessions) {
+  const id = copilotSessions.get(session.id)
+  if (id) session.id = id
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -76,6 +85,18 @@ function startServer() {
       streams.add(res)
       req.on("close", () => streams.delete(res))
       return
+    }
+
+    if (pathname === "/web/backends") {
+      return sendJson(res, {
+        opencode: { available: true },
+        copilot: { available: true, connected: true },
+      })
+    }
+
+    if (pathname === "/web/pins") {
+      req.resume()
+      return sendJson(res, { pins: [] })
     }
 
     if (pathname.startsWith("/api/")) {

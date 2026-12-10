@@ -3797,14 +3797,9 @@ figure.img figcaption {
 }
 
 .s-backend {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid var(--border-2);
-  border-radius: 3px;
   font-size: 9.5px;
-  line-height: 14px;
-  vertical-align: 1px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--blue);
 }
 

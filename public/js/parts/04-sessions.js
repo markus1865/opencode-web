@@ -301,10 +301,11 @@ function sessionRow(session, childCount = 0, collapsed = false) {
   const pinned = state.pins.has(session.id)
   const selected = state.selectedSessions.has(session.id)
   const canPin = !sub && !archived
-  const badge = state.copilot?.available
-    ? ` · <span class="s-backend ${sessionBackend(session.id)}" title="${
-        sessionBackend(session.id) === "copilot" ? "Copilot CLI session" : "OpenCode session"
-      }">${sessionBackend(session.id)}</span>`
+  const sessionAgent = sessionBackend(session.id)
+  const badge = backendChoice()
+    ? ` · <span class="s-backend ${sessionAgent}" title="${
+        sessionAgent === "copilot" ? "Copilot CLI session" : "OpenCode session"
+      }">${sessionAgent === "copilot" ? "cc" : "oc"}</span>`
     : ""
   const fold = hasSubs
     ? `<button class="session-fold" data-fold="${sessionID}" title="${

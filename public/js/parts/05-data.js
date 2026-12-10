@@ -524,7 +524,7 @@ async function selectSession(sessionID) {
   state.skillMentions = []
   const token = ++state.selectToken
   state.currentId = sessionID
-  if (state.copilot?.available && state.backend !== sessionBackend(sessionID)) {
+  if (backendChoice() && state.backend !== sessionBackend(sessionID)) {
     state.backend = sessionBackend(sessionID)
     localStorage.setItem("ocweb.backend", state.backend)
   }

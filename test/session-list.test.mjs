@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
+import { backendHelpers } from "./backend-helpers.mjs"
 import {
   ago,
   contextMeter,
@@ -120,6 +121,7 @@ function harness() {
   assert.ok(listStart >= 0 && listEnd > listStart, "session list source exists")
   assert.ok(usageStart >= 0 && usageEnd > usageStart, "usage source exists")
   assert.ok(workbarStart >= 0 && workbarEnd > workbarStart, "workbar source exists")
+  vm.runInContext(backendHelpers, context)
   vm.runInContext(part.slice(listStart, listEnd), context)
   vm.runInContext(part.slice(usageStart, usageEnd), context)
   vm.runInContext(part.slice(workbarStart, workbarEnd), context)
@@ -260,6 +262,19 @@ test("sessionRow escapes the title and directory", () => {
   assert.match(html, /&lt;b&gt; &amp; &quot;q&quot;/)
   assert.match(html, /dir&amp;one/)
   assert.doesNotMatch(html, /\/work\/dir/)
+})
+
+test("sessionRow shows a short backend label only when both backends run", () => {
+  const app = harness()
+  app.state.opencode = { available: true }
+  app.state.copilot = { available: true, connected: false }
+  assert.match(app.run('sessionRow({ id: "ses_1" })'), /class="s-backend opencode"[^>]*>oc</)
+  assert.match(app.run('sessionRow({ id: "cop_1" })'), /class="s-backend copilot"[^>]*>cc</)
+  app.state.copilot.available = false
+  assert.doesNotMatch(app.run('sessionRow({ id: "cop_1" })'), /s-backend/)
+  app.state.opencode.available = false
+  app.state.copilot.available = true
+  assert.doesNotMatch(app.run('sessionRow({ id: "cop_1" })'), /s-backend/)
 })
 
 test("sessionRow applies waiting, running and unread precedence", () => {

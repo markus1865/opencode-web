@@ -126,6 +126,7 @@ const state = {
   mcp: [],
   todosOpen: true,
   backend: localStorage.getItem("ocweb.backend") === "copilot" ? "copilot" : "opencode",
+  opencode: { available: true },
   copilot: { available: false, connected: false },
 }
 
@@ -139,11 +140,26 @@ function modelBackend(model) {
   return model?.providerID === COPILOT_PROVIDER ? "copilot" : "opencode"
 }
 
+function backendAvailable(backend) {
+  if (backend === "copilot") return Boolean(state.copilot?.available)
+  return backend === "opencode" && state.opencode?.available !== false
+}
+
+// The choice appears only when both backends can run. One backend needs no choice.
+function backendChoice() {
+  return backendAvailable("opencode") && backendAvailable("copilot")
+}
+
+function usableBackend() {
+  if (state.backend && backendAvailable(state.backend)) return state.backend
+  return backendAvailable("copilot") ? "copilot" : "opencode"
+}
+
 // The open session decides the backend. Without a session, the choice for new sessions applies.
 function activeBackend() {
   // A cop_ session is a Copilot session even before /web/backends answers.
   if (state.currentId) return sessionBackend(state.currentId)
-  return state.copilot?.available ? state.backend : "opencode"
+  return backendChoice() ? state.backend : usableBackend()
 }
 
 function backendModels() {

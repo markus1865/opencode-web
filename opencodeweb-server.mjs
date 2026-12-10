@@ -578,14 +578,42 @@ function pipeUpstreamEvents(upstreamRes, res, onLost) {
   upstreamRes.on("close", lose)
 }
 
-async function handleBackends(res, copilot) {
-  if (!copilot) {
-    return sendJson(res, 200, { backends: [{ id: "opencode" }], copilot: { available: false } })
-  }
-  const status = await copilot.status()
+// A running OpenCode server is the first backend. A Copilot-only setup must not show an
+// OpenCode choice that cannot answer.
+function probeOpenCode(upstream, auth) {
+  return new Promise((resolve) => {
+    const headers = {}
+    if (auth) headers.authorization = auth
+    const request = http.get(new URL("/api/info", upstream), { headers }, (response) => {
+      response.on("error", () => resolve(false))
+      response.on("aborted", () => resolve(false))
+      response.resume()
+      resolve(response.statusCode === 200)
+    })
+    request.setTimeout(1500, () => {
+      request.destroy()
+      resolve(false)
+    })
+    request.on("error", () => resolve(false))
+  })
+}
+
+async function handleBackends(res, { upstream, auth, copilot }) {
+  const [opencode, status] = await Promise.all([
+    probeOpenCode(upstream, auth),
+    copilot ? copilot.status() : null,
+  ])
+  const available = Boolean(status) && !status.error
+  const backends = [{ id: "opencode", available: opencode }]
+  if (copilot) backends.push({ id: "copilot", available, connected: Boolean(status?.connected) })
   sendJson(res, 200, {
-    backends: [{ id: "opencode" }, { id: "copilot", available: !status.error, connected: status.connected }],
-    copilot: { available: !status.error, connected: status.connected, error: status.error },
+    backends,
+    opencode: { available: opencode },
+    copilot: {
+      available,
+      connected: Boolean(status?.connected),
+      ...(status?.error ? { error: status.error } : {}),
+    },
   })
 }
 
@@ -595,7 +623,7 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
   const pathname = url.pathname
   const query = Object.fromEntries(url.searchParams)
   if (pathname === "/web/backends") {
-    await handleBackends(res, copilot)
+    await handleBackends(res, { upstream, auth, copilot })
     return true
   }
   if (!copilot || !pathname.startsWith("/api/")) return false

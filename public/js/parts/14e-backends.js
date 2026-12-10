@@ -9,37 +9,42 @@ const BACKEND_NOTES = {
 async function loadBackends() {
   try {
     const body = await api("/web/backends")
+    state.opencode = { available: body.opencode?.available !== false }
     state.copilot = {
       available: Boolean(body.copilot?.available),
       connected: Boolean(body.copilot?.connected),
     }
   } catch {
+    state.opencode = { available: true }
     state.copilot = { available: false, connected: false }
   }
-  if (!state.copilot.available) state.backend = "opencode"
-  else if (state.currentId) state.backend = sessionBackend(state.currentId)
+  if (state.currentId) {
+    const current = sessionBackend(state.currentId)
+    if (backendAvailable(current)) state.backend = current
+  }
   renderBackend()
   renderSessions()
   updateHeader()
 }
 
 function renderBackend() {
-  const on = state.copilot.available
-  $("#backend-label").hidden = !on
-  $("#backend-switch").hidden = !on
+  const choice = backendChoice()
+  if (!choice) closeBackendMenu()
+  $("#backend-label").hidden = !choice
+  $("#backend-switch").hidden = !choice
   for (const button of $("#backend-switch").querySelectorAll("[data-backend]")) {
     const selected = button.dataset.backend === state.backend
     button.classList.toggle("on", selected)
     button.setAttribute("aria-pressed", String(selected))
   }
-  $("#new-session").textContent = on ? `+ new session (${BACKEND_LABELS[state.backend]})` : "+ new session"
+  $("#new-session").textContent = choice ? `+ new session (${BACKEND_LABELS[state.backend]})` : "+ new session"
   const pill = $("#backend-pill")
-  pill.hidden = !on
+  pill.hidden = !choice
   pill.textContent = `${state.backend === "copilot" ? "⬡" : "◍"} ${BACKEND_LABELS[state.backend]} ▾`
   pill.classList.toggle("copilot", state.backend === "copilot")
   pill.title = "Backend for new sessions"
   const conn = $("#conn-copilot")
-  conn.hidden = !on
+  conn.hidden = !state.copilot.available
   conn.classList.toggle("on", state.copilot.connected)
   conn.title = state.copilot.connected ? "Copilot CLI is connected" : "Copilot CLI starts on first use"
 }
@@ -79,7 +84,7 @@ function toggleBackendMenu() {
 }
 
 function setBackend(backend) {
-  if (!BACKEND_LABELS[backend] || !state.copilot.available) return
+  if (!BACKEND_LABELS[backend] || !backendAvailable(backend)) return
   state.backend = backend
   localStorage.setItem("ocweb.backend", backend)
   closeBackendMenu()

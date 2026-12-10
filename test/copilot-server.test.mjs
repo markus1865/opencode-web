@@ -88,6 +88,7 @@ const settle = async (id) => {
 
 test("backends report Copilot as available without starting it", async () => {
   const { body } = await json(`${baseUrl}/web/backends`)
+  assert.equal(body.opencode.available, true)
   assert.equal(body.copilot.available, true)
   assert.equal(body.copilot.connected, false)
   assert.deepEqual(body.backends.map((item) => item.id), ["opencode", "copilot"])
@@ -95,12 +96,31 @@ test("backends report Copilot as available without starting it", async () => {
 
 test("without a Copilot backend the server reports OpenCode only and keeps proxying", async () => {
   const { body } = await json(`${offUrl}/web/backends`)
-  assert.deepEqual(body, { backends: [{ id: "opencode" }], copilot: { available: false } })
+  assert.deepEqual(body, {
+    backends: [{ id: "opencode", available: true }],
+    opencode: { available: true },
+    copilot: { available: false, connected: false },
+  })
   const list = await json(`${offUrl}/api/session`)
   assert.deepEqual(list.body.data.map((item) => item.id), ["ses_old"])
   const made = await post(`${offUrl}/api/session`, { backend: "copilot" })
   assert.equal(made.status, 200)
   assert.equal(JSON.parse(made.body.body).backend, "copilot")
+})
+
+test("a Copilot-only setup reports OpenCode as unavailable", async () => {
+  upstreamDown = true
+  try {
+    const { body } = await json(`${baseUrl}/web/backends`)
+    assert.equal(body.opencode.available, false)
+    assert.equal(body.copilot.available, true)
+    assert.deepEqual(body.backends, [
+      { id: "opencode", available: false },
+      { id: "copilot", available: true, connected: false },
+    ])
+  } finally {
+    upstreamDown = false
+  }
 })
 
 test("session creation goes to the chosen backend", async () => {
