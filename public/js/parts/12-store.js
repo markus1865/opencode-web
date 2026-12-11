@@ -63,7 +63,7 @@ function tabSession(sessionID) {
 function renderTabs() {
   const el = $("#tabs")
   if (!el) return
-  const tabs = state.tabs.map(tabSession)
+  const tabs = state.tabs.filter((id) => backendEnabled(sessionBackend(id))).map(tabSession)
   el.hidden = tabs.length === 0
   el.innerHTML = tabs
     .map((session, index) => {
@@ -163,7 +163,8 @@ function closeTab(sessionID) {
     renderTabs()
     return
   }
-  const next = state.tabs[index] || state.tabs[index - 1] || null
+  const visible = state.tabs.filter((id) => backendEnabled(sessionBackend(id)))
+  const next = visible.find((id) => state.tabs.indexOf(id) >= index) || visible[visible.length - 1] || null
   if (next) selectSession(next)
   else clearCurrent()
 }
@@ -171,7 +172,7 @@ function closeTab(sessionID) {
 function reopenTab() {
   while (state.closedTabs.length) {
     const sessionID = state.closedTabs.pop()
-    if (!sessionID) continue
+    if (!sessionID || !backendEnabled(sessionBackend(sessionID))) continue
     selectSession(sessionID)
     return
   }

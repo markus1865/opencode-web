@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
 import { addRecentDir, ago, escapeHtml, pushHistory, snippet } from "../public/lib.js"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const source = fs.readFileSync(new URL("../public/js/parts/12-store.js", import.meta.url), "utf8")
 const plain = (value) => JSON.parse(JSON.stringify(value))
@@ -180,7 +181,7 @@ function harness(options = {}) {
     setTimeout,
     clearTimeout,
   })
-  vm.runInContext(source, context)
+  vm.runInContext(backendHelpers + source, context)
   return { context, state, storage, document, calls, $, run: (code) => vm.runInContext(code, context) }
 }
 
@@ -209,6 +210,19 @@ test("loadTabs drops non-strings and duplicates", () => {
   app.storage.setItem("ocweb.tabs", JSON.stringify(["a", 2, null, "a", "b"]))
   app.run("loadTabs()")
   assert.deepEqual(plain(app.state.tabs), ["a", "b"])
+})
+
+test("disabled backend tabs stay stored but are not rendered or selected", () => {
+  const app = harness({ config: { maxTabs: 4 } })
+  app.state.backendEnabled = { copilot: false }
+  app.state.tabs = ["ses_1", "cop_1", "ses_2"]
+  app.state.currentId = "ses_1"
+  app.run("renderTabs()")
+  assert.match(app.$("#tabs").innerHTML, /ses_1/)
+  assert.doesNotMatch(app.$("#tabs").innerHTML, /cop_1/)
+  assert.deepEqual(plain(app.state.tabs), ["ses_1", "cop_1", "ses_2"])
+  app.run('closeTab("ses_1")')
+  assert.deepEqual(app.calls.selected, ["ses_2"])
 })
 
 test("openTab ignores an empty ID and a duplicate", () => {

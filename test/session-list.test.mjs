@@ -128,6 +128,15 @@ function harness() {
   return { context, state, $, calls, timers, cleared, run: (code) => vm.runInContext(code, context) }
 }
 
+test("search hides sessions from disabled backends", async () => {
+  const app = harness()
+  app.state.backendEnabled = { copilot: false }
+  app.state.query = "match"
+  app.context.api = async () => ({ data: [session("ses_1"), session("cop_1")] })
+  await app.context.searchSessions("match")
+  assert.deepEqual(ids(app.state.searchResults), ["ses_1"])
+})
+
 test("visibleSessions returns all sessions without a query", () => {
   const app = harness()
   app.state.sessions = [session("a"), session("b")]

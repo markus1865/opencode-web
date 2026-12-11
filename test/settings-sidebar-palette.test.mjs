@@ -148,6 +148,8 @@ function settingsHarness(options = {}) {
     sidebarVisible: true,
     theme: "dark",
     desktopNotifications: true,
+    opencodeEnabled: true,
+    copilotEnabled: true,
     ...options.config,
   }
   const toasts = []
@@ -244,6 +246,8 @@ test("openSettings fills the scaled values and focuses the first field", () => {
   assert.equal(app.node("#settings-sidebar-width").value, "320")
   assert.equal(app.node("#settings-theme").value, "light")
   assert.equal(app.node("#settings-notifications").checked, true)
+  assert.equal(app.node("#settings-opencode-enabled").checked, true)
+  assert.equal(app.node("#settings-copilot-enabled").checked, true)
   assert.equal(app.node("#settings-sidebar-visible").checked, false)
   assert.equal(app.node("#settings-wrap").hidden, false)
   assert.equal(app.document.activeElement, app.node("#settings-workbar-height"))
@@ -423,6 +427,8 @@ test("saveSettings stores the values, clamps the sidebar and reloads", async () 
   const app = settingsHarness()
   fillNumberFields(app, { ...app.config, maxAttachmentBytes: 20, sidebarWidth: 9999 })
   app.node("#settings-theme").value = "light"
+  app.node("#settings-opencode-enabled").checked = true
+  app.node("#settings-copilot-enabled").checked = false
   app.node("#settings-notifications").checked = true
   app.node("#settings-sidebar-visible").checked = false
   await app.context.saveSettings()
@@ -430,10 +436,21 @@ test("saveSettings stores the values, clamps the sidebar and reloads", async () 
   assert.equal(stored.sidebarWidth, 640)
   assert.equal(stored.theme, "light")
   assert.equal(stored.desktopNotifications, true)
+  assert.equal(stored.opencodeEnabled, true)
+  assert.equal(stored.copilotEnabled, false)
   assert.equal(stored.sidebarVisible, false)
   assert.equal(stored.workbarHeight, 18)
   assert.equal(stored.maxAttachmentBytes, 20 * 1024 * 1024)
   assert.equal(app.reloads.length, 1)
+})
+
+test("saveSettings requires at least one enabled backend", async () => {
+  const app = settingsHarness()
+  fillNumberFields(app)
+  await app.context.saveSettings()
+  assert.equal(app.storage.has("ocweb.settings"), false)
+  assert.equal(app.reloads.length, 0)
+  assert.match(app.toasts[0].message, /at least one backend/)
 })
 
 test("saveSettings stops on an invalid number", async () => {

@@ -91,6 +91,15 @@ test("drops an invalid stored sidebar setting", async () => {
   }
 })
 
+test("backend settings default on and accept only stored booleans", async () => {
+  const { config } = await loadStored(JSON.stringify({ opencodeEnabled: false, copilotEnabled: "false" }))
+  assert.equal(config.opencodeEnabled, false)
+  assert.equal(config.copilotEnabled, true)
+  const other = await loadStored(JSON.stringify({ opencodeEnabled: true, copilotEnabled: false }))
+  assert.equal(other.config.opencodeEnabled, true)
+  assert.equal(other.config.copilotEnabled, false)
+})
+
 test("invalid JSON falls back to the defaults", async () => {
   const { config } = await loadStored("{")
   assertDefaults(config)

@@ -219,6 +219,7 @@ async function createSession(directoryOverride = null) {
   const current = state.sessions.find((item) => item.id === state.currentId)
   const directory = directoryOverride || current?.location?.directory || state.recentDirs[0] || null
   const backend = usableBackend()
+  if (!backend) throw new Error("No enabled backend is available")
   const model =
     [current?.model, state.lastModel].find((item) => item && modelBackend(item) === backend) || null
   const create = async (withLocation) => {

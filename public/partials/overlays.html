@@ -92,6 +92,14 @@
           </select>
         </div>
         <div class="settings-row">
+          <label class="settings-label" for="settings-opencode-enabled">enable OpenCode</label>
+          <input class="settings-check" id="settings-opencode-enabled" type="checkbox" />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="settings-copilot-enabled">enable Copilot CLI</label>
+          <input class="settings-check" id="settings-copilot-enabled" type="checkbox" />
+        </div>
+        <div class="settings-row">
           <label class="settings-label" for="settings-notifications">desktop notifications</label>
           <input class="settings-check" id="settings-notifications" type="checkbox" />
         </div>
@@ -215,7 +223,7 @@
           <button class="btn" id="settings-reset">reset</button>
           <button class="btn allow" id="settings-save">save and reload</button>
         </div>
-        <div class="settings-hint">saved values stay in this browser. saving reloads the page.</div>
+        <div class="settings-hint">saved values stay in this browser. disabled backends are hidden here, not stopped on the server. saving reloads the page.</div>
       </div>
     </div>
 

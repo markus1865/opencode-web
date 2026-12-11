@@ -10,7 +10,7 @@ const withoutWiring = part.slice(0, part.indexOf('$("#backend-switch").addEventL
 const source = backendHelpers.replace("function renderBackend() {}\nfunction loadBackends() {}\n", "") + withoutWiring
 const plain = (value) => JSON.parse(JSON.stringify(value))
 
-function harness({ backends, currentId = null, backend = "opencode" } = {}) {
+function harness({ backends, currentId = null, backend = "opencode", backendEnabled = {} } = {}) {
   const nodes = new Map()
   const make = () => {
     const node = {
@@ -36,6 +36,7 @@ function harness({ backends, currentId = null, backend = "opencode" } = {}) {
   const state = {
     currentId,
     backend,
+    backendEnabled,
     opencode: { available: true },
     copilot: { available: false, connected: false },
     modelList: [
@@ -138,6 +139,30 @@ test("choosing a backend is remembered and relabels the new session button and p
   assert.deepEqual(app.toasts, ["New sessions use Copilot CLI"])
   app.run('setBackend("nonsense")')
   assert.equal(app.state.backend, "copilot")
+})
+
+test("disabled backends cannot be selected, even if available", async () => {
+  for (const disabled of ["opencode", "copilot"]) {
+    const enabled = disabled === "opencode" ? "copilot" : "opencode"
+    const app = harness({
+      backend: disabled,
+      backendEnabled: { [disabled]: false },
+      backends: { opencode: { available: true }, copilot: { available: true, connected: true } },
+    })
+    await app.run("loadBackends()")
+    assert.equal(app.run("usableBackend()"), enabled)
+    assert.equal(app.run("backendChoice()"), false)
+    assert.equal(app.$("#backend-switch").hidden, true)
+    assert.equal(app.$("#conn-copilot").hidden, disabled === "copilot")
+    app.run(`setBackend("${disabled}")`)
+    assert.equal(app.store.size, 0)
+  }
+})
+
+test("no enabled and available backend cannot create sessions", async () => {
+  const app = harness({ backendEnabled: { opencode: false }, backends: { opencode: { available: true }, copilot: { available: false } } })
+  await app.run("loadBackends()")
+  assert.equal(app.run("usableBackend()"), null)
 })
 
 test("setBackend does nothing while Copilot is unavailable", () => {

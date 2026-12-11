@@ -264,7 +264,7 @@ async function searchSessions(query) {
       `/api/session?limit=100&order=desc&search=${encodeURIComponent(query)}`,
     )
     if (token !== state.searchToken || state.query !== query) return
-    state.searchResults = body.data || []
+    state.searchResults = (body.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
     renderSessions()
   } catch (error) {
     if (token === state.searchToken && state.query === query) toast(error.message, "error")

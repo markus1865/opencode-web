@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const part = fs.readFileSync(new URL("../public/js/parts/05-data.js", import.meta.url), "utf8")
 const start = part.indexOf("function allLoadedSessions()")
@@ -23,11 +24,29 @@ function harness() {
       return { data: response }
     },
   })
-  vm.runInContext(source, context)
+  vm.runInContext(backendHelpers + source, context)
   return { context, state, responses, calls }
 }
 
 const ids = (sessions) => sessions.map((session) => session.id)
+
+test("loadSessions filters disabled backends before selecting a session", async () => {
+  const app = harness()
+  app.state.backendEnabled = { opencode: false }
+  app.state.currentId = null
+  app.context.api = async (url) => ({ data: url.includes("archived=true")
+    ? [{ id: "ses_old" }, { id: "cop_old" }]
+    : [{ id: "ses_1" }, { id: "cop_1" }] })
+  app.context.reconcileModelOverrides = () => {}
+  app.context.seedRecentDirs = () => {}
+  app.context.renderSessions = () => {}
+  const selected = []
+  app.context.selectSession = async (id) => selected.push(id)
+  await app.context.loadSessions(true)
+  assert.deepEqual(ids(app.state.sessions), ["cop_1"])
+  assert.deepEqual(ids(app.state.archivedSessions), ["cop_old"])
+  assert.deepEqual(selected, ["cop_1"])
+})
 
 test("loadMissingParents adds an archived parent outside the list", async () => {
   const app = harness()

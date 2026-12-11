@@ -44,7 +44,7 @@ function renderBackend() {
   pill.classList.toggle("copilot", state.backend === "copilot")
   pill.title = "Backend for new sessions"
   const conn = $("#conn-copilot")
-  conn.hidden = !state.copilot.available
+  conn.hidden = !backendAvailable("copilot")
   conn.classList.toggle("on", state.copilot.connected)
   conn.title = state.copilot.connected ? "Copilot CLI is connected" : "Copilot CLI starts on first use"
 }

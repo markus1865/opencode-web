@@ -35,6 +35,8 @@ function openSettings() {
     $(field.selector).value = String(config[field.name] / field.scale)
   }
   $("#settings-theme").value = config.theme
+  $("#settings-opencode-enabled").checked = config.opencodeEnabled
+  $("#settings-copilot-enabled").checked = config.copilotEnabled
   $("#settings-notifications").checked = config.desktopNotifications
   $("#settings-sidebar-visible").checked = config.sidebarVisible
   $("#settings-wrap").hidden = false
@@ -130,6 +132,12 @@ async function saveSettings() {
   values.theme = readTheme()
   values.desktopNotifications = readDesktopNotifications()
   values.sidebarVisible = readSidebarVisible()
+  values.opencodeEnabled = $("#settings-opencode-enabled").checked
+  values.copilotEnabled = $("#settings-copilot-enabled").checked
+  if (!values.opencodeEnabled && !values.copilotEnabled) {
+    toast("Enable at least one backend", "error")
+    return
+  }
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(values))
   await requestNotifications(values.desktopNotifications)
   location.reload()

@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
+import { backendHelpers } from "./backend-helpers.mjs"
 
 const part = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, import.meta.url), "utf8")
 
@@ -52,7 +53,7 @@ function harness(tabsLimit = 9) {
   const start = wiring.indexOf('  document.addEventListener("keydown", (event) => {\n    const mod')
   const end = wiring.indexOf('\n\n  $("#timeline").addEventListener("click"', start)
   assert.ok(start >= 0 && end > start, "global shortcut handler exists")
-  vm.runInContext(wiring.slice(start, end), context)
+  vm.runInContext(backendHelpers + wiring.slice(start, end), context)
   return {
     calls,
     state,

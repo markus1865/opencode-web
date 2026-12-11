@@ -13,11 +13,13 @@ export const configDefaults = {
   sidebarVisible: true,
   theme: "dark",
   desktopNotifications: true,
+  opencodeEnabled: true,
+  copilotEnabled: true,
 }
 
 const STORAGE_KEY = "ocweb.settings"
 const THEMES = ["dark", "light"]
-const BOOLEAN_SETTINGS = ["desktopNotifications", "sidebarVisible"]
+const BOOLEAN_SETTINGS = ["desktopNotifications", "sidebarVisible", "opencodeEnabled", "copilotEnabled"]
 
 function isStoredValue(name, value) {
   if (name === "theme") return THEMES.includes(value)

@@ -48,11 +48,11 @@ async function loadMissingParents() {
 async function loadSessions(select = true) {
   try {
     const body = await api("/api/session?limit=100&order=desc&archived=false")
-    state.sessions = body.data || []
+    state.sessions = (body.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
     reconcileModelOverrides(state.sessions)
     try {
       const archived = await api("/api/session?limit=100&order=desc&archived=true")
-      state.archivedSessions = archived.data || []
+      state.archivedSessions = (archived.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
     } catch {
       /* archived sessions may not be available on older servers */
     }
@@ -512,7 +512,7 @@ function loadForms(sessionID) {
 }
 
 async function selectSession(sessionID) {
-  if (!sessionID) return
+  if (!sessionID || !backendEnabled(sessionBackend(sessionID))) return
   stopDirEdit()
   closeModelMenu()
   closeEffortMenu()

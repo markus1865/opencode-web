@@ -42,7 +42,11 @@ const state = {
   sessions: [],
   archivedSessions: [],
   missingParents: new Set(),
-  currentId: localStorage.getItem("ocweb.session") || null,
+  currentId: (() => {
+    const id = localStorage.getItem("ocweb.session")
+    if (!id) return null
+    return (id.startsWith("cop_") ? config.copilotEnabled : config.opencodeEnabled) ? id : null
+  })(),
   tabs: [],
   closedTabs: [],
   pins: new Set(),
@@ -126,6 +130,7 @@ const state = {
   mcp: [],
   todosOpen: true,
   backend: localStorage.getItem("ocweb.backend") === "copilot" ? "copilot" : "opencode",
+  backendEnabled: { opencode: config.opencodeEnabled, copilot: config.copilotEnabled },
   opencode: { available: true },
   copilot: { available: false, connected: false },
 }
@@ -140,7 +145,12 @@ function modelBackend(model) {
   return model?.providerID === COPILOT_PROVIDER ? "copilot" : "opencode"
 }
 
+function backendEnabled(backend) {
+  return (backend === "opencode" || backend === "copilot") && state.backendEnabled?.[backend] !== false
+}
+
 function backendAvailable(backend) {
+  if (!backendEnabled(backend)) return false
   if (backend === "copilot") return Boolean(state.copilot?.available)
   return backend === "opencode" && state.opencode?.available !== false
 }
@@ -152,7 +162,8 @@ function backendChoice() {
 
 function usableBackend() {
   if (state.backend && backendAvailable(state.backend)) return state.backend
-  return backendAvailable("copilot") ? "copilot" : "opencode"
+  if (backendAvailable("opencode")) return "opencode"
+  return backendAvailable("copilot") ? "copilot" : null
 }
 
 // The open session decides the backend. Without a session, the choice for new sessions applies.
