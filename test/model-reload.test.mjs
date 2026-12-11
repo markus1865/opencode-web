@@ -261,21 +261,26 @@ function promptHarness() {
     reloadConfig() {
       calls.push("reload")
     },
+    async openConnect(args) {
+      calls.push(`connect:${args}`)
+    },
   })
   vm.runInContext(promptMenu, context)
   return { calls, run: (code) => vm.runInContext(code, context) }
 }
 
-test("the prompt menu lists /models and /reload and runs both", () => {
+test("the prompt menu lists /models, /reload and /connect and runs them", () => {
   const app = promptHarness()
   const names = app.run("LOCAL_COMMANDS.map((command) => command.name).join(',')")
   assert.match(names, /(^|,)models(,|$)/)
   assert.match(names, /(^|,)reload(,|$)/)
+  assert.match(names, /(^|,)connect(,|$)/)
 
   assert.equal(app.run("runLocalCommand('models')"), true)
   assert.equal(app.run("runLocalCommand('model')"), true)
   assert.equal(app.run("runLocalCommand('reload')"), true)
-  assert.deepEqual(app.calls, ["models", "models", "reload"])
+  assert.equal(app.run("runLocalCommand('connect', 'openai')"), true)
+  assert.deepEqual(app.calls, ["models", "models", "reload", "connect:openai"])
 })
 
 test("the README explains the live model refresh and /reload", () => {

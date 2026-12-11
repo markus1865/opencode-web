@@ -3332,6 +3332,238 @@ figure.img figcaption {
   outline-offset: 1px;
 }
 
+/* --------------------------------- connect --------------------------------- */
+
+.keys.connect {
+  width: min(720px, 96vw);
+}
+
+.connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.connect-head .keys-head {
+  margin-bottom: 0;
+}
+
+.connect-x {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.connect-x:hover {
+  color: var(--text);
+}
+
+.connect-body {
+  flex: 1;
+  min-height: 60px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.connect-row,
+.connect-method,
+.connect-account-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.connect-row:hover,
+.connect-method:hover,
+.connect-account-main:hover {
+  background: var(--active-bg);
+}
+
+.connect-row:focus-visible,
+.connect-method:focus-visible,
+.connect-account-main:focus-visible,
+.connect-mini:focus-visible,
+.connect-x:focus-visible,
+.connect-actions .btn:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.connect-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--primary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connect-id,
+.connect-meta {
+  color: var(--faint);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connect-meta {
+  margin-left: auto;
+}
+
+.connect-section-head {
+  color: var(--faint);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 10px 8px 4px;
+}
+
+.connect-section {
+  margin-bottom: 4px;
+}
+
+.connect-account {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.connect-account-main {
+  flex: 1;
+  border-bottom: 0;
+}
+
+.connect-mini {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10.5px;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+.connect-mini:hover {
+  color: var(--text);
+}
+
+.connect-mini.danger {
+  color: var(--red);
+}
+
+.connect-tag {
+  color: var(--green);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.connect-warn {
+  color: var(--yellow);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.connect-env {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.connect-actions .btn {
+  width: auto;
+  padding: 5px 12px;
+}
+
+.connect-actions .btn.primary {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.connect-error {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--danger-border);
+  border-radius: 4px;
+  color: var(--red);
+  font-size: 11px;
+}
+
+.connect-hint,
+.connect-instructions,
+.connect-text {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.connect-body .form-link {
+  overflow-wrap: anywhere;
+}
+
+.connect-instructions {
+  white-space: pre-wrap;
+  margin-bottom: 6px;
+}
+
+.connect-text {
+  margin-bottom: 10px;
+}
+
+.connect-output {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 8px;
+  background: var(--well-deep);
+  border: 1px solid var(--border-2);
+  border-radius: 3px;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.connect-busy {
+  display: flex;
+  gap: 8px;
+  padding: 10px 8px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.connect-spinner {
+  color: var(--primary);
+}
+
 /* ---------------------------------- toast ---------------------------------- */
 
 .toast {

@@ -17,5 +17,6 @@
   "parts/14c-palette.js",
   "parts/14d-sidebar.js",
   "parts/14e-backends.js",
+  "parts/14f-connect.js",
   "parts/15-boot.js"
 ]

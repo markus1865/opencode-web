@@ -93,6 +93,11 @@ function closeTopOverlay() {
       return true
     },
     () => {
+      if ($("#connect-wrap").hidden) return false
+      closeConnect()
+      return true
+    },
+    () => {
       if ($("#lightbox").hidden) return false
       $("#lightbox").hidden = true
       return true
@@ -743,6 +748,8 @@ function wire() {
     const key = event.key.toLowerCase()
     const dialog = $("#session-dialog")
     if (dialog && !dialog.hidden) return
+    const connectWrap = $("#connect-wrap")
+    if (connectWrap && !connectWrap.hidden) return
     if (mod && key === ".") {
       event.preventDefault()
       if (state.busy) stopSession()

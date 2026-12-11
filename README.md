@@ -132,7 +132,7 @@ The client has a dark theme and a light theme:
 
 1. Run `npm test`. Node.js 22 or newer is enough. The tests need no dependencies.
 2. The tests cover the static server, the API proxy, the file route, the directory picker route, the composed page and app, and the browser helpers.
-3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, the model reload, and the DOM contract.
+3. They also cover prompt edit and undo, send and queue, timeline rendering, forms and permissions, the browser store, the session list, settings, the palette, the sidebar, diff, MCP, workspace moves, the model reload, the connect panel, and the DOM contract.
 4. They cover the terminal UI bar state and the hazard stripe pattern.
    The Copilot backend tests run against a fake ACP agent in `test/fixtures`, so they need no Copilot login.
 5. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
@@ -147,7 +147,7 @@ The client has a dark theme and a light theme:
 ## Screenshot
 
 1. Run `npm run screenshot`.
-2. The script uses fictional data and writes `docs/screenshot.png`, `docs/settings.png`, `docs/light.png`, and `docs/mentions.png`.
+2. The script uses fictional data and writes `docs/screenshot.png`, `docs/settings.png`, `docs/connect.png`, `docs/light.png`, and `docs/mentions.png`.
 3. It needs Chromium. Set `CHROME_BIN` to the browser path when the script cannot find it.
 
 ## What it does
@@ -188,6 +188,11 @@ The client has a dark theme and a light theme:
 29. It has a dark theme and a light theme. Choose the theme in the settings panel. The choice stays in the browser and applies before the first paint, so the page does not flash.
 30. It resizes the sidebar on a wide screen. Drag the left edge of the sidebar to set the width. Double-click the edge to use the default width. Press Alt+B or click the ≡ button next to the settings button to show or hide the sidebar. On a narrow screen the same actions open and close the overlay below the tab bar. The browser keeps the width and the visible state.
 31. It archives a session and its subagents from the session menu, the archive button on a session row, or with Alt+Shift+A, and lists them in a separate expandable archived group. Archiving closes the tab of each archived session. If no tab remains, it opens the most recent non-archived session. Restore an archived session from its menu or from the restore button on its row; the session and its archived subagents return. Active subagents of an archived parent stay under that parent in the archived group. The older group has an archive-all action that archives its sessions and their subagent sessions. Archive-all also closes the tabs of the archived sessions. Select several sessions in the pinned, recent, older, or archived groups. The selection bar archives them together or deletes them together. Archive-selected also archives their subagents. Delete-selected opens one dialog and removes the selected sessions and their subagents. A delete removes the session and its subagents, so no orphan rows remain. The delete and archive-all dialogs select cancel first; use the arrow keys to move the selection between the buttons.
+32. It connects to an integration from the `/connect` command. The panel lists the integrations. It saves an API key. It opens an OAuth link and shows the code or redirect URL to paste. It runs an external login. It shows the output of a login command. It polls the attempt until the server ends it. The panel lists the connected accounts. You can activate, rename, or remove an account. The provider and model lists refresh after a connection. `/connect <name>` opens one integration.
+
+The `/connect` panel:
+
+![connect panel](docs/connect.png)
 
 The away-mode selector sits next to the agent selector. Off sends the prompt unchanged. Safe and risky add different guidance to each prompt; the mode persists in this browser. They do not grant permissions or answer OpenCode forms, so the session can still wait for you. Press Alt+Y to open the picker or Alt+Shift+Y to cycle modes. Use Up/Down, Home/End, Enter, and Escape in the picker.
 
@@ -246,3 +251,6 @@ Change the path to your clone. Restart the TUI. Read
 1. The client loads the newest messages of a session first, in pages of 200. It loads older pages without a click when you scroll near the top. The list keeps only the visible rows and a small row reserve in the DOM, so a long session stays fast. It reuses each visible row while you scroll, so an image does not load again when the row range changes.
 2. The OS directory picker needs a desktop session on the server machine. Type the path when it is not available.
 3. The media routes are experimental OpenCode routes. They can change.
+4. An OAuth login sends the callback to the OpenCode server. When the browser cannot reach that server, paste the redirect URL in the connect panel.
+5. The connect panel sends an API key to the web server. Use the default loopback host, or a trusted network, because the web server does not use TLS.
+6. The connect panel uses the OpenCode integration API. An older server can return an error.

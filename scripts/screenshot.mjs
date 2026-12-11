@@ -11,9 +11,52 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const publicDir = path.join(root, "public")
 const output = path.join(root, "docs", "screenshot.png")
 const settingsOutput = path.join(root, "docs", "settings.png")
+const connectOutput = path.join(root, "docs", "connect.png")
 const lightOutput = path.join(root, "docs", "light.png")
 const mentionsOutput = path.join(root, "docs", "mentions.png")
 const demo = createDemo()
+
+// Fictional services for the connect panel screenshot.
+const demoIntegrations = [
+  {
+    id: "northwind",
+    name: "Northwind AI",
+    methods: [{ type: "key" }, { type: "env", names: ["NORTHWIND_API_KEY"] }],
+    connections: [{ type: "credential", id: "cred_northwind", label: "Personal", method: "key" }],
+  },
+  {
+    id: "contoso",
+    name: "Contoso Cloud",
+    methods: [{ id: "browser", type: "oauth", label: "Login with Contoso" }],
+    connections: [],
+  },
+  {
+    id: "fabrikam",
+    name: "Fabrikam",
+    methods: [{ type: "key" }, { type: "env", names: ["FABRIKAM_API_KEY"] }],
+    connections: [],
+  },
+  {
+    id: "tailspin",
+    name: "Tailspin Labs",
+    methods: [{ id: "tailspin-login", type: "command", label: "Tailspin login" }],
+    connections: [],
+  },
+  {
+    id: "adventure-works",
+    name: "Adventure Works",
+    methods: [{ type: "key" }],
+    connections: [
+      {
+        type: "credential",
+        id: "cred_adventure",
+        label: "Work",
+        method: "key",
+        status: { status: "needs_auth" },
+      },
+    ],
+  },
+]
 // Show both backend labels in the published screenshots.
 const copilotSessions = new Map([
   ["ses_demo_flaky", "cop_flaky"],
@@ -160,6 +203,7 @@ function startServer() {
         return sendJson(res, [{ directory: demo.sessions[0].location.directory, strategy: "git" }])
       }
       if (pathname === "/api/mcp") return sendJson(res, { data: [] })
+      if (pathname === "/api/integration") return sendJson(res, { data: demoIntegrations })
 
       const match = pathname.match(/^\/api\/session\/([^/]+)(?:\/(message|permission|form|inbox))?$/)
       if (match) {
@@ -462,6 +506,20 @@ async function main() {
     await evaluate("document.querySelector('#settings-btn')?.click()")
     await sleep(400)
     await capture(settingsOutput)
+    await evaluate("document.querySelector('#settings-cancel')?.click()")
+    await evaluate(`(() => {
+      const input = document.querySelector("#input")
+      input.value = "/connect"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      document.querySelector("#send").click()
+      return true
+    })()`)
+    await waitFor(
+      () => evaluate("document.querySelectorAll('#connect-body .connect-row').length >= 3"),
+      "the connect panel",
+    )
+    await sleep(300)
+    await capture(connectOutput)
     await send("Page.navigate", { url: `http://127.0.0.1:${server.port}/` })
     await waitFor(
       () => evaluate("Boolean(document.querySelector('.msg.assistant') && document.querySelector('#conn.on'))"),
