@@ -141,6 +141,7 @@ async function selectModel(providerID, id) {
     updateStatus()
     closeModelMenu()
     toast(`Model: ${model.name || id}`)
+    focusPrompt()
   } catch (error) {
     toast(error.message, "error")
   }
@@ -217,6 +218,7 @@ async function selectEffort(variant) {
     updateHeader()
     closeEffortMenu()
     toast(`Effort: ${effortLabel(variant)}`)
+    focusPrompt()
   } catch (error) {
     toast(error.message, "error")
   }
@@ -292,6 +294,7 @@ async function selectAgent(agentID) {
     updateHeader()
     const agent = state.agents.find((item) => item.id === agentID)
     toast(`Agent: ${agent?.name || titleCase(agentID)}`)
+    focusPrompt()
   } catch (error) {
     toast(error.message, "error")
   }
@@ -365,6 +368,7 @@ function selectAwayMode(mode) {
   renderAwayMode()
   closeAwayModeMenu()
   toast(`Away mode: ${mode}`)
+  focusPrompt()
 }
 
 function cycleAwayMode() {

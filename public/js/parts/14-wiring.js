@@ -276,9 +276,7 @@ function wire() {
     state.selectionAnchor = sessionID
     selectSession(sessionID)
     setSidebar(false)
-    if (window.innerWidth > 820) {
-      focusSessionRow(sessionListRows().find((item) => item.dataset.session === sessionID))
-    }
+    focusPrompt()
   })
   $("#session-list").addEventListener("keydown", handleSessionListKeydown)
 
@@ -300,7 +298,10 @@ function wire() {
       return
     }
     const tab = event.target.closest("[data-tab]")
-    if (tab) selectSession(tab.dataset.tab)
+    if (tab) {
+      selectSession(tab.dataset.tab)
+      focusPrompt()
+    }
   })
   $("#tabs").addEventListener("auxclick", (event) => {
     if (event.button !== 1) return

@@ -133,6 +133,7 @@ async function moveSessionDirectory(directory) {
     updateHeader()
     scheduleReload(120)
     toast(`Working directory: ${directory}`)
+    focusPrompt()
   } catch (error) {
     toast(error.message, "error")
     if (dirEditing) input.focus()

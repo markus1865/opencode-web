@@ -203,6 +203,7 @@ function paletteSelect() {
   if (entry.kind === "session") {
     closePalette()
     selectSession(entry.id).catch((error) => toast(error.message, "error"))
+    focusPrompt()
     return
   }
   if (entry.kind === "command") {
