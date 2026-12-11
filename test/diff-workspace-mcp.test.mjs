@@ -409,6 +409,7 @@ function workspaceHarness(options = {}) {
       calls.toast.push({ message, kind })
       record("toast", message)
     },
+    focusPrompt() {},
     rememberDir(directory) {
       calls.rememberDir.push(directory)
       record("rememberDir", directory)

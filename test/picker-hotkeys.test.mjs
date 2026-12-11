@@ -60,7 +60,7 @@ function pickerHarness() {
     modelVariants: () => state.modelList[0].variants,
     titleCase: (value) => value,
     api: async (url, options) => { calls.push({ url, body: JSON.parse(options.body) }) },
-    rememberModel() {}, updateHeader() {}, toast() {}, loadAgents() {},
+    rememberModel() {}, updateHeader() {}, toast() {}, loadAgents() {}, focusPrompt() {},
     setModelOverride(sessionID, ref) {
       const session = state.sessions.find((item) => item.id === sessionID)
       if (session) session.model = ref

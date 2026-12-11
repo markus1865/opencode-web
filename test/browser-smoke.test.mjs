@@ -382,9 +382,9 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       }
       return result.result.value
     }
-    const pressKey = async (key, code, windowsVirtualKeyCode) => {
-      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode })
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode })
+    const pressKey = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, modifiers })
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode, modifiers })
     }
 
     await send("Page.enable")
@@ -452,8 +452,10 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       document.querySelector('[data-session="${SESSION_ID}"]').click()
       return true
     })()`)
-    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "input")
 
+    await pressKey("l", "KeyL", 76, 1)
+    assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
     await pressKey("ArrowUp", "ArrowUp", 38)
     assert.notEqual(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
     await pressKey("ArrowDown", "ArrowDown", 40)

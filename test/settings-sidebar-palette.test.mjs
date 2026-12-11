@@ -549,6 +549,7 @@ function paletteHarness(options = {}) {
     closePromptMenu() {
       calls.closePromptMenu += 1
     },
+    focusPrompt() {},
     toast(message, kind = "") {
       calls.toasts.push({ message, kind })
     },
