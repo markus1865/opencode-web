@@ -263,8 +263,11 @@ function detectPrompt() {
     return
   }
   const at = before.lastIndexOf("@")
-  if (at !== -1 && (at === 0 || /\s/.test(before[at - 1])) && !before.slice(at).includes("\n")) {
-    const query = before.slice(at + 1)
+  const rest = at === -1 ? "" : before.slice(at + 1)
+  const quoted = rest.startsWith('"')
+  const open = quoted ? !rest.slice(1).includes('"') && !rest.includes("\n") : !/\s/.test(rest)
+  if (at !== -1 && (at === 0 || /\s/.test(before[at - 1])) && open) {
+    const query = quoted ? rest.slice(1) : rest
     clearTimeout(state.promptTimer)
     const token = ++state.promptToken
     state.promptTimer = setTimeout(() => searchMentions(query, at, caret, token), 120)
@@ -288,7 +291,7 @@ function insertMention(path) {
   const suffix = range ? `#${range.start}${range.end ? `-${range.end}` : ""}` : ""
   const input = $("#input")
   const value = input.value
-  const token = `@${path}${suffix}`
+  const token = `${mentionToken(path)}${suffix}`
   const start = prompt.token.start
   const end = prompt.token.end
   input.value = `${value.slice(0, start)}${token} ${value.slice(end)}`
@@ -387,13 +390,18 @@ async function runServerCommand(name, text) {
 function collectMentions(text) {
   const files = []
   for (const mention of state.mentions) {
-    const token = `@${mention.path}`
-    let from = 0
-    while (from < text.length) {
-      const start = text.indexOf(token, from)
-      if (start === -1) break
-      const found = mentionAt(text, start, mention.path)
-      if (found) {
+    const tokens = [...new Set([mentionToken(mention.path), `@${mention.path}`])]
+    const seen = new Set()
+    for (const token of tokens) {
+      let from = 0
+      while (from < text.length) {
+        const start = text.indexOf(token, from)
+        if (start === -1) break
+        from = start + token.length
+        if (seen.has(start)) continue
+        const found = mentionAt(text, start, mention.path)
+        if (!found) continue
+        seen.add(start)
         const suffix = found.range
           ? `#${found.range.start}${found.range.end ? `-${found.range.end}` : ""}`
           : ""
@@ -403,7 +411,6 @@ function collectMentions(text) {
           mention: { start, end: start + found.text.length, text: found.text },
         })
       }
-      from = start + token.length
     }
   }
   return files

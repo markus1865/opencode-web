@@ -206,17 +206,26 @@ export function rangeUri(uri, range) {
   return `${uri}${uri.includes("?") ? "&" : "?"}${params.join("&")}`
 }
 
+export function mentionToken(path) {
+  const value = String(path ?? "")
+  return /\s/.test(value) && !value.includes('"') ? `@"${value}"` : `@${value}`
+}
+
 export function mentionAt(text, start, path) {
   const value = String(text ?? "")
-  const token = `@${path}`
-  if (value.slice(start, start + token.length) !== token) return null
-  const rest = value.slice(start + token.length)
-  if (!rest.startsWith("#") && /^[\w/-]/.test(rest)) return null
-  const match = rest.match(/^#(L?\d+(?:-L?\d+)?)(?![\w-])/i)
-  if (!match) return { text: token, range: null }
-  const range = parseLineRange(match[1])
-  if (!range) return { text: token, range: null }
-  return { text: `${token}#${match[1]}`, range }
+  const tokens = [...new Set([mentionToken(path), `@${path}`])]
+  for (const token of tokens) {
+    if (value.slice(start, start + token.length) !== token) continue
+    const rest = value.slice(start + token.length)
+    const closed = token.startsWith('@"')
+    if (!closed && !rest.startsWith("#") && /^[\w/-]/.test(rest)) continue
+    const match = rest.match(/^#(L?\d+(?:-L?\d+)?)(?![\w-])/i)
+    if (!match) return { text: token, range: null }
+    const range = parseLineRange(match[1])
+    if (!range) return { text: token, range: null }
+    return { text: `${token}#${match[1]}`, range }
+  }
+  return null
 }
 
 export function skillMention(text, id, from = 0) {

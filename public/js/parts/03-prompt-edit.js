@@ -158,7 +158,9 @@ async function stageUndo() {
     state.mentions = (message.files || [])
       .filter((file) => String(file.mention?.text || "").startsWith("@"))
       .map((file) => {
-        const path = String(file.mention.text).slice(1).split("#")[0]
+        const mentioned = String(file.mention.text).slice(1)
+        const quoted = mentioned.match(/^"([^"]*)"/)
+        const path = quoted ? quoted[1] : mentioned.split("#")[0]
         const sourceUri = file.source?.type === "uri" ? file.source.uri : null
         const uri = String(sourceUri || file.uri || "").split("?")[0]
         const name = String(file.name || path).split("#")[0]

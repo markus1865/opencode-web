@@ -17,6 +17,7 @@ import {
   mediaUrl,
   mentionAt,
   mentionQuery,
+  mentionToken,
   offsetAt,
   promptPayload,
   promptTime,
