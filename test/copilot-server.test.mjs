@@ -393,3 +393,19 @@ test("a request target with another host never reaches that host with the passwo
     await close(evil)
   }
 })
+
+test("the permission mode is reported, changed and rejected when invalid", async () => {
+  const before = await json(`${baseUrl}/web/backends`)
+  assert.equal(before.body.copilot.permissionMode, "ask")
+  const put = (mode) => fetch(`${baseUrl}/web/copilot/permission-mode`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode }),
+  })
+  assert.equal((await put("bogus")).status, 400)
+  const ok = await put("reads")
+  assert.deepEqual(await ok.json(), { mode: "reads" })
+  assert.equal((await json(`${baseUrl}/web/copilot/permission-mode`)).body.mode, "reads")
+  assert.equal((await json(`${baseUrl}/web/backends`)).body.copilot.permissionMode, "reads")
+  await put("ask")
+})

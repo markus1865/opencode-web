@@ -339,6 +339,7 @@ function renderAwayModeMenu() {
 }
 
 function openAwayModeMenu() {
+  closeCopilotPermissionMenu()
   closeAgentMenu()
   closeModelMenu()
   closeEffortMenu()
@@ -374,6 +375,92 @@ function selectAwayMode(mode) {
 function cycleAwayMode() {
   const current = AWAY_MODES.indexOf(state.awayMode)
   selectAwayMode(AWAY_MODES[(current + 1) % AWAY_MODES.length])
+}
+
+/* --------------------------- Copilot permissions --------------------------- */
+
+const COPILOT_PERMISSION_MODES = ["ask", "reads", "edits", "all"]
+const COPILOT_PERMISSION_DETAILS = {
+  ask: "Ask for every tool call.",
+  reads: "Allow reading, searching and thinking.",
+  edits: "Also allow edits and moves. Shell, deletes and web still ask.",
+  all: "Allow every tool call, including shell commands.",
+}
+
+function copilotPermissionMode() {
+  return COPILOT_PERMISSION_MODES.includes(state.copilot?.permissionMode) ? state.copilot.permissionMode : "ask"
+}
+
+function renderCopilotPermission() {
+  const pill = $("#allow-pill")
+  const visible = activeBackend() === "copilot" && backendAvailable("copilot")
+  if (!visible) closeCopilotPermissionMenu()
+  pill.hidden = !visible
+  const mode = copilotPermissionMode()
+  pill.textContent = `allow: ${mode}`
+  pill.dataset.mode = mode
+  pill.title = `Copilot CLI permissions: ${mode}. ${COPILOT_PERMISSION_DETAILS[mode]} Applies to all Copilot sessions. (Alt+G)`
+}
+
+function renderCopilotPermissionMenu() {
+  const menu = $("#allow-menu")
+  const current = copilotPermissionMode()
+  menu.innerHTML = COPILOT_PERMISSION_MODES.map(
+    (mode) => `<button class="effort-item ${mode === current ? "current" : ""}" data-allow-mode="${mode}" aria-pressed="${mode === current}" title="${esc(
+      COPILOT_PERMISSION_DETAILS[mode],
+    )}">
+      <span class="effort-check">${mode === current ? "✓" : ""}</span>
+      <span class="away-mode-option">
+        <span>${mode}</span>
+        <span class="away-mode-detail">${esc(COPILOT_PERMISSION_DETAILS[mode])}</span>
+      </span>
+    </button>`,
+  ).join("") + `<div class="away-mode-note">Remembered for new sessions. Needs Copilot CLI.</div>`
+}
+
+function openCopilotPermissionMenu() {
+  if ($("#allow-pill").hidden) return
+  closeAgentMenu()
+  closeModelMenu()
+  closeEffortMenu()
+  closeAwayModeMenu()
+  renderCopilotPermissionMenu()
+  const menu = $("#allow-menu")
+  menu.hidden = false
+  $("#allow-pill").setAttribute("aria-expanded", "true")
+  menu.querySelector(".current")?.focus()
+}
+
+function closeCopilotPermissionMenu() {
+  const menu = $("#allow-menu")
+  if (menu.contains(document.activeElement)) $("#allow-pill").focus()
+  menu.hidden = true
+  $("#allow-pill").setAttribute("aria-expanded", "false")
+}
+
+function toggleCopilotPermissionMenu() {
+  if ($("#allow-menu").hidden) openCopilotPermissionMenu()
+  else closeCopilotPermissionMenu()
+}
+
+async function selectCopilotPermission(mode) {
+  if (!COPILOT_PERMISSION_MODES.includes(mode)) return
+  closeCopilotPermissionMenu()
+  try {
+    const body = await api("/web/copilot/permission-mode", { method: "PUT", body: JSON.stringify({ mode }) })
+    state.copilot.permissionMode = COPILOT_PERMISSION_MODES.includes(body.mode) ? body.mode : mode
+    renderCopilotPermission()
+    toast(`Copilot allow: ${state.copilot.permissionMode}`)
+    focusPrompt()
+  } catch (error) {
+    toast(error.message, "error")
+  }
+}
+
+function cycleCopilotPermission() {
+  if ($("#allow-pill").hidden) return
+  const current = COPILOT_PERMISSION_MODES.indexOf(copilotPermissionMode())
+  return selectCopilotPermission(COPILOT_PERMISSION_MODES[(current + 1) % COPILOT_PERMISSION_MODES.length])
 }
 
 /* ------------------------------- fork, compact ------------------------------ */

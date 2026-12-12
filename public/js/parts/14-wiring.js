@@ -158,6 +158,11 @@ function closeTopOverlay() {
       return true
     },
     () => {
+      if ($("#allow-menu").hidden) return false
+      closeCopilotPermissionMenu()
+      return true
+    },
+    () => {
       if ($("#away-mode-menu").hidden) return false
       closeAwayModeMenu()
       return true
@@ -416,6 +421,24 @@ function wire() {
   )
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".agent-wrap")) closeAgentMenu()
+  })
+
+  $("#allow-pill").addEventListener("click", (event) => {
+    event.stopPropagation()
+    toggleCopilotPermissionMenu()
+  })
+  $("#allow-menu").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-allow-mode]")
+    if (item) selectCopilotPermission(item.dataset.allowMode)
+  })
+  $("#allow-menu").addEventListener("keydown", (event) =>
+    handleMenuKeys(event, () => {
+      closeCopilotPermissionMenu()
+      $("#allow-pill").focus()
+    }),
+  )
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".allow-wrap")) closeCopilotPermissionMenu()
   })
 
   $("#away-mode-pill").addEventListener("click", (event) => {
@@ -771,6 +794,11 @@ function wire() {
       startDirEdit()
       return
     }
+    if (event.altKey && event.shiftKey && !mod && !event.isComposing && (key === "g" || event.code === "KeyG")) {
+      event.preventDefault()
+      cycleCopilotPermission()
+      return
+    }
     if (event.altKey && event.shiftKey && !mod && !event.isComposing && (key === "y" || event.code === "KeyY")) {
       event.preventDefault()
       cycleAwayMode()
@@ -909,6 +937,11 @@ function wire() {
     if (event.altKey && !mod && !event.isComposing && (key === "e" || event.code === "KeyE")) {
       event.preventDefault()
       openEffortMenu()
+      return
+    }
+    if (event.altKey && !mod && !event.isComposing && (key === "g" || event.code === "KeyG")) {
+      event.preventDefault()
+      toggleCopilotPermissionMenu()
       return
     }
     if (event.altKey && !mod && !event.isComposing && (key === "y" || event.code === "KeyY")) {

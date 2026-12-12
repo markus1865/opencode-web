@@ -13,11 +13,13 @@ async function loadBackends() {
     state.copilot = {
       available: Boolean(body.copilot?.available),
       connected: Boolean(body.copilot?.connected),
+      permissionMode: COPILOT_PERMISSION_MODES.includes(body.copilot?.permissionMode) ? body.copilot.permissionMode : "ask",
     }
   } catch {
     state.opencode = { available: true }
-    state.copilot = { available: false, connected: false }
+    state.copilot = { available: false, connected: false, permissionMode: "ask" }
   }
+  renderCopilotPermission()
   if (state.currentId) {
     const current = sessionBackend(state.currentId)
     if (backendAvailable(current)) state.backend = current
@@ -77,6 +79,7 @@ function toggleBackendMenu() {
   closeEffortMenu()
   closeAgentMenu()
   closeAwayModeMenu()
+  closeCopilotPermissionMenu()
   renderBackendMenu()
   menu.hidden = false
   $("#backend-pill").setAttribute("aria-expanded", "true")
@@ -114,6 +117,6 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".backend-wrap")) closeBackendMenu()
 })
 // The other pills stop their click from reaching the document, so they close this menu here.
-for (const selector of ["#model-pill", "#effort-pill", "#agent-pill", "#away-mode-pill"]) {
+for (const selector of ["#model-pill", "#effort-pill", "#agent-pill", "#away-mode-pill", "#allow-pill"]) {
   $(selector).addEventListener("click", () => closeBackendMenu())
 }

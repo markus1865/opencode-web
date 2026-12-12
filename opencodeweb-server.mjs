@@ -612,6 +612,7 @@ async function handleBackends(res, { upstream, auth, copilot }) {
     copilot: {
       available,
       connected: Boolean(status?.connected),
+      ...(copilot ? { permissionMode: copilot.permissionMode } : {}),
       ...(status?.error ? { error: status.error } : {}),
     },
   })
@@ -625,6 +626,25 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
   if (pathname === "/web/backends") {
     await handleBackends(res, { upstream, auth, copilot })
     return true
+  }
+  if (copilot && pathname === "/web/copilot/permission-mode") {
+    if (req.method === "GET") {
+      sendJson(res, 200, { mode: copilot.permissionMode })
+      return true
+    }
+    if (req.method === "PUT") {
+      if (!sameOrigin(req)) {
+        sendJson(res, 403, { error: "Cross-origin request rejected" })
+        return true
+      }
+      try {
+        const body = JSON.parse((await readBody(req)) || "{}")
+        sendJson(res, 200, { mode: copilot.setPermissionMode(body.mode) })
+      } catch (error) {
+        sendJson(res, error instanceof SyntaxError ? 400 : error.status || 400, { error: error instanceof SyntaxError ? "Invalid JSON" : error.message })
+      }
+      return true
+    }
   }
   if (!copilot || !pathname.startsWith("/api/")) return false
   if (pathname === "/api/event" && req.method === "GET") {
@@ -717,7 +737,7 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
 function handleRequest(req, res, context) {
   const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot } = context
   const url = new URL(req.url, "http://localhost")
-  if (url.pathname === "/web/backends" || (copilot && url.pathname.startsWith("/api/"))) {
+  if (url.pathname === "/web/backends" || url.pathname === "/web/copilot/permission-mode" || (copilot && url.pathname.startsWith("/api/"))) {
     handleMerged(req, res, context)
       .then((handled) => {
         if (!handled) route()

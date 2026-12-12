@@ -70,14 +70,24 @@ How it works in the page:
    state is kept in `$XDG_STATE_HOME/opencode-web/copilot.json`. Delete removes
    the session folder under `~/.copilot/session-state` (or `$COPILOT_HOME`)
    and also hides the session in the page if Copilot's index still lists it.
-4. The model picker lists only the models of the open session's backend. A
+4. The `allow` pill, left of the away pill, appears for Copilot sessions and
+   decides which Copilot permission requests the server answers itself.
+   `ask` (the default) asks for everything. `reads` allows reading, searching
+   and thinking. `edits` also allows edits and moves. `all` allows every tool
+   call, including shell commands. Auto-approval always picks "allow once",
+   so Copilot stores no lasting rule. Shell, delete and web requests ask
+   until you pick `all`. The mode applies to every Copilot session, including
+   running ones, and is kept in `copilot.json`, so new sessions and other
+   browsers use it too. Press Alt+G to open the picker or Alt+Shift+G to
+   cycle modes. Choosing a mode focuses the prompt.
+5. The model picker lists only the models of the open session's backend. A
    Copilot session shows the Copilot models. A model switch applies to the
    open session.
-5. Tool calls, reasoning, replies, permission requests, stop, attachments, and
+6. Tool calls, reasoning, replies, permission requests, stop, attachments, and
    the context meter work. A permission request appears in the conversation like
    an OpenCode request. Allow once, always, and reject map to the options of the
    Copilot CLI.
-6. A slow Copilot start does not delay OpenCode. The page shows the OpenCode
+7. A slow Copilot start does not delay OpenCode. The page shows the OpenCode
    sessions at once and adds the Copilot sessions when they arrive. An OpenCode
    outage does not hide the Copilot sessions.
 

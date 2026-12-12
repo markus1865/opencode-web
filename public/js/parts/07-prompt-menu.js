@@ -495,6 +495,8 @@ const HOTKEYS = [
   { combo: "Alt A", action: "Open the agent picker", group: "model" },
   { combo: "Alt Y", action: "Open the away-mode picker", group: "model" },
   { combo: "Alt Shift Y", action: "Cycle away mode", group: "model" },
+  { combo: "Alt G", action: "Open the Copilot permission picker", group: "model" },
+  { combo: "Alt Shift G", action: "Cycle Copilot permissions", group: "model" },
   { combo: "Alt D", action: "Show the changed files", group: "session" },
   { combo: "Alt P", action: "Focus the prompt", group: "prompt" },
   { combo: "Alt S", action: "Attach a skill to the prompt", group: "prompt" },

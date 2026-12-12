@@ -133,7 +133,7 @@ const state = {
   backend: localStorage.getItem("ocweb.backend") === "copilot" ? "copilot" : "opencode",
   backendEnabled: { opencode: config.opencodeEnabled, copilot: config.copilotEnabled },
   opencode: { available: true },
-  copilot: { available: false, connected: false },
+  copilot: { available: false, connected: false, permissionMode: "ask" },
 }
 
 const COPILOT_PROVIDER = "copilot-cli"

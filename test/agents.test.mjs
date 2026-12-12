@@ -19,7 +19,7 @@ function harness(api = async () => ({ data: [] })) {
   const $ = (selector) => {
     if (!nodes.has(selector)) nodes.set(selector, {
       hidden: true, innerHTML: "", textContent: "", title: "", dataset: {},
-      querySelector() { return null }, focus() {}, contains() { return false },
+      querySelector() { return null }, focus() {}, contains() { return false }, setAttribute() {},
     })
     return nodes.get(selector)
   }

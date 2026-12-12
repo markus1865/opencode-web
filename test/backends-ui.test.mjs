@@ -53,6 +53,7 @@ function harness({ backends, currentId = null, backend = "opencode", backendEnab
       return backends
     },
     toast: (message) => toasts.push(message),
+    COPILOT_PERMISSION_MODES: ["ask", "reads", "edits", "all"], renderCopilotPermission() {}, closeCopilotPermissionMenu() {},
     renderSessions() { calls.push("renderSessions") }, updateHeader() { calls.push("updateHeader") },
   })
   vm.runInContext(source, context)

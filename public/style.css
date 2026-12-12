@@ -3669,6 +3669,27 @@ figure.img figcaption {
   color: var(--purple);
 }
 
+.allow-wrap {
+  position: relative;
+  display: flex;
+}
+
+.allow-pill[data-mode="reads"] {
+  color: var(--yellow);
+}
+
+.allow-pill[data-mode="edits"] {
+  color: var(--orange, var(--yellow));
+}
+
+.allow-pill[data-mode="all"] {
+  color: var(--red);
+}
+
+.allow-menu {
+  width: 260px;
+}
+
 .away-mode-wrap {
   position: relative;
   display: flex;
