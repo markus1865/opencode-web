@@ -120,13 +120,16 @@ async function moveSessionDirectory(directory) {
   dirBusy = true
   input.disabled = true
   try {
-    await api(`/api/session/${state.currentId}/move`, {
+    const moved = await api(`/api/session/${state.currentId}/move`, {
       method: "POST",
       body: JSON.stringify({ directory }),
     })
     stopDirEdit()
     rememberDir(directory)
     await loadSessions(false)
+    // A Copilot session cannot change directory, so the server answers with a new session.
+    const movedId = moved?.data?.id
+    if (movedId && movedId !== state.currentId) await selectSession(movedId)
     await Promise.all([loadCommands(directory), loadSkills(directory), loadAgents(directory), loadVcs()])
     loadMcp()
     loadWorktrees()

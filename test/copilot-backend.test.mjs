@@ -303,6 +303,26 @@ test("deleting a session without a folder still succeeds", async () => {
   assert.equal(await backend.deleteSession(session.id), true)
 })
 
+test("moving a session starts a new one in the directory and drops the old one only when empty", async () => {
+  const { backend } = makeBackend()
+  const empty = await backend.createSession({ location: { directory: "/work/a" } })
+  const moved = await backend.moveSession(empty.id, { directory: "/work/b" })
+  assert.equal(moved.location.directory, "/work/b")
+  assert.deepEqual((await backend.listSessions({})).map((item) => item.id), [moved.id])
+
+  await backend.prompt(moved.id, { text: "hello" })
+  await idle(backend, moved.id)
+  const next = await backend.moveSession(moved.id, { directory: "/work/c" })
+  const ids = (await backend.listSessions({})).map((item) => item.id)
+  assert.deepEqual(ids.sort(), [moved.id, next.id].sort())
+})
+
+test("moving a session needs an absolute directory", async () => {
+  const { backend } = makeBackend()
+  const session = await backend.createSession({})
+  await assert.rejects(backend.moveSession(session.id, { directory: "relative" }), { status: 400 })
+})
+
 test("switching the model needs a Copilot model", async () => {
   const { backend, events } = makeBackend()
   const session = await backend.createSession({ model: { providerID: COPILOT_PROVIDER, id: "deep-2" } })
@@ -377,4 +397,28 @@ test("a Copilot crash mid-reply fails the turn once and the next prompt restarts
   await backend.prompt(fresh.id, { text: "hello again" })
   await idle(backend, fresh.id)
   assert.equal(backend.connected, true)
+})
+
+test("the permission mode auto-approves matching requests and is remembered", async () => {
+  const { backend, dir } = makeBackend()
+  assert.equal(backend.permissionMode, "ask")
+  assert.throws(() => backend.setPermissionMode("nope"), { status: 400 })
+
+  backend.setPermissionMode("edits")
+  const session = await backend.createSession({})
+  await backend.prompt(session.id, { text: "needs permission" })
+  await waitFor(() => backend.pendingPermissions(session.id).length, "an unmatched request still asks")
+
+  backend.setPermissionMode("all")
+  assert.equal(backend.pendingPermissions(session.id).length, 0, "switching to all answers the waiting request")
+  await idle(backend, session.id)
+
+  await backend.prompt(session.id, { text: "needs permission again" })
+  await idle(backend, session.id)
+  assert.equal(backend.pendingPermissions().length, 0)
+  const { data } = await backend.listMessages(session.id, { type: "assistant" })
+  assert.equal(data[0].content.find((part) => part.type === "tool").state.status, "completed")
+
+  const reopened = makeBackend(dir).backend
+  assert.equal(reopened.permissionMode, "all")
 })

@@ -26,6 +26,14 @@ const TOOL_NAMES = {
   switch_mode: "mode",
 }
 
+// What Copilot sessions may do without asking, by tool kind. Anything else still asks.
+export const PERMISSION_MODES = ["ask", "reads", "edits", "all"]
+const AUTO_KINDS = {
+  ask: [],
+  reads: ["read", "search", "think"],
+  edits: ["read", "search", "think", "edit", "move"],
+}
+
 export function isCopilotId(id) {
   return typeof id === "string" && id.startsWith(COPILOT_PREFIX)
 }
@@ -77,7 +85,7 @@ export class CopilotBackend extends EventEmitter {
   #records = new Map()
   #listedAt = 0
   #listing = null
-  #saved = { titles: {}, archived: {}, hidden: [], models: null }
+  #saved = { titles: {}, archived: {}, hidden: [], models: null, permissionMode: "ask" }
   #permissions = new Map()
   #contextSize = DEFAULT_CONTEXT
   #error = null
@@ -99,7 +107,8 @@ export class CopilotBackend extends EventEmitter {
     this.#stateFile = stateFile
     try {
       const saved = JSON.parse(fs.readFileSync(stateFile, "utf8"))
-      this.#saved = { titles: {}, archived: {}, hidden: [], models: null, ...saved }
+      this.#saved = { titles: {}, archived: {}, hidden: [], models: null, permissionMode: "ask", ...saved }
+      if (!PERMISSION_MODES.includes(this.#saved.permissionMode)) this.#saved.permissionMode = "ask"
     } catch {
       /* no saved state yet */
     }
@@ -228,6 +237,28 @@ export class CopilotBackend extends EventEmitter {
 
   /* --------------------------------- permissions -------------------------------- */
 
+  get permissionMode() {
+    return this.#saved.permissionMode
+  }
+
+  setPermissionMode(mode) {
+    if (!PERMISSION_MODES.includes(mode)) throw httpError(400, `Permission mode must be one of: ${PERMISSION_MODES.join(", ")}`)
+    this.#saved.permissionMode = mode
+    this.#save()
+    for (const [id, entry] of [...this.#permissions]) {
+      if (this.#autoOption(mode, entry.permission.kind, entry.permission.options)) {
+        this.replyPermission(entry.permission.sessionID, id, "once")
+      }
+    }
+    return mode
+  }
+
+  // Auto-approval only ever picks "allow once", so Copilot never stores a lasting rule.
+  #autoOption(mode, kind, options) {
+    const allowed = mode === "all" || AUTO_KINDS[mode]?.includes(kind)
+    return allowed ? options.find((item) => item.kind === "allow_once") : undefined
+  }
+
   #askPermission(message) {
     const params = message.params || {}
     const rec = this.#records.get(COPILOT_PREFIX + params.sessionId)
@@ -243,9 +274,12 @@ export class CopilotBackend extends EventEmitter {
     const input = call.rawInput || {}
     const resources = [input.command, input.path, input.filePath, input.url, input.pattern]
       .filter((value) => typeof value === "string" && value)
+    const auto = this.#autoOption(this.#saved.permissionMode, call.kind, params.options || [])
+    if (auto) return respond({ outcome: { outcome: "selected", optionId: auto.optionId } })
     const permission = {
       id: `perm_${crypto.randomUUID()}`,
       sessionID: rec.id,
+      kind: call.kind,
       action: call.title || call.kind || "tool call",
       resources,
       message: "",
@@ -476,6 +510,21 @@ export class CopilotBackend extends EventEmitter {
     }
     this.emit("event", { type: "session.created", data: { sessionID: rec.id } })
     return this.#toSession(rec)
+  }
+
+  // ACP fixes the directory when a session starts, so a move starts a new session there.
+  // The old session is deleted when it has no messages.
+  async moveSession(id, body = {}) {
+    const directory = body.directory
+    if (typeof directory !== "string" || !path.isAbsolute(directory)) throw httpError(400, "Use an absolute path")
+    const old = await this.#require(id)
+    await this.#load(old)
+    const created = await this.createSession({
+      location: { directory },
+      model: old.model ? { providerID: COPILOT_PROVIDER, id: old.model } : undefined,
+    })
+    if (!old.messages.length && !old.busy) await this.deleteSession(id)
+    return created
   }
 
   async updateSession(id, body = {}) {
@@ -904,6 +953,7 @@ export class CopilotBackend extends EventEmitter {
       if (method === "PATCH") return data(await this.updateSession(id, body))
       if (method === "DELETE") return data(await this.deleteSession(id))
     }
+    if (rest === "/move" && method === "POST") return data(await this.moveSession(id, body))
     if (rest === "/message" && method === "GET") return { status: 200, json: await this.listMessages(id, query) }
     const message = /^\/message\/([^/]+)$/.exec(rest)
     if (message && method === "GET") return data(await this.getMessage(id, decodeURIComponent(message[1])))
@@ -958,7 +1008,7 @@ function toolStatus(status) {
 }
 
 function publicPermission(permission) {
-  const { options, ...rest } = permission
+  const { options, kind, ...rest } = permission
   return rest
 }
 
