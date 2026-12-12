@@ -2,6 +2,9 @@
 
 const SETTINGS_STORAGE_KEY = "ocweb.settings"
 const THEMES = ["dark", "light"]
+const SETTINGS_PAGES = ["general", "opencode", "copilot"]
+let settingsLoadId = 0
+let settingsCopilotMode = null
 
 const settingsFields = [
   { selector: "#settings-workbar-height", name: "workbarHeight", label: "overall bar height", scale: 1 },
@@ -40,10 +43,42 @@ function openSettings() {
   $("#settings-notifications").checked = config.desktopNotifications
   $("#settings-sidebar-visible").checked = config.sidebarVisible
   $("#settings-wrap").hidden = false
+  showSettingsPage("general")
+  loadSettingsCopilotMode()
   $("#settings-workbar-height").focus()
 }
 
+function showSettingsPage(page) {
+  for (const name of SETTINGS_PAGES) {
+    const selected = name === page
+    $(`#settings-page-${name}`).hidden = !selected
+    $(`#settings-tab-${name}`).setAttribute("aria-pressed", String(selected))
+  }
+}
+
+async function loadSettingsCopilotMode() {
+  const loadId = ++settingsLoadId
+  const select = $("#settings-copilot-allow")
+  const hint = $("#settings-copilot-allow-hint")
+  settingsCopilotMode = null
+  select.disabled = true
+  hint.textContent = "Loading the server setting..."
+  try {
+    const body = await api("/web/copilot/permission-mode")
+    if (!COPILOT_PERMISSION_MODES.includes(body.mode)) throw new Error("Invalid allow mode from server")
+    if (loadId !== settingsLoadId) return
+    settingsCopilotMode = body.mode
+    select.value = body.mode
+    select.disabled = false
+    hint.textContent = COPILOT_PERMISSION_DETAILS[body.mode]
+  } catch (error) {
+    if (loadId !== settingsLoadId) return
+    hint.textContent = `Cannot load the Copilot allow mode: ${error.message}`
+  }
+}
+
 function closeSettings() {
+  settingsLoadId++
   const wrap = $("#settings-wrap")
   const hadFocus = wrap.contains(document.activeElement)
   wrap.hidden = true
@@ -60,6 +95,8 @@ function readNumberSettings() {
   for (const field of settingsFields) {
     const raw = $(field.selector).value.trim()
     if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+      showSettingsPage("general")
+      $(field.selector).focus()
       toast(`${field.label} must be a positive number`, "error")
       return null
     }
@@ -138,6 +175,21 @@ async function saveSettings() {
     toast("Enable at least one backend", "error")
     return
   }
+  const mode = $("#settings-copilot-allow").value
+  if (settingsCopilotMode !== null && mode !== settingsCopilotMode) {
+    if (!COPILOT_PERMISSION_MODES.includes(mode)) {
+      showSettingsPage("copilot")
+      toast("Choose a valid Copilot allow mode", "error")
+      return
+    }
+    try {
+      await api("/web/copilot/permission-mode", { method: "PUT", body: JSON.stringify({ mode }) })
+    } catch (error) {
+      showSettingsPage("copilot")
+      toast(`Cannot save the Copilot allow mode: ${error.message}`, "error")
+      return
+    }
+  }
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(values))
   await requestNotifications(values.desktopNotifications)
   location.reload()
@@ -159,3 +211,9 @@ $("#settings-wrap").addEventListener("click", (event) => {
   if (event.target === $("#settings-wrap")) closeSettings()
 })
 $("#settings-wrap").addEventListener("wheel", handleSettingsWheel, { passive: false })
+for (const page of SETTINGS_PAGES) {
+  $(`#settings-tab-${page}`).addEventListener("click", () => showSettingsPage(page))
+}
+$("#settings-copilot-allow").addEventListener("change", (event) => {
+  $("#settings-copilot-allow-hint").textContent = COPILOT_PERMISSION_DETAILS[event.target.value] || ""
+})

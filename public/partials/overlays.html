@@ -84,20 +84,18 @@
     <div class="keys-wrap" id="settings-wrap" hidden>
       <div class="keys settings">
         <div class="keys-head">settings</div>
+        <nav class="settings-tabs" aria-label="Settings pages">
+          <button class="btn" type="button" id="settings-tab-general" aria-pressed="true" aria-controls="settings-page-general">general</button>
+          <button class="btn" type="button" id="settings-tab-opencode" aria-pressed="false" aria-controls="settings-page-opencode">OpenCode</button>
+          <button class="btn" type="button" id="settings-tab-copilot" aria-pressed="false" aria-controls="settings-page-copilot">Copilot CLI</button>
+        </nav>
+        <div id="settings-page-general">
         <div class="settings-row">
           <label class="settings-label" for="settings-theme">theme</label>
           <select class="settings-input" id="settings-theme">
             <option value="dark">dark</option>
             <option value="light">light</option>
           </select>
-        </div>
-        <div class="settings-row">
-          <label class="settings-label" for="settings-opencode-enabled">enable OpenCode</label>
-          <input class="settings-check" id="settings-opencode-enabled" type="checkbox" />
-        </div>
-        <div class="settings-row">
-          <label class="settings-label" for="settings-copilot-enabled">enable Copilot CLI</label>
-          <input class="settings-check" id="settings-copilot-enabled" type="checkbox" />
         </div>
         <div class="settings-row">
           <label class="settings-label" for="settings-notifications">desktop notifications</label>
@@ -218,12 +216,37 @@
           <label class="settings-label" for="settings-sidebar-visible">show the sidebar</label>
           <input class="settings-check" id="settings-sidebar-visible" type="checkbox" />
         </div>
+        </div>
+        <div id="settings-page-opencode" hidden>
+          <div class="settings-row">
+            <label class="settings-label" for="settings-opencode-enabled">enable OpenCode</label>
+            <input class="settings-check" id="settings-opencode-enabled" type="checkbox" />
+          </div>
+          <div class="settings-hint">OpenCode configuration is managed by the OpenCode server.</div>
+        </div>
+        <div id="settings-page-copilot" hidden>
+          <div class="settings-row">
+            <label class="settings-label" for="settings-copilot-enabled">enable Copilot CLI</label>
+            <input class="settings-check" id="settings-copilot-enabled" type="checkbox" />
+          </div>
+          <div class="settings-row">
+            <label class="settings-label" for="settings-copilot-allow">default allow mode</label>
+            <select class="settings-input" id="settings-copilot-allow" disabled>
+              <option value="ask">ask</option>
+              <option value="reads">reads</option>
+              <option value="edits">edits</option>
+              <option value="all">all</option>
+            </select>
+          </div>
+          <div class="settings-hint" id="settings-copilot-allow-hint" aria-live="polite"></div>
+          <div class="settings-hint">This server setting applies to all Copilot sessions, including running sessions. The allow pill changes the same setting. All permits shell commands.</div>
+        </div>
         <div class="settings-actions">
           <button class="btn" id="settings-cancel">cancel</button>
           <button class="btn" id="settings-reset">reset</button>
           <button class="btn allow" id="settings-save">save and reload</button>
         </div>
-        <div class="settings-hint">saved values stay in this browser. disabled backends are hidden here, not stopped on the server. saving reloads the page.</div>
+        <div class="settings-hint">Client settings stay in this browser. Disabled backends are hidden here, not stopped. Reset affects client settings only. Saving reloads the page.</div>
       </div>
     </div>
 

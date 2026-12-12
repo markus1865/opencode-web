@@ -55,6 +55,10 @@ function fakeNode(overrides = {}) {
     focused: false,
     selected: false,
     listeners: {},
+    attributes: {},
+    setAttribute(name, value) {
+      this.attributes[name] = value
+    },
     addEventListener(type, callback) {
       this.listeners[type] = callback
     },
@@ -154,12 +158,20 @@ function settingsHarness(options = {}) {
   }
   const toasts = []
   const reloads = []
+  const requests = []
   const counters = { requests: 0 }
   const context = vm.createContext({
     $: node,
     document,
     config,
     localStorage,
+    COPILOT_PERMISSION_MODES: ["ask", "reads", "edits", "all"],
+    COPILOT_PERMISSION_DETAILS: { ask: "Ask.", reads: "Read.", edits: "Edit.", all: "All." },
+    async api(path, request) {
+      requests.push({ path, request })
+      if (options.api) return options.api(path, request)
+      return { mode: "ask" }
+    },
     location: {
       reload() {
         reloads.push(true)
@@ -191,6 +203,7 @@ function settingsHarness(options = {}) {
     storage,
     toasts,
     reloads,
+    requests,
     counters,
     run: (code) => vm.runInContext(code, context),
   }
@@ -251,6 +264,57 @@ test("openSettings fills the scaled values and focuses the first field", () => {
   assert.equal(app.node("#settings-sidebar-visible").checked, false)
   assert.equal(app.node("#settings-wrap").hidden, false)
   assert.equal(app.document.activeElement, app.node("#settings-workbar-height"))
+})
+
+test("settings pages show one page at a time", () => {
+  const app = settingsHarness()
+  app.node("#settings-tab-copilot").listeners.click()
+  assert.equal(app.node("#settings-page-general").hidden, true)
+  assert.equal(app.node("#settings-page-copilot").hidden, false)
+  assert.equal(app.node("#settings-tab-copilot").attributes["aria-pressed"], "true")
+})
+
+test("settings load and save the shared Copilot allow mode", async () => {
+  const app = settingsHarness({ api: async (_path, request) => ({ mode: request ? "edits" : "reads" }) })
+  app.context.openSettings()
+  await app.context.loadSettingsCopilotMode()
+  assert.equal(app.node("#settings-copilot-allow").value, "reads")
+  fillNumberFields(app)
+  app.node("#settings-copilot-allow").value = "edits"
+  await app.context.saveSettings()
+  assert.deepEqual(JSON.parse(app.requests.at(-1).request.body), { mode: "edits" })
+  assert.equal(app.reloads.length, 1)
+})
+
+test("a failed Copilot allow save keeps the settings open", async () => {
+  const app = settingsHarness({ api: async (_path, request) => {
+    if (request) throw new Error("offline")
+    return { mode: "ask" }
+  } })
+  app.context.openSettings()
+  await app.context.loadSettingsCopilotMode()
+  fillNumberFields(app)
+  app.node("#settings-copilot-allow").value = "all"
+  await app.context.saveSettings()
+  assert.equal(app.storage.has("ocweb.settings"), false)
+  assert.equal(app.reloads.length, 0)
+  assert.match(app.toasts.at(-1).message, /offline/)
+})
+
+test("an unavailable Copilot setting cannot be edited", async () => {
+  const app = settingsHarness({ api: async () => { throw new Error("offline") } })
+  await app.context.loadSettingsCopilotMode()
+  assert.equal(app.node("#settings-copilot-allow").disabled, true)
+  assert.match(app.node("#settings-copilot-allow-hint").textContent, /offline/)
+})
+
+test("saving unchanged settings does not overwrite the shared Copilot mode", async () => {
+  const app = settingsHarness()
+  app.context.openSettings()
+  await app.context.loadSettingsCopilotMode()
+  fillNumberFields(app)
+  await app.context.saveSettings()
+  assert.equal(app.requests.filter((item) => item.request?.method === "PUT").length, 0)
 })
 
 test("closeSettings hides the panel and restores focus only from inside", () => {

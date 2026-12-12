@@ -3102,6 +3102,17 @@ figure.img figcaption {
   overflow-y: auto;
 }
 
+.settings-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.settings-tabs .btn[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .settings-row {
   display: flex;
   align-items: center;

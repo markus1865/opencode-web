@@ -130,7 +130,11 @@ removes the stored values and reloads the page, so the defaults from
 `public/config.js` apply again. The mouse wheel changes a number field while the
 pointer is over it.
 
-The server settings remain the environment variables above.
+The OpenCode and Copilot CLI pages contain their backend enable switches. The
+Copilot CLI page also sets the default allow mode. It is the same server-wide
+setting as the allow pill and applies to running sessions too. It is stored on
+the server, not in the browser, and reset does not change it. Other server
+settings remain the environment variables above.
 
 ![client settings](docs/settings.png)
 

@@ -243,8 +243,13 @@ export class CopilotBackend extends EventEmitter {
 
   setPermissionMode(mode) {
     if (!PERMISSION_MODES.includes(mode)) throw httpError(400, `Permission mode must be one of: ${PERMISSION_MODES.join(", ")}`)
-    this.#saved.permissionMode = mode
-    this.#save()
+    const saved = { ...this.#saved, permissionMode: mode }
+    try {
+      this.#writeState(saved)
+    } catch (error) {
+      throw httpError(500, `Could not save the Copilot permission mode: ${error.message}`)
+    }
+    this.#saved = saved
     for (const [id, entry] of [...this.#permissions]) {
       if (this.#autoOption(mode, entry.permission.kind, entry.permission.options)) {
         this.replyPermission(entry.permission.sessionID, id, "once")
@@ -401,13 +406,17 @@ export class CopilotBackend extends EventEmitter {
 
   #save() {
     try {
-      fs.mkdirSync(path.dirname(this.#stateFile), { recursive: true, mode: 0o700 })
-      const temp = `${this.#stateFile}.${process.pid}.tmp`
-      fs.writeFileSync(temp, JSON.stringify(this.#saved), { mode: 0o600 })
-      fs.renameSync(temp, this.#stateFile)
+      this.#writeState(this.#saved)
     } catch {
       /* the state is a cache; losing it is not fatal */
     }
+  }
+
+  #writeState(saved) {
+    fs.mkdirSync(path.dirname(this.#stateFile), { recursive: true, mode: 0o700 })
+    const temp = `${this.#stateFile}.${process.pid}.tmp`
+    fs.writeFileSync(temp, JSON.stringify(saved), { mode: 0o600 })
+    fs.renameSync(temp, this.#stateFile)
   }
 
   /* ----------------------------------- status ----------------------------------- */

@@ -422,3 +422,18 @@ test("the permission mode auto-approves matching requests and is remembered", as
   const reopened = makeBackend(dir).backend
   assert.equal(reopened.permissionMode, "all")
 })
+
+test("a failed permission mode save leaves the previous mode active", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-mode-test-"))
+  const blocker = path.join(dir, "blocker")
+  fs.writeFileSync(blocker, "")
+  try {
+    const backend = new CopilotBackend({ stateFile: path.join(blocker, "state.json") })
+    backends.push(backend)
+    assert.throws(() => backend.setPermissionMode("all"), /Could not save the Copilot permission mode/)
+    assert.equal(backend.permissionMode, "ask")
+  } finally {
+    fs.unlinkSync(blocker)
+    fs.rmdirSync(dir)
+  }
+})
