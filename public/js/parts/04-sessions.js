@@ -159,6 +159,7 @@ function visibleSessions() {
   const local = [...state.sessions, ...(state.archivedSessions || [])].filter(
     (session) =>
       (session.title || "").toLowerCase().includes(query) ||
+      (session.id || "").toLowerCase().includes(query) ||
       (session.location?.directory || "").toLowerCase().includes(query),
   )
   if (!state.searchResults) return local.filter((session) => hasLoadedParent(session, lookup))
@@ -171,7 +172,7 @@ function visibleSessions() {
 
 function sessionLookup() {
   const lookup = new Map()
-  for (const session of [...state.sessions, ...(state.archivedSessions || [])]) {
+  for (const session of [...state.sessions, ...(state.archivedSessions || []), ...(state.searchAncestors || [])]) {
     lookup.set(session.id, session)
   }
   return lookup
@@ -247,6 +248,7 @@ function renderSessionSelectionBar() {
 function setQuery(value) {
   state.query = value
   state.searchResults = null
+  state.searchAncestors = null
   $("#search-clear").hidden = !value
   renderSessions()
   clearTimeout(state.searchTimer)
@@ -257,14 +259,45 @@ function setQuery(value) {
   state.searchTimer = setTimeout(() => searchSessions(value), 250)
 }
 
+async function lookupSessionID(query) {
+  if (!/^(ses|cop)_[a-zA-Z0-9_-]+$/.test(query) || !backendEnabled(sessionBackend(query))) return null
+  try {
+    const body = await api(`/api/session/${encodeURIComponent(query)}`)
+    const session = body.data || body
+    if (session?.id !== query) return null
+    const lookup = sessionLookup()
+    const ancestors = []
+    const seen = new Set([session.id])
+    let parentID = session.parentID
+    while (parentID && !lookup.has(parentID) && !seen.has(parentID)) {
+      seen.add(parentID)
+      const parentBody = await api(`/api/session/${encodeURIComponent(parentID)}`)
+      const parent = parentBody.data || parentBody
+      if (parent?.id !== parentID) break
+      ancestors.push(parent)
+      lookup.set(parent.id, parent)
+      parentID = parent.parentID
+    }
+    return { session, ancestors }
+  } catch {
+    // Partial IDs and deleted sessions may not resolve; keep normal search results.
+    return null
+  }
+}
+
 async function searchSessions(query) {
   const token = ++state.searchToken
   try {
-    const body = await api(
-      `/api/session?limit=100&order=desc&search=${encodeURIComponent(query)}`,
-    )
+    const [body, match] = await Promise.all([
+      api(`/api/session?limit=100&order=desc&search=${encodeURIComponent(query)}`),
+      lookupSessionID(query),
+    ])
     if (token !== state.searchToken || state.query !== query) return
-    state.searchResults = (body.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
+    const results = [...(body.data || []), ...(match ? [match.session] : [])]
+    state.searchAncestors = match?.ancestors || []
+    state.searchResults = [...new Map(results
+      .filter((session) => backendEnabled(sessionBackend(session.id)))
+      .map((session) => [session.id, session])).values()]
     renderSessions()
   } catch (error) {
     if (token === state.searchToken && state.query === query) toast(error.message, "error")

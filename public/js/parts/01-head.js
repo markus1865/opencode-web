@@ -106,6 +106,7 @@ const state = {
   searchToken: 0,
   query: "",
   searchResults: null,
+  searchAncestors: null,
   recentDirs: [],
   lastModel: null,
   collapsedSessions: new Set(),

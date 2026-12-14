@@ -251,6 +251,7 @@ test("rename, archive, restore and delete keep their state across restarts", asy
   await second.backend.updateSession(session.id, { archived: false })
   assert.equal((await second.backend.listSessions({ archived: "false" })).length, 1)
   assert.equal((await second.backend.listSessions({ search: "my tit" })).length, 1)
+  assert.equal((await second.backend.listSessions({ search: session.id.toUpperCase().slice(0, 10) })).length, 1)
   assert.equal((await second.backend.listSessions({ search: "nomatch" })).length, 0)
 
   await second.backend.deleteSession(session.id)

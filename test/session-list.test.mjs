@@ -154,6 +154,14 @@ test("visibleSessions filters by title and directory", () => {
   assert.deepEqual(ids(app.run("visibleSessions()")), ["title", "dir"])
 })
 
+test("visibleSessions matches partial IDs case-insensitively, including archived sessions", () => {
+  const app = harness()
+  app.state.query = "ABC"
+  app.state.sessions = [session("ses_abc123", { title: "Unrelated" })]
+  app.state.archivedSessions = [session("cop_ABC456", { title: "Old work" })]
+  assert.deepEqual(ids(app.run("visibleSessions()")), ["ses_abc123", "cop_ABC456"])
+})
+
 test("visibleSessions hides a session with a missing parent", () => {
   const app = harness()
   app.state.sessions = [
@@ -453,6 +461,65 @@ test("searchSessions asks for active and archived sessions", async () => {
   assert.equal(calls.length, 1)
   assert.match(calls[0], /\/api\/session\?limit=100&order=desc&search=old$/)
   assert.doesNotMatch(calls[0], /archived=/)
+})
+
+test("searchSessions looks up an exact ID outside loaded sessions and validates its ancestors", async () => {
+  const app = harness()
+  app.state.query = "ses_old"
+  const calls = []
+  app.context.api = async (url) => {
+    calls.push(url)
+    if (url.includes("?")) return { data: [] }
+    if (url.endsWith("ses_old")) return { data: session("ses_old", { title: "Old work", parentID: "ses_parent", time: { archived: 1 } }) }
+    if (url.endsWith("ses_parent")) return { data: session("ses_parent") }
+    throw new Error("404 Not Found")
+  }
+  await app.context.searchSessions("ses_old")
+  assert.deepEqual(ids(app.state.searchResults), ["ses_old"])
+  assert.deepEqual(ids(app.run("visibleSessions()")), ["ses_old"])
+  assert.ok(calls.includes("/api/session/ses_old"))
+  assert.ok(calls.includes("/api/session/ses_parent"))
+  app.run('setQuery("")')
+  assert.equal(app.state.searchAncestors, null)
+})
+
+test("searchSessions keeps normal search results when an ID lookup fails", async () => {
+  const app = harness()
+  app.state.query = "ses_missing"
+  app.context.api = async (url) => {
+    if (url.includes("?")) return { data: [session("ses_other")] }
+    throw new Error("404 Not Found")
+  }
+  await app.context.searchSessions("ses_missing")
+  assert.deepEqual(ids(app.state.searchResults), ["ses_other"])
+  assert.deepEqual(app.calls.toasts, [])
+})
+
+test("searchSessions does not look up IDs from disabled backends", async () => {
+  const app = harness()
+  app.state.backendEnabled = { copilot: false }
+  app.state.query = "cop_disabled"
+  const calls = []
+  app.context.api = async (url) => { calls.push(url); return { data: [] } }
+  await app.context.searchSessions("cop_disabled")
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /\?limit=/)
+})
+
+test("searchSessions ignores a stale ID lookup and its ancestors", async () => {
+  const app = harness()
+  app.state.query = "ses_old"
+  let finishLookup
+  app.context.api = (url) => {
+    if (url.includes("?")) return Promise.resolve({ data: [] })
+    return new Promise((resolve) => { finishLookup = resolve })
+  }
+  const old = app.context.searchSessions("ses_old")
+  app.run('setQuery("new")')
+  finishLookup({ data: session("ses_old") })
+  await old
+  assert.equal(app.state.searchResults, null)
+  assert.equal(app.state.searchAncestors, null)
 })
 
 test("searchSessions ignores a stale response", async () => {

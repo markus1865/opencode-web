@@ -480,7 +480,7 @@ export class CopilotBackend extends EventEmitter {
     let list = [...this.#records.values()]
       .filter((rec) => this.#visible(rec))
       .filter((rec) => Boolean(this.#saved.archived[rec.id]) === archived)
-      .filter((rec) => !search || this.#title(rec).toLowerCase().includes(search))
+      .filter((rec) => !search || this.#title(rec).toLowerCase().includes(search) || rec.id.toLowerCase().includes(search))
       .map((rec) => this.#toSession(rec))
       .sort((a, b) => (b.time.busy || 0) - (a.time.busy || 0))
     const limit = Number(query.limit)
