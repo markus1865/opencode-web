@@ -378,6 +378,7 @@ function workspaceHarness(options = {}) {
     toast: [],
     rememberDir: [],
     loadSessions: [],
+    createSession: [],
     loadCommands: [],
     loadSkills: [],
     loadAgents: [],
@@ -413,6 +414,14 @@ function workspaceHarness(options = {}) {
     rememberDir(directory) {
       calls.rememberDir.push(directory)
       record("rememberDir", directory)
+    },
+    async createSession(directory) {
+      calls.createSession.push(directory)
+      record("createSession", directory)
+      if (options.createSession) return options.createSession(directory)
+      state.currentId = "s2"
+      state.sessions.push({ id: "s2", location: { directory } })
+      return "s2"
     },
     async loadSessions(show) {
       calls.loadSessions.push(show)
@@ -496,6 +505,7 @@ test("applyDirEdit stops without an edit, a session, input or a change", async (
   edit(app, "/project")
   await app.context.applyDirEdit()
   assert.equal(app.calls.api.length, 0)
+  assert.deepEqual(app.calls.createSession, [])
   assert.equal(app.run("dirEditing"), false)
 })
 
@@ -511,18 +521,16 @@ test("applyDirEdit rejects a relative path without an API call", async () => {
   assert.equal(app.node("#dir-input").disabled, false)
 })
 
-test("applyDirEdit posts the directory and refreshes every directory view", async () => {
+test("applyDirEdit starts a fresh session and refreshes every directory view", async () => {
   const app = workspaceHarness()
   edit(app, "  /new/dir  ")
   app.node("#dir-input").hidden = false
   app.node("#dir-menu").hidden = false
   await app.context.applyDirEdit()
-  assert.equal(app.calls.api.length, 1)
-  assert.equal(app.calls.api[0].url, "/api/session/s1/move")
-  assert.equal(app.calls.api[0].options.method, "POST")
-  assert.deepEqual(JSON.parse(app.calls.api[0].options.body), { directory: "/new/dir" })
-  assert.deepEqual(app.calls.rememberDir, ["/new/dir"])
-  assert.deepEqual(app.calls.loadSessions, [false])
+  assert.equal(app.calls.api.length, 0)
+  assert.deepEqual(app.calls.createSession, ["/new/dir"])
+  assert.equal(app.state.currentId, "s2")
+  assert.equal(app.state.sessions[0].location.directory, "/project")
   assert.deepEqual(app.calls.loadCommands, ["/new/dir"])
   assert.deepEqual(app.calls.loadSkills, ["/new/dir"])
   assert.deepEqual(app.calls.loadAgents, ["/new/dir"])
@@ -533,8 +541,7 @@ test("applyDirEdit posts the directory and refreshes every directory view", asyn
   assert.deepEqual(app.calls.scheduleReload, [120])
   assert.deepEqual(app.calls.toast, [{ message: "Working directory: /new/dir", kind: "" }])
   assert.deepEqual(app.calls.sequence, [
-    ["rememberDir", "/new/dir"],
-    ["loadSessions", false],
+    ["createSession", "/new/dir"],
     ["loadCommands", "/new/dir"],
     ["loadSkills", "/new/dir"],
     ["loadAgents", "/new/dir"],
@@ -555,14 +562,14 @@ test("applyDirEdit posts the directory and refreshes every directory view", asyn
 
 test("applyDirEdit reports a failure and re-enables the input", async () => {
   const app = workspaceHarness({
-    api: async () => {
-      throw new Error("move failed")
+    createSession: async () => {
+      throw new Error("create failed")
     },
   })
   edit(app, "/bad")
   app.node("#dir-input").hidden = false
   await app.context.applyDirEdit()
-  assert.deepEqual(app.calls.toast, [{ message: "move failed", kind: "error" }])
+  assert.deepEqual(app.calls.toast, [{ message: "create failed", kind: "error" }])
   assert.equal(app.node("#dir-input").focused, true)
   assert.equal(app.node("#dir-input").disabled, false)
   assert.equal(app.run("dirBusy"), false)
@@ -589,13 +596,14 @@ test("pickDirectory guards a missing session and a busy editor", async () => {
   assert.equal(app.calls.api.length, 0)
 })
 
-test("pickDirectory closes the editor without a move when the path does not change", async () => {
+test("pickDirectory closes the editor without creating a session when the path does not change", async () => {
   const app = workspaceHarness({
     api: async (url) => (url === "/picker/directory" ? { data: { directory: "/project" } } : {}),
   })
   edit(app, "/other")
   await app.context.pickDirectory()
   assert.equal(app.calls.api.length, 1)
+  assert.deepEqual(app.calls.createSession, [])
   assert.equal(app.run("dirEditing"), false)
   assert.equal(app.node("#dir-input").hidden, true)
 })
@@ -659,8 +667,9 @@ test("pickDirectory disables the button and applies the returned directory", asy
   await app.context.pickDirectory()
   assert.deepEqual(snapshots, [{ disabled: true, text: "opening…" }])
   assert.equal(app.node("#dir-input").value, "/picked")
-  const move = app.calls.api.find((call) => call.url === "/api/session/s1/move")
-  assert.deepEqual(JSON.parse(move.options.body), { directory: "/picked" })
+  assert.deepEqual(app.calls.createSession, ["/picked"])
+  assert.equal(app.state.currentId, "s2")
+  assert.equal(app.state.sessions[0].location.directory, "/project")
   assert.equal(app.node("#dir-pick").disabled, false)
   assert.equal(app.node("#dir-pick").textContent, "browse…")
   assert.equal(app.run("dirEditing"), false)
@@ -697,8 +706,9 @@ test("pickDirectory applies the picked directory after the editor closed during 
   respond()
   await pending
   assert.equal(app.node("#dir-input").value, "/picked")
-  const move = app.calls.api.find((call) => call.url === "/api/session/s1/move")
-  assert.deepEqual(JSON.parse(move.options.body), { directory: "/picked" })
+  assert.deepEqual(app.calls.createSession, ["/picked"])
+  assert.equal(app.state.currentId, "s2")
+  assert.equal(app.state.sessions[0].location.directory, "/project")
   assert.equal(app.run("dirPicking"), false)
   assert.equal(app.run("dirBusy"), false)
 })

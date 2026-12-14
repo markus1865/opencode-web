@@ -340,6 +340,49 @@ test("createSession retries without a location and selects the new session", asy
   assert.deepEqual(app.calls.selectSession, ["session-b"])
 })
 
+for (const backend of ["opencode", "copilot"]) {
+  test(`directory picker creates and selects a fresh ${backend} session`, async () => {
+    const id = backend === "copilot" ? "cop_new" : "session-new"
+    const model = { providerID: backend === "copilot" ? "copilot-cli" : "anthropic", id: "model" }
+    const app = harness(async (url) => {
+      if (url === "/picker/directory") return { data: { directory: "/picked" } }
+      assert.equal(url, "/api/session", "switching must create, not move, a session")
+      return { data: { id, location: { directory: "/picked" } } }
+    })
+    const previous = app.state.sessions[0]
+    previous.model = model
+    app.state.backend = backend
+    app.state.copilot = { available: true }
+    for (const name of [
+      "loadCommands", "loadSkills", "loadAgents", "loadVcs",
+      "loadMcp", "loadWorktrees", "updateHeader", "focusPrompt",
+    ]) {
+      app.stub(name, () => {})
+    }
+    app.stub("selectSession", async (sessionID) => {
+      app.calls.selectSession.push(sessionID)
+      app.state.currentId = sessionID
+    })
+    vm.runInContext(fs.readFileSync(new URL("../public/js/parts/13-workspace.js", import.meta.url), "utf8"), app.context)
+    app.run("dirEditing = true")
+
+    await app.run("pickDirectory()")
+
+    assert.equal(app.calls.api.length, 2)
+    assert.deepEqual(app.calls.api[1], {
+      url: "/api/session",
+      method: "POST",
+      body: { location: { directory: "/picked" }, model, ...(backend === "copilot" ? { backend } : {}) },
+    })
+    assert.deepEqual(app.calls.selectSession, [id])
+    assert.equal(app.state.currentId, id)
+    assert.equal(previous.location.directory, "/project/a")
+    assert.deepEqual(app.calls.dirs, ["/picked"])
+    assert.equal(app.run("dirEditing"), false)
+    assert.equal(app.run("dirBusy"), false)
+  })
+}
+
 test("createSession restores the latest agent available in the target directory", async () => {
   const app = harness(async (url) => {
     if (url === "/api/session") {

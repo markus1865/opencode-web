@@ -83,7 +83,7 @@ test("failed changes do not focus the prompt", async () => {
 })
 
 test("folder and session pickers focus the prompt", () => {
-  assert.match(fn(part("13-workspace.js"), "moveSessionDirectory"), /Working directory:[^\n]*\n\s*focusPrompt\(\)/)
+  assert.match(fn(part("13-workspace.js"), "switchSessionDirectory"), /Working directory:[^\n]*\n\s*focusPrompt\(\)/)
   assert.match(part("14c-palette.js"), /selectSession\(entry\.id\)[^\n]*\n\s*focusPrompt\(\)/)
   const wiring = part("14-wiring.js")
   assert.match(wiring, /selectSession\(sessionID\)\n\s*setSidebar\(false\)\n\s*focusPrompt\(\)/)

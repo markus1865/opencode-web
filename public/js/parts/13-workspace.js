@@ -115,21 +115,13 @@ function handleDirInputBlur(event) {
   stopDirEdit()
 }
 
-async function moveSessionDirectory(directory) {
+async function switchSessionDirectory(directory) {
   const input = $("#dir-input")
   dirBusy = true
   input.disabled = true
   try {
-    const moved = await api(`/api/session/${state.currentId}/move`, {
-      method: "POST",
-      body: JSON.stringify({ directory }),
-    })
+    await createSession(directory)
     stopDirEdit()
-    rememberDir(directory)
-    await loadSessions(false)
-    // A Copilot session cannot change directory, so the server answers with a new session.
-    const movedId = moved?.data?.id
-    if (movedId && movedId !== state.currentId) await selectSession(movedId)
     await Promise.all([loadCommands(directory), loadSkills(directory), loadAgents(directory), loadVcs()])
     loadMcp()
     loadWorktrees()
@@ -158,7 +150,7 @@ async function applyDirEdit() {
     input.focus()
     return
   }
-  await moveSessionDirectory(directory)
+  await switchSessionDirectory(directory)
 }
 
 async function pickDirectory() {
@@ -177,7 +169,7 @@ async function pickDirectory() {
       stopDirEdit()
       return
     }
-    await moveSessionDirectory(directory)
+    await switchSessionDirectory(directory)
   } catch (error) {
     toast(error.message, "error")
   } finally {
