@@ -1261,6 +1261,10 @@ html.side-dragging * {
   overflow-anchor: none;
 }
 
+.timeline:focus {
+  outline: none;
+}
+
 .timeline > *,
 .timeline-body > *,
 .timeline-questions > * {

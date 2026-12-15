@@ -488,7 +488,7 @@ const HOTKEYS = [
   { combo: "Alt W", action: "Close the current tab", group: "session" },
   { combo: "Ctrl B", action: "Send blocking tools to the background", group: "session" },
   { combo: "Ctrl .", action: "Stop the current run", group: "session" },
-  { combo: "Alt Up / Alt Down", action: "Jump to the previous or next message", group: "session" },
+  { combo: "Alt Up / Alt Down", action: "Jump to the previous or next message and focus the chat", group: "session" },
   { combo: "Alt M", action: "Select the model", group: "model" },
   { combo: "Alt E", action: "Open the effort picker", group: "model" },
   { combo: "Alt Shift E", action: "Open the effort picker (browser menu alternative)", group: "model" },

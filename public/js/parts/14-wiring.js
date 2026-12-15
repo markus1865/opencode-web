@@ -25,6 +25,10 @@ function focusPrompt() {
   input.scrollIntoView({ block: "nearest" })
 }
 
+function focusChat() {
+  $("#timeline")?.focus?.({ preventScroll: true })
+}
+
 function sessionListRows() {
   return [...$("#session-list").querySelectorAll("[data-session]")]
 }
@@ -902,6 +906,7 @@ function wire() {
       (event.key === "ArrowUp" || event.key === "ArrowDown")
     ) {
       event.preventDefault()
+      focusChat()
       jumpBy(event.key === "ArrowUp" ? -1 : 1)
       return
     }

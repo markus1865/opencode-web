@@ -8,15 +8,17 @@ const part = (name) => fs.readFileSync(new URL(`../public/js/parts/${name}`, imp
 
 function harness(tabsLimit = 9) {
   const calls = []
+  const focuses = []
   const listeners = []
   const dialog = { hidden: true }
+  const timeline = { focus: (options) => focuses.push(options) }
   const state = { currentId: "session-1", busy: true, tabs: [] }
   const make = (name) => (...args) => calls.push([name, ...args])
   const context = vm.createContext({
     state,
     calls,
     TABS_LIMIT: tabsLimit,
-    $: (selector) => (selector === "#session-dialog" ? dialog : undefined),
+    $: (selector) => (selector === "#session-dialog" ? dialog : selector === "#timeline" ? timeline : undefined),
     document: { addEventListener: (type, handler) => type === "keydown" && listeners.push(handler) },
     togglePalette: make("palette"),
     startDirEdit: make("dir"),
@@ -30,6 +32,7 @@ function harness(tabsLimit = 9) {
     focusSessionSearch: make("search"),
     focusSessionList: make("list"),
     focusPrompt: make("prompt"),
+    focusChat: () => timeline.focus({ preventScroll: true }),
     createSession: make("new-session"),
     openSessionDialog: make("dialog"),
     archiveCurrentSession: make("archive-current"),
@@ -56,6 +59,7 @@ function harness(tabsLimit = 9) {
   vm.runInContext(backendHelpers + wiring.slice(start, end), context)
   return {
     calls,
+    focuses,
     state,
     dialog,
     press(key, extra = {}) {
@@ -155,17 +159,19 @@ test("Alt+Shift+L toggles the stash list", () => {
   assert.deepEqual(app.calls, [["stash"]])
 })
 
-test("Alt+Up and Alt+Down jump between messages", () => {
+test("Alt+Up and Alt+Down jump between messages and focus the chat", () => {
   const app = harness()
   assert.equal(app.press("ArrowUp", { altKey: true }).prevented, true)
   assert.equal(app.press("ArrowDown", { altKey: true }).prevented, true)
   assert.deepEqual(app.calls, [["jump", -1], ["jump", 1]])
+  assert.deepEqual(app.focuses, [{ preventScroll: true }, { preventScroll: true }])
 })
 
 test("Alt+Up and Alt+Down keep Shift for no action", () => {
   const app = harness()
   assert.equal(app.press("ArrowUp", { altKey: true, shiftKey: true }).prevented, false)
   assert.deepEqual(app.calls, [])
+  assert.deepEqual(app.focuses, [])
 })
 
 test("Alt+1 to Alt+9 switch tabs when more than one tab is allowed", () => {
@@ -202,7 +208,7 @@ test("the new shortcuts are in the shortcut list and control titles", () => {
     /combo: "Alt Shift C", action: "Compact the current session"/,
     /combo: "Alt Shift I", action: "Pin or unpin the current session"/,
     /combo: "Alt Shift L", action: "Show or hide the stash list"/,
-    /combo: "Alt Up \/ Alt Down", action: "Jump to the previous or next message"/,
+    /combo: "Alt Up \/ Alt Down", action: "Jump to the previous or next message and focus the chat"/,
   ]
   for (const combo of combos) assert.match(menu, combo)
   assert.match(main, /id="stop" hidden title="Interrupt \(Ctrl\+\.\)"/)
