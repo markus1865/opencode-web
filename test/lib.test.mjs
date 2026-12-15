@@ -677,8 +677,8 @@ test("filterPalette matches a skill description", () => {
 
 test("markdown maps local html report links to the file route", () => {
   const linked = markdown("[report](file:///home/u/public_html/r.html)")
-  assert.match(linked, /href="\/file\?uri=file%3A%2F%2F%2Fhome%2Fu%2Fpublic_html%2Fr.html"/)
+  assert.match(linked, /href="\/open-local\?uri=file%3A%2F%2F%2Fhome%2Fu%2Fpublic_html%2Fr.html"/)
   const bare = markdown("see file:///home/u/public_html/r.html.")
-  assert.match(bare, /<a href="\/file\?uri=file%3A[^"]+r.html"[^>]*>file:\/\/\/home\/u\/public_html\/r.html<\/a>\./)
-  assert.doesNotMatch(markdown("[x](file:///etc/passwd)"), /href=/)
+  assert.match(bare, /<a href="\/open-local\?uri=file%3A[^"]+r.html"[^>]*>file:\/\/\/home\/u\/public_html\/r.html<\/a>\./)
+  assert.match(markdown("[x](file:///etc/passwd)"), /href="\/source\?path=%2Fetc%2Fpasswd"/)
 })

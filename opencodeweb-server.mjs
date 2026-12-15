@@ -8,6 +8,7 @@ import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
 import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
+import { createSourceServer } from "./source-viewer.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -207,10 +208,10 @@ function reportListenError(error, host, port) {
   })
 }
 
-function readPort(value) {
+function readPort(value, name = "OPENCODE_WEB_PORT") {
   const port = Number(value)
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error(`OPENCODE_WEB_PORT must be a port number: ${value}`)
+    throw new Error(`${name} must be a port number: ${value}`)
   }
   return port
 }
@@ -329,7 +330,43 @@ function serveStatic(req, res, publicDir) {
   })
 }
 
-function serveLocalFile(req, res, pagesDir) {
+function pathInside(root, file) {
+  const relative = path.relative(root, file)
+  return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+}
+
+async function serveProtectedPage(res, file, reportRoot, sourceRoots, ext) {
+  let handle
+  try {
+    handle = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
+    const stat = await handle.stat()
+    if (!stat.isFile()) return send(res, 404, "not found")
+    if (stat.size > 25 * 1024 * 1024) return send(res, 413, "file too large")
+    const actual = await fs.promises.realpath(`/proc/self/fd/${handle.fd}`)
+    if (actual !== file || !pathInside(reportRoot, actual) || sourceRoots.some((root) => pathInside(root, actual))) {
+      return send(res, 403, "Source files must be opened in the source viewer")
+    }
+    res.writeHead(200, {
+      "content-type": MIME[ext] || "application/octet-stream",
+      "cache-control": "no-cache",
+      "content-length": stat.size,
+      "content-security-policy": PAGE_CSP,
+    })
+    if (stat.size === 0) return res.end()
+    const stream = handle.createReadStream({ end: stat.size - 1 })
+    handle = null
+    stream.on("error", () => res.destroy())
+    res.on("close", () => stream.destroy())
+    stream.pipe(res)
+  } catch (error) {
+    if (!res.headersSent) send(res, error.code === "ENOENT" ? 404 : 403, "Could not safely open report")
+    else res.destroy()
+  } finally {
+    if (handle) await handle.close()
+  }
+}
+
+function serveLocalFile(req, res, pagesDir, sourceRoots) {
   const url = new URL(req.url, "http://localhost")
   const raw = url.searchParams.get("uri") || ""
   if (!raw.startsWith("file:")) return send(res, 400, "only file: uris")
@@ -363,6 +400,13 @@ function serveLocalFile(req, res, pagesDir) {
         return send(res, 403, "pages are only served from " + pagesDir)
       }
       if (!real.startsWith(root + path.sep)) return send(res, 403, "pages are only served from " + pagesDir)
+      if (sourceRoots.some((sourceRoot) => pathInside(sourceRoot, real))) {
+        return send(res, 403, "Source files must be opened in the source viewer")
+      }
+      if (sourceRoots.length) {
+        serveProtectedPage(res, real, root, sourceRoots, ext).catch(() => res.destroy())
+        return
+      }
     }
     fs.stat(real, (err, stat) => {
       if (err || !stat.isFile()) return send(res, 404, "not found")
@@ -735,8 +779,30 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
 }
 
 function handleRequest(req, res, context) {
-  const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot } = context
-  const url = new URL(req.url, "http://localhost")
+  const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots, reportRoots } = context
+  let url
+  try { url = new URL(req.url, "http://localhost") }
+  catch { return send(res, 400, "Invalid request target") }
+  if (url.pathname === "/open-local") {
+    if (!isLoopback(req)) return send(res, 403, "Local access only")
+    if (req.method !== "GET") return send(res, 405, "Method not allowed")
+    const uri = url.searchParams.get("uri") || ""
+    let file
+    try { file = fileURLToPath(uri) }
+    catch { return send(res, 400, "Invalid local file URI") }
+    if (!PAGE_EXT.has(path.extname(file).toLowerCase())) return send(res, 400, "Not an HTML file")
+    const report = !sourceRoots.some((root) => pathInside(root, file)) && reportRoots.some((root) => pathInside(root, file))
+    const location = report ? `/file?uri=${encodeURIComponent(uri)}` : `/source?path=${encodeURIComponent(file)}`
+    res.writeHead(302, { location, "cache-control": "no-store", "referrer-policy": "no-referrer" })
+    return res.end()
+  }
+  if (url.pathname === "/source" || url.pathname.startsWith("/source/")) {
+    if (!isLoopback(req)) return send(res, 403, "Local access only")
+    if (url.pathname !== "/source" || req.method !== "GET") return send(res, 404, "Not found")
+    if (!sourceViewerPort) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
+    res.writeHead(302, { location: `http://127.0.0.1:${sourceViewerPort}/source${url.search}`, "cache-control": "no-store", "referrer-policy": "no-referrer" })
+    return res.end()
+  }
   if (url.pathname === "/web/backends" || url.pathname === "/web/copilot/permission-mode" || (copilot && url.pathname.startsWith("/api/"))) {
     handleMerged(req, res, context)
       .then((handled) => {
@@ -750,18 +816,18 @@ function handleRequest(req, res, context) {
   }
   route()
   function route() {
-    dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile })
+    dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots })
   }
 }
 
-function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile }) {
+function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/health") {
     return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
   }
   if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
   if (url.pathname === "/web/pins") return handlePins(req, res, pinsFile)
-  if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir)
+  if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir, sourceRoots)
   if (url.pathname.startsWith("/api/")) return proxy(req, res, upstream, auth)
   return serveStatic(req, res, publicDir)
 }
@@ -774,13 +840,26 @@ export function createServer({
   pickDirectory = pickNativeDirectory,
   pinsFile = defaultPinsFile(),
   copilot = null,
+  sourceViewerPort = null,
+  sourceRoots = [],
 } = {}) {
   const upstream = new URL(upstreamUrl)
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
+  const approvedSourceRoots = sourceRoots.flatMap((root) => {
+    const input = path.resolve(root)
+    const real = fs.realpathSync(input)
+    return input === real ? [input] : [input, real]
+  })
+  const reportRoot = path.resolve(pagesDir)
+  const reportRoots = [reportRoot]
+  try {
+    const real = fs.realpathSync(reportRoot)
+    if (real !== reportRoot) reportRoots.push(real)
+  } catch { /* The report route reports an unavailable directory when used. */ }
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot })
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots: approvedSourceRoots, reportRoots })
   })
   server.on("close", () => copilot?.close())
   server.requestTimeout = 0
@@ -795,15 +874,41 @@ export function start() {
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
   const copilot = createCopilotBackend()
-  const server = createServer({ upstreamUrl, password, copilot })
-  const handleListenError = (error) => reportListenError(error, host, port)
+  const roots = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
+  const sourcePort = roots.length ? readPort(process.env.OPENCODE_WEB_SOURCE_PORT || 5174, "OPENCODE_WEB_SOURCE_PORT") : null
+  const sourceServer = roots.length ? createSourceServer({ roots, publicDir: defaultPublicDir, allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1" }) : null
+  const server = createServer({ upstreamUrl, password, copilot, sourceViewerPort: sourcePort, sourceRoots: roots })
+  const handleListenError = (error) => {
+    sourceServer?.close()
+    reportListenError(error, host, port)
+  }
   server.once("error", handleListenError)
-  server.listen(port, host, () => {
+  const listenMain = () => server.listen(port, host, () => {
     server.off("error", handleListenError)
     console.log(`opencode web on http://${host}:${port}`)
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
     console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
+    if (sourcePort) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
   })
+  if (sourceServer) {
+    sourceServer.once("error", (error) => {
+      copilot?.close()
+      if (error.code === "EADDRINUSE") {
+        isRunningWeb(localOrigin(host, port)).then((running) => {
+          if (running) console.log(`opencode web is already running at ${localOrigin(host, port)}`)
+          else {
+            console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
+            process.exitCode = 1
+          }
+        })
+      } else {
+        console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
+        process.exitCode = 1
+      }
+    })
+    sourceServer.listen(sourcePort, "127.0.0.1", listenMain)
+    server.on("close", () => sourceServer.close())
+  } else listenMain()
   return server
 }
 

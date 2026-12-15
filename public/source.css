@@ -1,0 +1,9 @@
+:root { color-scheme: dark; font-family: sans-serif; background: #0d1117; color: #c9d1d9; }
+body { margin: 1.5rem; }
+main { max-width: 100%; }
+#path { overflow-wrap: anywhere; }
+input, button { font: inherit; padding: 0.4rem; }
+pre { overflow: auto; line-height: 1.45; }
+.line { display: block; white-space: pre; }
+.number { display: inline-block; min-width: 5em; padding-right: 1em; text-align: right; color: #8b949e; user-select: none; }
+.selected { background: #383b1f; }

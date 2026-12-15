@@ -387,8 +387,17 @@ export function imageTag(src, caption = "") {
 function safeLink(url) {
   const value = url.replace(/&amp;/g, "&")
   if (/^(https?:|mailto:)/i.test(value)) return url
+  if (/^file:\/\/\/[^?#]+\.html?$/i.test(value)) return `/open-local?uri=${encodeURIComponent(value)}`
+  if (/^file:\/\/\//i.test(value) || (/^\/(?!\/)/.test(value) && /#L\d+(?:-L?\d+)?$/i.test(value))) {
+    try {
+      const parsed = new URL(value, "http://localhost")
+      if (parsed.protocol === "file:" && parsed.hostname) return null
+      if (parsed.search || (parsed.hash && !/^#L\d+(?:-L?\d+)?$/i.test(parsed.hash))) return null
+      const file = decodeURIComponent(parsed.pathname)
+      return `/source?path=${encodeURIComponent(file)}${parsed.hash}`
+    } catch { return null }
+  }
   if (value.startsWith("/") || value.startsWith("#")) return url
-  if (/^file:\/\/\/[^?#]+\.html?$/i.test(value)) return mediaUrl(value)
   return null
 }
 

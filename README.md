@@ -41,6 +41,45 @@ If an opencode web server already serves the port, the command prints the
 address and exits. If another program uses the port, the command prints an
 error and exits. Set `OPENCODE_WEB_PORT` to use a free port.
 
+## Local source viewer
+
+The source viewer opens working-tree files with line numbers. It is disabled
+until you explicitly approve workspace directories when starting the server:
+
+```sh
+OPENCODE_WEB_SOURCE_ROOTS="$HOME/src/my-project:/localworkspaces/$USER/ws-dev" node opencodeweb-server.mjs
+```
+
+Use the platform path separator (`:` on Linux) between absolute directories.
+Only Linux is currently supported. The viewer reads Git-tracked UTF-8 files of
+at most 1 MiB. It shows local edits, not just committed content. It does not
+follow symlinks or serve `.git` internals. To also allow untracked files inside
+the approved directories, explicitly set `OPENCODE_WEB_SOURCE_UNTRACKED=1`
+when starting the server. This allows all untracked files in those directories,
+including any secrets they contain; tracked files can also contain secrets.
+
+On first use, unlock the viewer with the token stored in
+`~/.config/opencode-web/source-viewer-token`. The server creates this file with
+owner-only permissions. Copy its contents into the viewer's password field;
+do not put it in a link. The viewer runs on a separate localhost origin (port
+5174 by default; change it with `OPENCODE_WEB_SOURCE_PORT`) that serves no app
+API or user-provided active content. Each viewer tab keeps its session only in
+session storage; sessions stop working when the server restarts. The source
+endpoints accept loopback requests with local Host values only and reject
+cross-origin requests. Files are sent as inert text data, not executable HTML.
+Files with more than 20,000 lines are rejected. Markdown `file:///` source
+links and absolute source links with `#L<number>` open the viewer. Line ranges
+such as `#L20-L45` are supported. Local HTML links under an approved workspace
+open as source; HTML links under the report directory outside approved
+workspaces keep the existing sandboxed report view.
+
+The viewer's login protects only the new source endpoints. It does **not**
+authenticate the existing app or its API proxy. Do not expose the app to an
+untrusted network or assume that the rest of the app has the viewer's access
+restrictions. The viewer binds to `127.0.0.1` on the server host; a remote
+browser needs a separate secure port forward for the viewer. Restart the web
+server after changing the approved roots.
+
 ## Copilot CLI backend
 
 The server can run `copilot --acp` (the Agent Client Protocol mode of the

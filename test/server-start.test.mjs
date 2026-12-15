@@ -1,6 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
+import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
@@ -86,4 +88,22 @@ test("reports a bad port value without a stack trace", async () => {
   assert.equal(result.code, 1)
   assert.match(result.stderr, /OPENCODE_WEB_PORT must be a port number: abc/)
   assert.doesNotMatch(result.stderr, /\n\s+at /)
+})
+
+test("reports an already running app when the source viewer port is occupied", async () => {
+  const dir = fs.mkdtempSync(path.join(fs.existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir(), "source-start-"))
+  const app = createServer({ publicDir, upstreamUrl: "http://127.0.0.1:9" })
+  const viewer = http.createServer()
+  await listen(app)
+  await listen(viewer)
+  try {
+    const port = app.address().port
+    const result = await runServer({ HOME: dir, OPENCODE_WEB_COPILOT: "off", OPENCODE_WEB_PORT: String(port), OPENCODE_WEB_SOURCE_PORT: String(viewer.address().port), OPENCODE_WEB_SOURCE_ROOTS: dir })
+    assert.equal(result.code, 0)
+    assert.match(result.stdout, /opencode web is already running/)
+  } finally {
+    await close(viewer)
+    await close(app)
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
