@@ -59,9 +59,13 @@ function within(root, file) {
   return file.startsWith(root + path.sep)
 }
 
+function contains(directory, target) {
+  return target === directory || within(directory, target)
+}
+
 async function tracked(directory, name) {
   try {
-    const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0" }
+    const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" }
     delete env.GIT_DIR
     delete env.GIT_WORK_TREE
     delete env.GIT_INDEX_FILE
@@ -73,11 +77,14 @@ async function tracked(directory, name) {
     return entries.length > 0 && entries.every((entry) => entry === name)
   } catch (error) {
     if (error.code === 1) return false
+    if (error.code === 128 && /not a git repository/i.test(String(error.stderr || ""))) {
+      throw Object.assign(new Error("File is outside a Git repository. Allow untracked files for this approved directory to read it."), { status: 403 })
+    }
     throw error
   }
 }
 
-async function readSource(roots, requested, allowUntracked) {
+async function readSource(roots, requested, untrackedDirectories, allowUntracked) {
   if (process.platform !== "linux") throw Object.assign(new Error("Secure source reading is supported on Linux only"), { status: 501 })
   if (!path.isAbsolute(requested) || requested.includes("\0") || requested.split("/").includes("..")) {
     throw Object.assign(new Error("Invalid source path"), { status: 400 })
@@ -95,7 +102,9 @@ async function readSource(roots, requested, allowUntracked) {
     const stat = await fs.promises.lstat(current)
     if (stat.isSymbolicLink()) throw Object.assign(new Error("Symlinks are not allowed"), { status: 403 })
   }
-  if (!allowUntracked && !(await tracked(path.dirname(current), path.basename(current)))) {
+  const untrackedAllowed = allowUntracked || untrackedDirectories.some((directory) =>
+    within(directory.input, requested) || within(directory.real, requested) || within(directory.input, current) || within(directory.real, current))
+  if (!untrackedAllowed && !(await tracked(path.dirname(current), path.basename(current)))) {
     throw Object.assign(new Error("File is not Git-tracked in this workspace"), { status: 403 })
   }
   const handle = await fs.promises.open(current, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
@@ -125,16 +134,49 @@ async function readSource(roots, requested, allowUntracked) {
   } finally { await handle.close() }
 }
 
-export function createSourceViewer({ roots = [], expectedRealRoots, allows, allowUntracked = false, publicDir } = {}) {
-  const approved = roots.map((root, index) => {
-    if (!path.isAbsolute(root)) throw new Error("Source viewer roots must be absolute")
-    const real = fs.realpathSync(root)
+function normalizedRoots(roots, expectedRealRoots) {
+  return roots.map((root, index) => {
+    const rootPath = typeof root === "string" ? root : root?.path
+    if (typeof rootPath !== "string" || !path.isAbsolute(rootPath)) throw new Error("Source viewer roots must be absolute")
+    const real = fs.realpathSync(rootPath)
     if (expectedRealRoots && real !== expectedRealRoots[index]) throw new Error("Source directory target changed during startup")
     if (real === path.parse(real).root) throw new Error("Source viewer root cannot be the filesystem root")
     if (!fs.statSync(real).isDirectory()) throw new Error("Source viewer root must be a directory")
-    return { input: path.resolve(root), real }
+    return { input: path.resolve(rootPath), real }
   }).sort((a, b) => b.real.length - a.real.length)
-  if (approved.length && typeof allows !== "function") throw new Error("A source viewer access policy is required")
+}
+
+function normalizedUntrackedDirectories(directories, roots) {
+  return directories.map((directory) => {
+    const directoryPath = typeof directory === "string" ? directory : directory?.input
+    if (typeof directoryPath !== "string" || !path.isAbsolute(directoryPath)) throw new Error("Source viewer untracked directories must be absolute")
+    const real = fs.realpathSync(directoryPath)
+    if (real === path.parse(real).root) throw new Error("Source viewer untracked directory cannot be the filesystem root")
+    if (!fs.statSync(real).isDirectory()) throw new Error("Source viewer untracked directory must be a directory")
+    if (!roots.some((root) => contains(root.real, real))) throw new Error("Source viewer untracked directories must be inside approved roots")
+    return { input: path.resolve(directoryPath), real }
+  })
+}
+
+export function createSourceViewer({
+  roots = [],
+  expectedRealRoots,
+  allows,
+  allowUntracked = false,
+  untrackedDirectories = [],
+  getAccess,
+  publicDir,
+} = {}) {
+  const fixedRoots = getAccess ? [] : normalizedRoots(roots, expectedRealRoots)
+  const fixedUntracked = getAccess ? [] : normalizedUntrackedDirectories(untrackedDirectories, fixedRoots)
+  if ((fixedRoots.length || getAccess) && typeof allows !== "function") throw new Error("A source viewer access policy is required")
+
+  function loadAccess() {
+    if (!getAccess) return { roots: fixedRoots, untrackedDirectories: fixedUntracked }
+    const access = getAccess() || {}
+    const currentRoots = Array.isArray(access.roots) ? [...access.roots].sort((a, b) => b.real.length - a.real.length) : []
+    return { roots: currentRoots, untrackedDirectories: Array.isArray(access.untrackedDirectories) ? access.untrackedDirectories : [] }
+  }
 
   function challenge(res) {
     return send(res, 401, "OpenCode Web login required", undefined, {
@@ -144,7 +186,8 @@ export function createSourceViewer({ roots = [], expectedRealRoots, allows, allo
 
   return async function handleSource(req, res, url) {
     if (!localRequest(req)) return send(res, 403, "Local access only")
-    if (!approved.length) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
+    const access = loadAccess()
+    if (!access.roots.length) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
     if (!["/source", "/source.js", "/source.css", "/source/data"].includes(url.pathname)) return send(res, 404, "Not found")
     if (req.method !== "GET") return send(res, 405, "Method not allowed")
     const site = req.headers["sec-fetch-site"]
@@ -167,7 +210,7 @@ export function createSourceViewer({ roots = [], expectedRealRoots, allows, allo
     }
     const requested = url.searchParams.get("path") || ""
     try {
-      const text = await readSource(approved, requested, allowUntracked)
+      const text = await readSource(access.roots, requested, access.untrackedDirectories, allowUntracked)
       if (!await allows(authorization, cookie)) return challenge(res)
       return send(res, 200, JSON.stringify({ path: requested, text }), "application/json; charset=utf-8")
     } catch (error) {

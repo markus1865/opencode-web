@@ -95,25 +95,32 @@ async function loadAccessSettings() {
 }
 
 function showSourceRoots(result) {
+  const allowUntracked = result?.allowUntracked === undefined ? [] : result.allowUntracked
   if (!Array.isArray(result?.roots) || !result.roots.every((root) => typeof root === "string") ||
+      !Array.isArray(allowUntracked) || !allowUntracked.every((root) => typeof root === "string") ||
       !Array.isArray(result.inactive) || !result.inactive.every((root) => typeof root === "string") || typeof result.revision !== "string") {
     throw new Error("Invalid source directories from server")
   }
   sourceRootsRevision = result.revision
   $("#settings-source-roots").value = result.roots.join("\n")
+  $("#settings-source-roots-untracked").value = allowUntracked.join("\n")
 }
 
 async function loadSourceRoots() {
   if (sourceRootsSaving) return
   const loadId = ++sourceRootsLoadId
-  $("#settings-source-roots").disabled = true
+  const field = $("#settings-source-roots")
+  const untrackedField = $("#settings-source-roots-untracked")
+  field.disabled = true
+  untrackedField.disabled = true
   $("#settings-source-roots-save").disabled = true
   $("#settings-source-roots-status").textContent = "Loading source directories…"
   try {
     const result = await api("/web/source-roots")
     if (loadId !== sourceRootsLoadId) return
     showSourceRoots(result)
-    $("#settings-source-roots").disabled = false
+    field.disabled = false
+    untrackedField.disabled = false
     $("#settings-source-roots-save").disabled = false
     $("#settings-source-roots-status").textContent = result.inactive.length
       ? `Unavailable or changed; disabled until fixed: ${result.inactive.join(", ")}` : ""
@@ -126,6 +133,7 @@ async function saveSourceRoots(event) {
   event.preventDefault()
   const button = $("#settings-source-roots-save")
   const field = $("#settings-source-roots")
+  const untrackedField = $("#settings-source-roots-untracked")
   const password = $("#settings-source-roots-password")
   const status = $("#settings-source-roots-status")
   if (button.disabled || sourceRootsSaving) return
@@ -140,21 +148,35 @@ async function saveSourceRoots(event) {
     field.focus()
     return
   }
-  const body = JSON.stringify({ roots, revision: sourceRootsRevision, currentPassword: password.value })
+  const allowUntracked = untrackedField.value.split("\n").filter((root) => root !== "")
+  if (allowUntracked.some((root) => !root.startsWith("/"))) {
+    status.textContent = "Each untracked directory must be an absolute path."
+    untrackedField.focus()
+    return
+  }
+  if (allowUntracked.some((directory) => !roots.some((root) => {
+    const prefix = root.endsWith("/") ? root : `${root}/`
+    return directory === root || directory.startsWith(prefix)
+  }))) {
+    status.textContent = "Each untracked directory must be inside an approved directory."
+    untrackedField.focus()
+    return
+  }
+  const body = JSON.stringify({ roots, allowUntracked, revision: sourceRootsRevision, currentPassword: password.value })
   password.value = ""
   sourceRootsLoadId++
   sourceRootsSaving = true
-  button.disabled = field.disabled = true
+  button.disabled = field.disabled = untrackedField.disabled = true
   status.textContent = "Saving source directories…"
   try {
     const result = await api("/web/source-roots", { method: "PUT", body })
     showSourceRoots(result)
-    status.textContent = "Saved. Restart the server to apply these directories."
+    status.textContent = "Saved. Changes apply immediately."
   } catch (error) {
     status.textContent = `Cannot save source directories: ${error.message}`
   } finally {
     sourceRootsSaving = false
-    button.disabled = field.disabled = false
+    button.disabled = field.disabled = untrackedField.disabled = false
   }
 }
 

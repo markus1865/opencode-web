@@ -897,7 +897,7 @@ async function handleAccessSettings(req, res, access, activeResponses) {
   return sendJson(res, 200, { ...access.settings(), session: access.sessionActive(req.headers.cookie || "") })
 }
 
-async function handleSourceRoots(req, res, access, sourceRoots) {
+async function handleSourceRoots(req, res, access, sourceRoots, onSourceRootsChanged) {
   if (!access || !sourceRoots) return send(res, 404, "Source directory settings are unavailable")
   if (req.method === "GET") return sendJson(res, 200, sourceRoots.settings())
   if (req.method !== "PUT") return send(res, 405, "Method not allowed")
@@ -911,8 +911,10 @@ async function handleSourceRoots(req, res, access, sourceRoots) {
       ? "Current password is incorrect"
       : "Set a browser password before saving source directories")
   }
-  try { sourceRoots.update(body?.roots, body?.revision) }
-  catch (error) {
+  try {
+    sourceRoots.update(body?.roots, body?.revision, body?.allowUntracked === undefined ? [] : body.allowUntracked)
+    onSourceRootsChanged?.()
+  } catch (error) {
     if (!error.status) console.error("Could not save source directories:", error.code || error.name)
     return send(res, error.status || 500, error.status ? error.message : "Could not save source directories")
   }
@@ -920,10 +922,11 @@ async function handleSourceRoots(req, res, access, sourceRoots) {
 }
 
 async function handleRequest(req, res, context) {
-  const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots, reportRoots } = context
+  const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, reportRoots, currentSourceRoots } = context
   let url
   try { url = new URL(req.url, "http://localhost") }
   catch { return send(res, 400, "Invalid request target") }
+  const sourceRoots = currentSourceRoots()
   if (url.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { ok: true })
   if (context.webAccess) {
     if (url.pathname === "/login") return serveLoginAsset(req, res, publicDir, "login.html", MIME[".html"])
@@ -934,7 +937,7 @@ async function handleRequest(req, res, context) {
   if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb, context.frameAncestor, context.webAccess)) return
   if (res.destroyed) return
   if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
-  if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings)
+  if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings, context.onSourceRootsChanged)
   if (url.pathname === "/open-local") {
     if (!isLoopback(req)) return send(res, 403, "Local access only")
     if (req.method !== "GET") return send(res, 405, "Method not allowed")
@@ -951,8 +954,9 @@ async function handleRequest(req, res, context) {
   if (url.pathname === "/source" || url.pathname.startsWith("/source/")) {
     if (!isLoopback(req)) return send(res, 403, "Local access only")
     if (url.pathname !== "/source" || req.method !== "GET") return send(res, 404, "Not found")
-    if (!sourceViewerPort) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
-    res.writeHead(302, { location: `http://127.0.0.1:${sourceViewerPort}/source${url.search}`, "cache-control": "no-store", "referrer-policy": "no-referrer" })
+    const viewerPort = typeof sourceViewerPort === "function" ? sourceViewerPort() : sourceViewerPort
+    if (!viewerPort) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
+    res.writeHead(302, { location: `http://127.0.0.1:${viewerPort}/source${url.search}`, "cache-control": "no-store", "referrer-policy": "no-referrer" })
     return res.end()
   }
   if (url.pathname === "/web/backends" || url.pathname === "/web/copilot/permission-mode" || (copilot && url.pathname.startsWith("/api/"))) {
@@ -1006,6 +1010,7 @@ export function createServer({
   sourceRoots = [],
   expectedRealRoots,
   sourceRootSettings = null,
+  onSourceRootsChanged = null,
 } = {}) {
   if (frameAncestor !== null) {
     const url = URL.parse(frameAncestor)
@@ -1030,6 +1035,9 @@ export function createServer({
     if (expectedRealRoots && real !== expectedRealRoots[index]) throw new Error("Source directory target changed during startup")
     return input === real ? [input] : [input, real]
   })
+  const currentSourceRoots = () => sourceRootSettings
+    ? sourceRootSettings.activeRoots().flatMap((root) => root.input === root.real ? [root.input] : [root.input, root.real])
+    : approvedSourceRoots
   const reportRoot = path.resolve(pagesDir)
   const reportRoots = [reportRoot]
   try {
@@ -1044,7 +1052,7 @@ export function createServer({
       activeResponses.add(res)
       res.once("close", () => activeResponses.delete(res))
     }
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, frameAncestor, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, frameAncestor, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, onSourceRootsChanged, currentSourceRoots, reportRoots }).catch(() => {
       if (!res.headersSent) send(res, 500, "OpenCode Web request failed")
       else res.destroy()
     })
@@ -1078,47 +1086,70 @@ export function start() {
   const sourceRootSettings = openSourceRoots(settingsDir, defaults)
   const { inactive } = sourceRootSettings.settings()
   if (inactive.length) console.error(`Source directories unavailable or changed; disabled until fixed: ${inactive.join(", ")}`)
-  const activeRoots = sourceRootSettings.activeRoots()
-  const roots = activeRoots.map((root) => root.input)
-  const expectedRealRoots = activeRoots.map((root) => root.real)
-  const sourcePort = roots.length ? readPort(process.env.OPENCODE_WEB_SOURCE_PORT || 5174, "OPENCODE_WEB_SOURCE_PORT") : null
-  const sourceServer = roots.length ? createSourceServer({
-    roots, expectedRealRoots, publicDir: defaultPublicDir, allows: webAccess.allows,
+  const sourcePort = readPort(process.env.OPENCODE_WEB_SOURCE_PORT || 5174, "OPENCODE_WEB_SOURCE_PORT")
+  const sourceServer = createSourceServer({
+    getAccess: () => ({
+      roots: sourceRootSettings.activeRoots(),
+      untrackedDirectories: sourceRootSettings.activeAllowUntracked(),
+    }),
+    publicDir: defaultPublicDir, allows: webAccess.allows,
     allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1",
-  }) : null
-  const server = createServer({ upstreamUrl, password, webAccess, frameAncestor, copilot, sourceViewerPort: sourcePort, sourceRoots: roots, expectedRealRoots, sourceRootSettings })
+  })
+  let sourceListening = false
+  let mainListening = false
+  const listenMain = () => {
+    if (mainListening) return
+    mainListening = true
+    server.listen(port, host, () => {
+      server.off("error", handleListenError)
+      console.log(`opencode web on ${localOrigin(host, port)}`)
+      console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
+      console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
+      if (sourceListening) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
+      printFirstUseHint(localOrigin(host, port), webAccess)
+    })
+  }
+  const onSourceError = (error) => {
+    sourceListening = false
+    if (!mainListening) copilot?.close()
+    if (error.code === "EADDRINUSE") {
+      isRunningWeb(localOrigin(host, port)).then((running) => {
+        if (running) console.log(`opencode web is already running at ${localOrigin(host, port)}`)
+        else {
+          console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
+          process.exitCode = 1
+        }
+      })
+    } else {
+      console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
+      process.exitCode = 1
+    }
+  }
+  const ensureSourceServer = () => {
+    if (sourceListening || sourceServer.listening) return
+    if (!sourceRootSettings.activeRoots().length) return
+    sourceListening = true
+    sourceServer.once("error", onSourceError)
+    sourceServer.listen(sourcePort, "127.0.0.1", () => {
+      if (mainListening) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
+      else listenMain()
+    })
+  }
+  const server = createServer({
+    upstreamUrl, password, webAccess, frameAncestor, copilot, sourceRootSettings,
+    sourceViewerPort: () => sourceListening ? sourcePort : null,
+    onSourceRootsChanged: ensureSourceServer,
+  })
   const handleListenError = (error) => {
-    sourceServer?.close()
+    if (sourceServer.listening) sourceServer.close()
     reportListenError(error, host, port)
   }
   server.once("error", handleListenError)
-  const listenMain = () => server.listen(port, host, () => {
-    server.off("error", handleListenError)
-    console.log(`opencode web on ${localOrigin(host, port)}`)
-    console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
-    console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
-    if (sourcePort) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
-    printFirstUseHint(localOrigin(host, port), webAccess)
+  server.on("close", () => {
+    if (sourceServer.listening) sourceServer.close()
   })
-  if (sourceServer) {
-    sourceServer.once("error", (error) => {
-      copilot?.close()
-      if (error.code === "EADDRINUSE") {
-        isRunningWeb(localOrigin(host, port)).then((running) => {
-          if (running) console.log(`opencode web is already running at ${localOrigin(host, port)}`)
-          else {
-            console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
-            process.exitCode = 1
-          }
-        })
-      } else {
-        console.error(`Source viewer cannot listen on 127.0.0.1:${sourcePort}: ${error.message}`)
-        process.exitCode = 1
-      }
-    })
-    sourceServer.listen(sourcePort, "127.0.0.1", listenMain)
-    server.on("close", () => sourceServer.close())
-  } else listenMain()
+  if (sourceRootSettings.activeRoots().length) ensureSourceServer()
+  else listenMain()
   return server
 }
 

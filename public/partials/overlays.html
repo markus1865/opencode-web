@@ -276,10 +276,13 @@
           <button class="btn settings-access-logout" id="settings-access-logout" type="button" hidden>Sign out</button>
           <form id="settings-source-roots-form">
             <h2 class="settings-section-heading">Source viewer directories</h2>
-            <p class="settings-hint" id="settings-source-roots-help">Enter one absolute directory path per line. Leave empty to remove all approved directories. By default, only Git-tracked files can be viewed; server configuration can allow untracked files.</p>
-            <p class="settings-hint">Adding directories widens access to source files. If browser login is off, other users on this host can view approved source files. Changes take effect after the server restarts.</p>
+            <p class="settings-hint" id="settings-source-roots-help">Enter one absolute directory path per line. Leave empty to remove all approved directories. An approved directory includes all its subdirectories. By default, only Git-tracked files can be viewed.</p>
+            <p class="settings-hint">Adding directories widens access to source files. If browser login is off, other users on this host can view approved source files. Changes apply immediately.</p>
             <label class="settings-label" for="settings-source-roots">Approved directories</label>
             <textarea class="settings-input settings-source-roots" id="settings-source-roots" rows="4" spellcheck="false" aria-describedby="settings-source-roots-help" disabled></textarea>
+            <label class="settings-label" for="settings-source-roots-untracked">Also allow untracked and non-Git files in</label>
+            <textarea class="settings-input settings-source-roots" id="settings-source-roots-untracked" rows="3" spellcheck="false" aria-describedby="settings-source-roots-untracked-help" disabled></textarea>
+            <p class="settings-hint" id="settings-source-roots-untracked-help">Optional. Enter one absolute directory path per line. Each directory must be inside an approved directory, and includes all its subdirectories. This can expose untracked files and secrets in those directories.</p>
             <div class="settings-row">
               <label class="settings-label" for="settings-source-roots-password">Current password</label>
               <input class="settings-input" id="settings-source-roots-password" autocomplete="current-password" type="password" required />

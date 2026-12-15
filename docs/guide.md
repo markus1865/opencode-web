@@ -94,23 +94,29 @@ OPENCODE_WEB_SOURCE_ROOTS="$HOME/src/my-project:/localworkspaces/$USER/ws-dev" n
 
 Use the platform path separator (`:` on Linux) between absolute directories.
 Settings → Access → Source viewer directories lets you add or remove directories. Saving requires
-the current web password, even when login is off. Changes take effect after the
-web server restarts. The saved list is stored in the owner-only file
+the current web password, even when login is off. Changes apply immediately,
+with no server restart. An approved directory includes all its subdirectories.
+The saved list is stored in the owner-only file
 `~/.config/opencode-web/source-roots.json` and takes precedence over
 `OPENCODE_WEB_SOURCE_ROOTS`; the environment variable supplies the initial list
 only when there is no saved list. Removing all directories disables the viewer.
 Approving a directory expands access to its files. Review each directory before
 you add it, especially if browser login is off.
-Saved directories whose targets change or become unavailable are disabled at
-startup; the list remains editable in Settings. Concurrent edits from another
-tab are rejected; reload the settings before saving again. To approve a changed
-target, remove the directory and save, then add it and save again.
+Saved directories whose targets change or become unavailable are disabled
+until fixed; the list remains editable in Settings. Concurrent edits from
+another tab are rejected; reload the settings before saving again. To approve a
+changed target, remove the directory and save, then add it and save again.
 Only Linux is currently supported. The viewer reads Git-tracked UTF-8 files of
 at most 1 MiB. It shows local edits, not just committed content. It does not
-follow symlinks or serve `.git` internals. To also allow untracked files inside
-the approved directories, explicitly set `OPENCODE_WEB_SOURCE_UNTRACKED=1`
-when starting the server. This allows all untracked files in those directories,
-including any secrets they contain; tracked files can also contain secrets.
+follow symlinks or serve `.git` internals. To also allow untracked files and
+files in a directory that is not a Git repository, list that directory under
+**Also allow untracked and non-Git files in** in Settings, or set
+`OPENCODE_WEB_SOURCE_UNTRACKED=1` when starting the server to allow them in
+every approved directory. Each directory in the settings list must be inside an
+approved directory; its subdirectories are included. This allows untracked
+files in those directories, including any secrets they contain; tracked files
+can also contain secrets. A file outside Git is rejected with HTTP 403 and a
+clear message when its directory does not allow untracked files.
 
 Use the same login as OpenCode Web. On `127.0.0.1` the browser sends the same
 session cookie; with only a browser password it may prompt again because the

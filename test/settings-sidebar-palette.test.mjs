@@ -231,16 +231,21 @@ function fillNumberFields(app, values = {}) {
 test("source directory settings load and save the complete list", async () => {
   const app = settingsHarness({ api: async (route, request) => {
     assert.equal(route, "/web/source-roots")
-    return request ? { roots: JSON.parse(request.body).roots, inactive: [], revision: "next" } : { roots: ["/first"], inactive: [], revision: "initial" }
+    const body = request ? JSON.parse(request.body) : null
+    return request
+      ? { roots: body.roots, allowUntracked: body.allowUntracked, inactive: [], revision: "next" }
+      : { roots: ["/first"], allowUntracked: ["/first"], inactive: [], revision: "initial" }
   } })
   await app.run("loadSourceRoots()")
   assert.equal(app.node("#settings-source-roots").value, "/first")
+  assert.equal(app.node("#settings-source-roots-untracked").value, "/first")
   app.node("#settings-source-roots").value = "/first\n/data"
+  app.node("#settings-source-roots-untracked").value = "/data/sub"
   app.node("#settings-source-roots-password").value = "password"
   await app.run("saveSourceRoots({ preventDefault() {} })")
-  assert.deepEqual(JSON.parse(app.requests[1].request.body), { roots: ["/first", "/data"], revision: "initial", currentPassword: "password" })
+  assert.deepEqual(JSON.parse(app.requests[1].request.body), { roots: ["/first", "/data"], allowUntracked: ["/data/sub"], revision: "initial", currentPassword: "password" })
   assert.equal(app.node("#settings-source-roots-password").value, "")
-  assert.match(app.node("#settings-source-roots-status").textContent, /Restart/)
+  assert.match(app.node("#settings-source-roots-status").textContent, /immediately/)
 })
 
 test("source directory settings reject relative paths and show save errors", async () => {
@@ -249,6 +254,7 @@ test("source directory settings reject relative paths and show save errors", asy
     return { roots: [], inactive: [], revision: "initial" }
   } })
   await app.run("loadSourceRoots()")
+  assert.equal(app.node("#settings-source-roots-untracked").value, "")
   app.node("#settings-source-roots").value = "relative"
   app.node("#settings-source-roots-password").value = "password"
   await app.run("saveSourceRoots({ preventDefault() {} })")
@@ -258,6 +264,21 @@ test("source directory settings reject relative paths and show save errors", asy
   await app.run("saveSourceRoots({ preventDefault() {} })")
   assert.match(app.node("#settings-source-roots-status").textContent, /save failed/)
   assert.equal(app.node("#settings-source-roots-save").disabled, false)
+})
+
+test("source directory settings reject untracked directories outside the approved list", async () => {
+  const app = settingsHarness({ api: async (route, request) => {
+    if (request) throw new Error("unexpected save")
+    return { roots: ["/first"], allowUntracked: [], inactive: [], revision: "initial" }
+  } })
+  await app.run("loadSourceRoots()")
+  app.node("#settings-source-roots").value = "/first"
+  app.node("#settings-source-roots-untracked").value = "/other"
+  app.node("#settings-source-roots-password").value = "password"
+  await app.run("saveSourceRoots({ preventDefault() {} })")
+  assert.match(app.node("#settings-source-roots-status").textContent, /inside an approved directory/)
+  assert.equal(app.requests.length, 1)
+  assert.equal(app.node("#settings-source-roots-untracked").focused, true)
 })
 
 test("first use opens Access settings and saves the owner's choice without keeping the password in the form", async () => {

@@ -31,7 +31,9 @@ async function fixture(run, options = {}) {
   fs.writeFileSync(path.join(dir, "outside.txt"), "secret")
   fs.symlinkSync(path.join(dir, "outside.txt"), path.join(root, "link.txt"))
   execFileSync("git", ["-C", root, "add", "code.txt", "name with spaces.txt", "binary.txt", "large.txt", "many-lines.txt", "link.txt"])
-  const server = createSourceServer({ publicDir, roots: [root], allows: (value) => value === auth, ...options })
+  const { untrackedDirectories, ...serverOptions } = options
+  const untracked = typeof untrackedDirectories === "function" ? untrackedDirectories(root) : untrackedDirectories
+  const server = createSourceServer({ publicDir, roots: [root], untrackedDirectories: untracked || [], allows: (value) => value === auth, ...serverOptions })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   try { await run({ base, root, dir }) }
@@ -145,6 +147,65 @@ test("allows untracked files only when explicitly enabled", async () => {
     assert.equal((await data(base, path.join(root, "untracked.txt"))).status, 200)
     assert.equal((await data(base, path.join(root, ".git", "config"))).status, 403)
   }, { allowUntracked: true })
+})
+
+test("allows untracked files when an approved directory enables them", async () => {
+  await fixture(async ({ base, root }) => {
+    assert.equal((await data(base, path.join(root, "untracked.txt"))).status, 200)
+    assert.equal((await data(base, path.join(root, ".git", "config"))).status, 403)
+  }, { untrackedDirectories: (root) => [root] })
+})
+
+test("allows tracked files in subdirectories of an approved root", async () => {
+  await fixture(async ({ base, root }) => {
+    const file = path.join(root, "src", "nested", "file.txt")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, "nested")
+    execFileSync("git", ["-C", root, "add", "src/nested/file.txt"])
+    assert.equal((await data(base, file)).status, 200)
+  })
+})
+
+test("rejects files outside Git with a clear message unless their directory allows untracked files", async () => {
+  const dir = fs.mkdtempSync(path.join(temp, "source-viewer-nongit-"))
+  const parent = path.join(dir, "notes")
+  const child = path.join(parent, "nested")
+  const deep = path.join(child, "deep")
+  fs.mkdirSync(deep, { recursive: true })
+  const parentFile = path.join(parent, "parent.txt")
+  const childFile = path.join(child, "child.txt")
+  const deepFile = path.join(deep, "deep.txt")
+  fs.writeFileSync(parentFile, "parent")
+  fs.writeFileSync(childFile, "child")
+  fs.writeFileSync(deepFile, "deep")
+  const serve = async (roots, untrackedDirectories) => {
+    const server = createSourceServer({ publicDir, roots, untrackedDirectories, allows: (value) => value === auth })
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+    return server
+  }
+  try {
+    let server = await serve([parent])
+    try {
+      const response = await data(`http://127.0.0.1:${server.address().port}`, parentFile)
+      assert.equal(response.status, 403)
+      assert.match(await response.text(), /outside a Git repository/)
+    } finally { await new Promise((resolve) => server.close(resolve)) }
+    server = await serve([parent], [child])
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`
+      assert.equal((await data(base, childFile)).status, 200)
+      assert.equal((await data(base, deepFile)).status, 200)
+      const response = await data(base, parentFile)
+      assert.equal(response.status, 403)
+      assert.match(await response.text(), /outside a Git repository/)
+    } finally { await new Promise((resolve) => server.close(resolve)) }
+    server = await serve([parent], [parent])
+    try {
+      const base = `http://127.0.0.1:${server.address().port}`
+      assert.equal((await data(base, parentFile)).status, 200)
+      assert.equal((await data(base, deepFile)).status, 200)
+    } finally { await new Promise((resolve) => server.close(resolve)) }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
 test("rejects binary and oversized files", async () => {
