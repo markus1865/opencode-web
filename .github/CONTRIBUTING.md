@@ -5,9 +5,10 @@ Thank you for your help.
 ## Before you start
 
 1. Open an issue for a large change. This lets us agree on the design first.
-2. Keep each change small. One change does one thing.
-3. Use the same style as the code around your change.
-4. Write a test for new behavior.
+2. Point a coding agent at `AGENTS.md` in the repository root before it starts.
+3. Keep each change small. One change does one thing.
+4. Use the same style as the code around your change.
+5. Write a test for new behavior.
 
 ## Workflow
 

@@ -27,6 +27,15 @@ body:
         3. Click the button.
     validations:
       required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        In the client, open Settings, go to Access, and select Copy
+        diagnostics. Paste the text here. The text holds version and state
+        facts only. Do not add a password, a token, or private data.
+      render: text
   - type: input
     id: version
     attributes:

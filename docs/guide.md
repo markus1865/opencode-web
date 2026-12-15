@@ -78,6 +78,12 @@ it. Set the variables below to change the default behavior:
 5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
 6. `OPENCODE_WEB_HOST` is the loopback listen address: `127.0.0.1` (default), `::1`, or `localhost`.
 7. `XDG_STATE_HOME` sets the state directory for shared pinned sessions. The default is `~/.local/state`.
+8. `OPENCODE_WEB_CONFIG_DIR` sets the web settings directory that holds
+   `web-access.json`, `source-roots.json`, and `frame-ancestor`. The default
+   is `~/.config/opencode-web`.
+9. `OPENCODE_WEB_STATE_DIR` sets the web state directory that holds
+   `pins.json` and `copilot.json`. The default is
+   `$XDG_STATE_HOME/opencode-web`.
 
 If an opencode web server already serves the port, the command prints the
 address and exits. If another program uses the port, the command prints an
@@ -199,6 +205,18 @@ controls or answers with a clear message:
 
 ## Configure
 
+Each setting lives in one store. The server builds every server path
+through `settings.mjs`:
+
+1. Browser settings and browser state live in `localStorage` in this
+   browser, under `ocweb.settings` and the other `ocweb.*` keys.
+2. Access settings, approved source directories, and the frame ancestor
+   value live in owner-only files in the web settings directory.
+3. Shared pinned sessions and Copilot session state live in owner-only
+   files in the web state directory.
+4. The upstream password comes from the OpenCode service file. The browser
+   never sees it.
+
 `public/config.js` holds the client defaults. Change a value in that file to
 change the browser behavior:
 
@@ -232,6 +250,14 @@ setting as the allow pill and applies to running sessions too. It is stored on
 the server, not in the browser, and reset does not change it. Other server
 settings remain the environment variables above.
 
+Select **Copy diagnostics** on the Access settings page to collect one
+plain-text block for a bug report. The block holds the web client version
+with its short git commit, the Node.js version, backend states, and
+on-or-off setting states. A dirty working tree adds `.dirty` to the
+commit. The block contains no password, token, user name, path, or session
+content. The sidebar shows the upstream version and the web client version
+in the same form.
+
 ![client settings](settings.png)
 
 The client has a dark theme and a light theme:
@@ -246,6 +272,9 @@ The client has a dark theme and a light theme:
 4. They cover the terminal UI bar state and the hazard stripe pattern.
    The Copilot backend tests run against a fake ACP agent in `test/fixtures`, so they need no Copilot login.
 5. The browser smoke test uses headless Chromium. It skips when Chrome is not found. Set `CHROME_BIN` to the browser path when the script cannot find it.
+6. Run `node scripts/check-links.mjs` after a document change. The checker
+   validates every internal link and heading anchor in the Markdown files.
+   Text-only changes skip the `test` workflow in CI and run this gate.
 
 ## Contribute
 

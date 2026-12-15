@@ -4,7 +4,7 @@ import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
 import { timingSafeEqual } from "node:crypto"
-import { execFile } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
@@ -12,6 +12,8 @@ import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
 import { createSourceServer, localRequest, readPrivateCredential } from "./source-viewer.mjs"
 import { clearSessionCookieHeader, createSessionCookieHeader, LOGIN_TOKEN_TTL_MINUTES, openWebAccess } from "./web-access.mjs"
 import { openSourceRoots } from "./source-roots.mjs"
+import { configHome, webSettingsDir, webSettingsFile, webStateFile } from "./settings.mjs"
+import { buildDiagnostics, formatDiagnostics, formatVersionLabel } from "./diagnostics.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -61,20 +63,37 @@ const FORWARD_RESPONSE = [
   "content-range",
 ]
 
-function configHome() {
-  const dir = process.env.XDG_CONFIG_HOME
-  // The XDG spec says to ignore a relative directory.
-  if (dir && path.isAbsolute(dir)) return dir
-  return path.join(os.homedir(), ".config")
+const defaultPinsFile = () => webStateFile("pins.json")
+
+function packageVersion(dir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"))
+    return typeof data.version === "string" && data.version ? data.version : "unknown"
+  } catch {
+    return "unknown"
+  }
 }
 
-function stateHome() {
-  const dir = process.env.XDG_STATE_HOME
-  if (dir && path.isAbsolute(dir)) return dir
-  return path.join(os.homedir(), ".local", "state")
+export function webVersionInfo(dir = here) {
+  const version = packageVersion(dir)
+  let commit = ""
+  let dirty = false
+  try {
+    const options = { cwd: dir, encoding: "utf8", timeout: 2000 }
+    commit = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], options).trim()
+    dirty = execFileSync("git", ["status", "--porcelain"], options).trim().length > 0
+  } catch {
+    commit = ""
+    dirty = false
+  }
+  return { version, commit, dirty, label: formatVersionLabel(version, commit, dirty) }
 }
 
-const defaultPinsFile = () => path.join(stateHome(), "opencode-web", "pins.json")
+let cachedVersionInfo
+export function webVersionLabel(dir = here) {
+  cachedVersionInfo ||= webVersionInfo(dir)
+  return cachedVersionInfo.label
+}
 
 export function readPassword() {
   if (process.env.OPENCODE_PASSWORD) return process.env.OPENCODE_PASSWORD
@@ -677,6 +696,43 @@ async function handleBackends(res, { upstream, auth, copilot }) {
   })
 }
 
+// The diagnostics text goes to a bug report. It carries counts and states
+// only, never a secret value, a user name, a path, or session content.
+async function handleDiagnostics(req, res, { upstream, auth, copilot, webAccess, currentSourceRoots, versionInfo }) {
+  if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" })
+  const url = new URL(req.url, "http://localhost")
+  const [opencode, status] = await Promise.all([
+    probeOpenCode(upstream, auth),
+    copilot ? copilot.status() : null,
+  ])
+  let roots = 0
+  try { roots = currentSourceRoots().length } catch { roots = 0 }
+  const access = webAccess ? webAccess.settings() : { enabled: false, passwordSet: false, setupPending: false }
+  const diagnostics = buildDiagnostics({
+    webVersion: versionInfo.version,
+    gitCommit: versionInfo.commit,
+    dirty: versionInfo.dirty,
+    nodeVersion: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    time: new Date().toISOString(),
+    backends: {
+      opencode,
+      copilot: copilot
+        ? { state: status?.error ? "missing" : "available", connected: Boolean(status?.connected) }
+        : { state: "off", connected: false },
+    },
+    access: {
+      enabled: Boolean(access.enabled),
+      passwordSet: Boolean(access.passwordSet),
+      setupPending: Boolean(access.setupPending),
+    },
+    sourceViewer: { count: roots },
+    browser: url.searchParams.get("browser") || "",
+  })
+  return sendJson(res, 200, { diagnostics, text: formatDiagnostics(diagnostics) })
+}
+
 // Returns true when the request belongs to the Copilot adapter or needs data from both backends.
 async function handleMerged(req, res, { upstream, auth, copilot }) {
   const url = new URL(req.url, "http://localhost")
@@ -936,6 +992,8 @@ async function handleRequest(req, res, context) {
   }
   if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb, context.frameAncestor, context.webAccess)) return
   if (res.destroyed) return
+  if (url.pathname === "/web/version" && req.method === "GET") return sendJson(res, 200, { version: context.versionInfo.label })
+  if (url.pathname === "/web/diagnostics") return handleDiagnostics(req, res, context)
   if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
   if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings, context.onSourceRootsChanged)
   if (url.pathname === "/open-local") {
@@ -986,9 +1044,9 @@ function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory
   return serveStatic(req, res, publicDir, frameAncestor)
 }
 
-function readFrameAncestor(settingsDir) {
+function readFrameAncestor() {
   try {
-    return readPrivateCredential(path.join(settingsDir, "frame-ancestor"), 128).trim()
+    return readPrivateCredential(webSettingsFile("frame-ancestor"), 128).trim()
   } catch (error) {
     if (error.code === "ENOENT") return null
     throw error
@@ -1011,7 +1069,9 @@ export function createServer({
   expectedRealRoots,
   sourceRootSettings = null,
   onSourceRootsChanged = null,
+  versionInfo = null,
 } = {}) {
+  const diagnosticsVersion = versionInfo || (cachedVersionInfo ||= webVersionInfo())
   if (frameAncestor !== null) {
     const url = URL.parse(frameAncestor)
     if (!url?.port || url.protocol !== "http:" || url.origin !== frameAncestor ||
@@ -1052,7 +1112,7 @@ export function createServer({
       activeResponses.add(res)
       res.once("close", () => activeResponses.delete(res))
     }
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, frameAncestor, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, onSourceRootsChanged, currentSourceRoots, reportRoots }).catch(() => {
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, frameAncestor, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, onSourceRootsChanged, currentSourceRoots, reportRoots, versionInfo: diagnosticsVersion }).catch(() => {
       if (!res.headersSent) send(res, 500, "OpenCode Web request failed")
       else res.destroy()
     })
@@ -1078,9 +1138,9 @@ export function start() {
   const port = readPort(process.env.OPENCODE_WEB_PORT || 5173)
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
-  const settingsDir = path.join(os.homedir(), ".config", "opencode-web")
+  const settingsDir = webSettingsDir()
   const webAccess = openWebAccess(settingsDir)
-  const frameAncestor = readFrameAncestor(settingsDir)
+  const frameAncestor = readFrameAncestor()
   const copilot = createCopilotBackend()
   const defaults = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
   const sourceRootSettings = openSourceRoots(settingsDir, defaults)

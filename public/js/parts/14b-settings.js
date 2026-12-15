@@ -261,6 +261,27 @@ async function skipAccessPassword(event) {
   }))
 }
 
+async function copyDiagnostics() {
+  const status = $("#settings-diagnostics-status")
+  const box = $("#settings-diagnostics-text")
+  status.textContent = "Loading diagnostics…"
+  try {
+    const body = await api(`/web/diagnostics?browser=${encodeURIComponent(navigator.userAgent)}`)
+    if (typeof body.text !== "string" || !body.text) throw new Error("Invalid diagnostics from server")
+    box.value = body.text
+    box.focus()
+    box.select()
+    try {
+      await navigator.clipboard.writeText(body.text)
+      status.textContent = "Diagnostics copied. Paste the text into a bug report."
+    } catch {
+      status.textContent = "Copy the text from the box into a bug report."
+    }
+  } catch (error) {
+    status.textContent = error.message
+  }
+}
+
 async function logoutWebAccess() {
   try {
     await api("/web/logout", { method: "POST" })
@@ -441,6 +462,7 @@ for (const page of SETTINGS_PAGES) {
 $("#settings-access-form").addEventListener("submit", saveAccessSettings)
 $("#settings-access-skip").addEventListener("click", skipAccessPassword)
 $("#settings-access-logout").addEventListener("click", logoutWebAccess)
+$("#settings-diagnostics-copy").addEventListener("click", copyDiagnostics)
 $("#settings-access-new").addEventListener("input", updateAccessPasswordHint)
 $("#settings-access-confirm").addEventListener("input", updateAccessPasswordHint)
 $("#settings-source-roots-form").addEventListener("submit", saveSourceRoots)

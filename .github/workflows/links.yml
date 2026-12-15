@@ -1,0 +1,40 @@
+# Internal Markdown links and anchors. Text-only changes skip the test
+# workflow, so this workflow is the gate that still runs for them.
+name: links
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**.md"
+      - "scripts/check-links.mjs"
+      - ".github/workflows/links.yml"
+  pull_request:
+    paths:
+      - "**.md"
+      - "scripts/check-links.mjs"
+      - ".github/workflows/links.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  links:
+    name: links
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - name: Check the internal links
+        run: node scripts/check-links.mjs

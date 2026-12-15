@@ -274,6 +274,14 @@
             <p class="settings-hint" id="settings-access-status" role="status"></p>
           </form>
           <button class="btn settings-access-logout" id="settings-access-logout" type="button" hidden>Sign out</button>
+          <h2 class="settings-section-heading">Diagnostics</h2>
+          <p class="settings-hint">Copy diagnostics collects the web client version with its git commit, the Node.js version, backend states, and on-or-off setting states. It contains no password, token, user name, path, or session content. Paste the text into a bug report.</p>
+          <div class="settings-access-buttons">
+            <button class="btn allow" id="settings-diagnostics-copy" type="button">Copy diagnostics</button>
+          </div>
+          <label class="settings-label" for="settings-diagnostics-text">Diagnostics text</label>
+          <textarea class="settings-input settings-source-roots" id="settings-diagnostics-text" rows="7" spellcheck="false" readonly placeholder="Select Copy diagnostics"></textarea>
+          <p class="settings-hint" id="settings-diagnostics-status" role="status"></p>
           <form id="settings-source-roots-form">
             <h2 class="settings-section-heading">Source viewer directories</h2>
             <p class="settings-hint" id="settings-source-roots-help">Enter one absolute directory path per line. Leave empty to remove all approved directories. An approved directory includes all its subdirectories. By default, only Git-tracked files can be viewed.</p>

@@ -18,6 +18,15 @@ async function boot() {
   } catch {
     /* ignore */
   }
+  try {
+    const web = await api("/web/version")
+    if (web.version) {
+      const label = $("#version")
+      label.textContent = label.textContent ? `${label.textContent} · web ${web.version}` : `web ${web.version}`
+    }
+  } catch {
+    /* ignore */
+  }
   loadBackends()
   await loadActive()
   await loadModels()

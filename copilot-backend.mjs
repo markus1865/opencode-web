@@ -5,6 +5,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import readline from "node:readline"
+import { webStateFile } from "./settings.mjs"
 
 export const COPILOT_PREFIX = "cop_"
 export const COPILOT_PROVIDER = "copilot-cli"
@@ -44,16 +45,10 @@ function httpError(status, message) {
   return error
 }
 
-function stateHome() {
-  const dir = process.env.XDG_STATE_HOME
-  if (dir && path.isAbsolute(dir)) return dir
-  return path.join(os.homedir(), ".local", "state")
-}
-
 export const defaultCopilotSessionDir = () =>
   path.join(process.env.COPILOT_HOME || path.join(os.homedir(), ".copilot"), "session-state")
 
-export const defaultCopilotStateFile = () => path.join(stateHome(), "opencode-web", "copilot.json")
+export const defaultCopilotStateFile = () => webStateFile("copilot.json")
 
 function contentText(items) {
   const out = []

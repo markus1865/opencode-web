@@ -2,12 +2,21 @@
 
 <!-- What changed and why? -->
 
-## Tests
+## Tested on
+
+<!-- Which backend (OpenCode, Copilot CLI, or both), browser, and Node.js version? -->
+
+## Checklist
+
+Answer each item with yes, no, or a short reason.
 
 1. `npm test` passes.
 2. I added or updated tests for the new behavior.
-3. I updated the documentation when needed.
+3. Each new setting has one named store: browser `localStorage`, or one owner-only server file built through `settings.mjs`.
+4. No password, token, user name, path, or session content can enter logs, errors, or diagnostics text.
+5. I updated `docs/guide.md` in the same pull request, or no user-visible behavior changed.
+6. Internal document links still pass `node scripts/check-links.mjs`, or no document changed.
 
-## Notes
+## Known gaps
 
-<!-- Anything the reviewer should know? -->
+<!-- Anything left undone or untested, so it is not lost? -->

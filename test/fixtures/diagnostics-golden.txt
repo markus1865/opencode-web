@@ -1,0 +1,12 @@
+opencode-web: 1.2.3+abc1234
+node: v22.0.0
+platform: linux x64
+time: 2026-01-02T03:04:05.000Z
+opencode backend: available
+copilot cli: available
+copilot connected: yes
+browser login: required
+browser password: set
+setup pending: no
+source viewer: on (2 directories, paths omitted)
+browser: TestBrowser/1.0
