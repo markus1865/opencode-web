@@ -244,7 +244,7 @@
         </div>
         <div id="settings-page-access" hidden>
           <form id="settings-access-form">
-            <p class="settings-hint" id="settings-access-setup" hidden>Enter your one-time setup code and choose a new password. If you skip setup, browser login stays on.</p>
+            <p class="settings-hint" id="settings-access-setup" hidden>Enter your one-time setup code. Choose a new password and repeat it. If you skip setup, browser login stays on.</p>
             <div class="settings-row">
               <label class="settings-label" for="settings-access-enabled">Require browser login</label>
               <input class="settings-check" id="settings-access-enabled" type="checkbox" checked />
@@ -262,6 +262,10 @@
             <div class="settings-row">
               <label class="settings-label" id="settings-access-new-label" for="settings-access-new">New password (optional)</label>
               <input class="settings-input" id="settings-access-new" autocomplete="new-password" type="password" />
+            </div>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-access-confirm">Repeat new password</label>
+              <input class="settings-input" id="settings-access-confirm" autocomplete="new-password" type="password" />
             </div>
             <button class="btn allow" id="settings-access-save" type="submit" disabled>Save access settings</button>
             <p class="settings-hint" id="settings-access-status" role="status"></p>

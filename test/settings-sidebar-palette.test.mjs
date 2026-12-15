@@ -271,13 +271,35 @@ test("first use opens Access settings and saves the owner's choice without keepi
   app.node("#settings-access-username").value = "owner"
   app.node("#settings-access-current").value = "current-test-password"
   app.node("#settings-access-new").value = "New!"
+  app.node("#settings-access-confirm").value = "New!"
   await app.context.saveAccessSettings({ preventDefault() {} })
   const request = app.requests.find(({ request }) => request?.method === "PUT")
   assert.deepEqual(JSON.parse(request.request.body), {
-    enabled: false, username: "owner", currentPassword: "current-test-password", newPassword: "New!",
+    enabled: false, username: "owner", currentPassword: "current-test-password", newPassword: "New!", confirmPassword: "New!",
   })
   assert.equal(app.node("#settings-access-current").value, "")
   assert.equal(app.node("#settings-access-new").value, "")
+  assert.equal(app.node("#settings-access-confirm").value, "")
+  assert.equal(app.reloads.length, 1)
+})
+
+test("access settings block a new password when the repeat value differs", async () => {
+  const app = settingsHarness()
+  app.context.showAccessSettings({ enabled: true, username: "owner", setupPending: false })
+  app.node("#settings-access-current").value = "current-test-password"
+  app.node("#settings-access-new").value = "New!"
+  app.node("#settings-access-confirm").value = "Other!"
+  await app.context.saveAccessSettings({ preventDefault() {} })
+  assert.equal(app.requests.length, 0)
+  assert.match(app.node("#settings-access-status").textContent, /must match the new password/)
+  assert.equal(app.node("#settings-access-new").value, "New!")
+  assert.equal(app.node("#settings-access-confirm").value, "Other!")
+  assert.equal(app.reloads.length, 0)
+  app.node("#settings-access-confirm").value = "New!"
+  await app.context.saveAccessSettings({ preventDefault() {} })
+  assert.equal(app.requests.length, 1)
+  assert.equal(JSON.parse(app.requests[0].request.body).confirmPassword, "New!")
+  assert.equal(app.node("#settings-access-confirm").value, "")
   assert.equal(app.reloads.length, 1)
 })
 

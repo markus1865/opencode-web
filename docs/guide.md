@@ -11,14 +11,17 @@
    node opencodeweb-server.mjs
    ```
 
-2. Open `http://127.0.0.1:5173` in a browser. On first use, sign in as
+2. On start, the server prints a first-use hint with the setup file path
+   until setup is complete. The hint does not print the code itself.
+   Open `http://127.0.0.1:5173` in a browser. On first use, sign in as
    `opencode-web` with the code from the owner-only file
    `~/.config/opencode-web/web-setup-code`. In first-use settings, enter that
    code again, choose a user name and a new password, and choose whether to
    require browser login. The code is invalidated and removed on save.
 3. Use **Settings → Access** to change the login mode, user name, or password.
-   Enter your current password to save, even when login is off. Leave the new
-   password field empty to keep it. A new password may be any non-empty single
+   Enter your current password to save, even when login is off. Enter a new
+   password twice. Both entries must match. Leave the new password field empty
+   to keep it. A new password may be any non-empty single
    line of UTF-8 text up to 4096 bytes; no character classes are required.
    Choose a long, unique password. Changes apply immediately and close existing
    web connections. Reload and sign in again if required.

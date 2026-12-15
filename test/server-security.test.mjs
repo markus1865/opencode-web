@@ -59,6 +59,23 @@ function tempDir() {
 const webToken = "test-web-password"
 const authorization = `Basic ${Buffer.from(`opencode-web:${webToken}`).toString("base64")}`
 
+const basicAuth = (user, password) => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`
+
+function putAccess(base, body, auth) {
+  return fetch(`${base}/web/access`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", origin: base, authorization: auth },
+    body: JSON.stringify(body),
+  })
+}
+
+function seedWebAccess() {
+  const dir = tempDir()
+  const access = openWebAccess(dir)
+  const setupFile = path.join(dir, "web-setup-code")
+  return { dir, access, setupFile, setupCode: fs.readFileSync(setupFile, "utf8") }
+}
+
 test("enrolls and changes browser access without letting an unauthenticated user take ownership", async () => {
   const dir = tempDir()
   const basic = (user, password) => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`
@@ -79,6 +96,8 @@ test("enrolls and changes browser access without letting an unauthenticated user
       assert.deepEqual(await state.json(), { enabled: true, username: "opencode-web", setupPending: true })
       assert.equal((await put(base, disabled, initialAuth, "http://other.example")).status, 403)
       assert.equal((await put(base, { ...disabled, newPassword: first }, initialAuth)).status, 400)
+      assert.equal((await put(base, { ...disabled, confirmPassword: "Different!" }, initialAuth)).status, 400)
+      assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true })
       assert.equal((await put(base, disabled, initialAuth)).status, 200)
       assert.equal(fs.existsSync(setupFile), false)
       assert.equal((await fetch(base)).status, 200)
@@ -98,6 +117,47 @@ test("enrolls and changes browser access without letting an unauthenticated user
     assert.match(stored.hash, /^[0-9a-f]{64}$/)
     assert.match(stored.salt, /^[0-9a-f]{32}$/)
     assert.deepEqual(openWebAccess(dir).settings(), { enabled: true, username: "new-user", setupPending: false })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("changes the password when the repeated entry matches", async () => {
+  const { dir, access, setupFile, setupCode } = seedWebAccess()
+  try {
+    await withWeb({ webAccess: access }, async (base) => {
+      const response = await putAccess(base, {
+        enabled: true,
+        username: "owner",
+        currentPassword: setupCode,
+        newPassword: "New! Owner",
+        confirmPassword: "New! Owner",
+      }, basicAuth("opencode-web", setupCode))
+      assert.equal(response.status, 200)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", setupCode) } })).status, 401)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("owner", "New! Owner") } })).status, 200)
+    })
+    assert.equal(fs.existsSync(setupFile), false)
+    assert.deepEqual(openWebAccess(dir).settings(), { enabled: true, username: "owner", setupPending: false })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("refuses a new password when the repeated entry differs", async () => {
+  const { dir, access, setupFile, setupCode } = seedWebAccess()
+  try {
+    await withWeb({ webAccess: access }, async (base) => {
+      const response = await putAccess(base, {
+        enabled: true,
+        username: "owner",
+        currentPassword: setupCode,
+        newPassword: "New! Owner",
+        confirmPassword: "New! Typo",
+      }, basicAuth("opencode-web", setupCode))
+      assert.equal(response.status, 400)
+      assert.match(await response.text(), /must match the new password/)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", setupCode) } })).status, 200)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", "New! Owner") } })).status, 401)
+    })
+    assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true })
+    assert.equal(fs.existsSync(setupFile), true)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

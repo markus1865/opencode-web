@@ -978,6 +978,13 @@ export function createServer({
   return server
 }
 
+function printFirstUseHint(origin, setupFile, setupPending) {
+  if (!setupPending) return
+  console.log(`First use: open ${origin} and sign in as opencode-web with the one-time setup code in ${setupFile}.`)
+  console.log(`Run cat ${setupFile} to read the code.`)
+  console.log("Enter the code again in Settings > Access. Choose a user name and a new password there.")
+}
+
 export function start() {
   const host = process.env.OPENCODE_WEB_HOST || "127.0.0.1"
   if (!["127.0.0.1", "::1", "localhost"].includes(host)) throw new Error("OPENCODE_WEB_HOST must be a loopback address")
@@ -1012,6 +1019,7 @@ export function start() {
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
     console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
     if (sourcePort) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
+    printFirstUseHint(localOrigin(host, port), path.join(settingsDir, "web-setup-code"), webAccess.settings().setupPending)
   })
   if (sourceServer) {
     sourceServer.once("error", (error) => {

@@ -69,6 +69,7 @@ function showAccessSettings(settings) {
   $("#settings-access-current-label").textContent = settings.setupPending ? "One-time setup code" : "Current password"
   $("#settings-access-new-label").textContent = settings.setupPending ? "New password" : "New password (optional)"
   $("#settings-access-new").required = settings.setupPending
+  $("#settings-access-confirm").required = settings.setupPending
   $("#settings-access-status").textContent = ""
   $("#settings-access-save").disabled = false
 }
@@ -161,19 +162,38 @@ async function offerWebAccessSetup() {
   } catch { /* Older servers and test fixtures can omit this endpoint. */ }
 }
 
+const ACCESS_PASSWORD_MISMATCH = "The repeated password must match the new password."
+
+function updateAccessPasswordHint() {
+  const confirm = $("#settings-access-confirm")
+  const status = $("#settings-access-status")
+  if (confirm.value && confirm.value !== $("#settings-access-new").value) {
+    status.textContent = ACCESS_PASSWORD_MISMATCH
+  } else if (status.textContent === ACCESS_PASSWORD_MISMATCH) {
+    status.textContent = ""
+  }
+}
+
 async function saveAccessSettings(event) {
   event.preventDefault()
   const button = $("#settings-access-save")
   if (button.disabled) return
   const current = $("#settings-access-current")
   const next = $("#settings-access-new")
+  const confirm = $("#settings-access-confirm")
+  if (next.value !== confirm.value) {
+    $("#settings-access-status").textContent = ACCESS_PASSWORD_MISMATCH
+    confirm.focus()
+    return
+  }
   const body = JSON.stringify({
     enabled: $("#settings-access-enabled").checked,
     username: $("#settings-access-username").value,
     currentPassword: current.value,
     newPassword: next.value,
+    confirmPassword: confirm.value,
   })
-  current.value = next.value = ""
+  current.value = next.value = confirm.value = ""
   button.disabled = true
   try {
     await api("/web/access", { method: "PUT", body })
@@ -209,7 +229,7 @@ function closeSettings() {
   settingsLoadId++
   accessLoadId++
   sourceRootsLoadId++
-  $("#settings-access-current").value = $("#settings-access-new").value = ""
+  $("#settings-access-current").value = $("#settings-access-new").value = $("#settings-access-confirm").value = ""
   $("#settings-source-roots-password").value = ""
   const wrap = $("#settings-wrap")
   const hadFocus = wrap.contains(document.activeElement)
@@ -353,6 +373,8 @@ for (const page of SETTINGS_PAGES) {
   })
 }
 $("#settings-access-form").addEventListener("submit", saveAccessSettings)
+$("#settings-access-new").addEventListener("input", updateAccessPasswordHint)
+$("#settings-access-confirm").addEventListener("input", updateAccessPasswordHint)
 $("#settings-source-roots-form").addEventListener("submit", saveSourceRoots)
 $("#settings-copilot-allow").addEventListener("change", (event) => {
   $("#settings-copilot-allow-hint").textContent = COPILOT_PERMISSION_DETAILS[event.target.value] || ""

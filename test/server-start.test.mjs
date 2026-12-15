@@ -7,6 +7,7 @@ import path from "node:path"
 import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { createServer } from "../opencodeweb-server.mjs"
+import { openWebAccess } from "../web-access.mjs"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const serverPath = path.join(root, "opencodeweb-server.mjs")
@@ -51,6 +52,35 @@ function runServer(env) {
   })
 }
 
+function startServer(home, port) {
+  const child = spawn(process.execPath, [serverPath], {
+    env: { ...process.env, HOME: home, OPENCODE_WEB_COPILOT: "off", OPENCODE_WEB_PORT: String(port) },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  let stdout = ""
+  child.stdout.on("data", (chunk) => {
+    stdout += chunk
+  })
+  const exited = new Promise((resolve) => child.once("exit", resolve))
+  return { child, exited, stdout: () => stdout }
+}
+
+async function waitForOutput(server, text) {
+  const deadline = Date.now() + 5000
+  while (!server.stdout().includes(text)) {
+    if (Date.now() > deadline) throw new Error(`Server did not print ${text}: ${server.stdout()}`)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
+async function freePort() {
+  const probe = http.createServer()
+  await listen(probe)
+  const port = probe.address().port
+  await close(probe)
+  return port
+}
+
 test("reports a port that another program uses", async () => {
   const blocker = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html" })
@@ -88,6 +118,44 @@ test("reports an opencode web server that is already running", async () => {
     assert.match(result.stdout, new RegExp(`opencode web is already running at http://127\\.0\\.0\\.1:${port}`))
   } finally {
     await close(running)
+  }
+})
+
+test("prints a first-use hint without the setup code on start", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-first-use-"))
+  const port = await freePort()
+  const server = startServer(home, port)
+  try {
+    await waitForOutput(server, "Choose a user name and a new password there.")
+    const stdout = server.stdout()
+    const setupFile = path.join(home, ".config", "opencode-web", "web-setup-code")
+    const code = fs.readFileSync(setupFile, "utf8")
+    assert.match(stdout, new RegExp(`First use: open http://127\\.0\\.0\\.1:${port} and sign in as opencode-web with the one-time setup code in ${setupFile}\\.`))
+    assert.match(stdout, new RegExp(`Run cat ${setupFile} to read the code\\.`))
+    assert.match(stdout, /Enter the code again in Settings > Access\./)
+    assert.doesNotMatch(stdout, new RegExp(code))
+  } finally {
+    server.child.kill("SIGKILL")
+    await server.exited
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("prints no first-use hint after setup is complete", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-set-up-"))
+  const settingsDir = path.join(home, ".config", "opencode-web")
+  const access = openWebAccess(settingsDir)
+  const code = fs.readFileSync(path.join(settingsDir, "web-setup-code"), "utf8")
+  await access.update({ enabled: true, username: "owner", currentPassword: code, newPassword: "Owner!" })
+  const server = startServer(home, await freePort())
+  try {
+    await waitForOutput(server, "copilot cli backend off")
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    assert.doesNotMatch(server.stdout(), /First use:/)
+  } finally {
+    server.child.kill("SIGKILL")
+    await server.exited
+    fs.rmSync(home, { recursive: true, force: true })
   }
 })
 

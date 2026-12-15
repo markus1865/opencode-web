@@ -106,9 +106,10 @@ export function openWebAccess(directory) {
       if (!await check(body?.currentPassword, snapshot)) {
         throw Object.assign(new Error("Current password or setup code is incorrect"), { status: 403 })
       }
-      const { enabled, username, newPassword } = body
+      const { enabled, username, newPassword, confirmPassword } = body
       let next
       try {
+        if (confirmPassword !== undefined && confirmPassword !== newPassword) throw new Error("The repeated password must match the new password")
         if (snapshot.setupPending && (!newPassword || newPassword === body.currentPassword)) throw new Error("Choose a new password different from the setup code")
         next = { ...identity({ enabled, username }), setupPending: false, salt: snapshot.salt, hash: snapshot.hash }
         if (newPassword !== "") validateWebPassword(newPassword)
