@@ -236,7 +236,7 @@ test("pickers focus the first option if the current choice is absent and close c
   assert.equal(app.document.activeElement, app.$("#model-search"))
 })
 
-test("picker shortcuts are discoverable in help, pill titles, and the README", () => {
+test("picker shortcuts are discoverable in help, pill titles, and the user guide", () => {
   const app = composeApp(publicDir)
   const html = composeIndex(publicDir)
   assert.match(app, /combo: "Alt A", action: "Open the agent picker"/)
@@ -250,7 +250,7 @@ test("picker shortcuts are discoverable in help, pill titles, and the README", (
   assert.match(html, /id="away-mode-pill"[^>]*title="Away mode \(Alt\+Y\)"/)
   assert.match(html, /id="effort-pill"[^>]*title="Select reasoning effort \(Alt\+E\)"/)
   assert.doesNotMatch(app + html, /Cycle the (agent|effort)|Alt\+A cycles/)
-  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8")
-  assert.match(readme, /Alt\+A.*Alt\+E/)
-  assert.match(readme, /shortcuts open the picker without changing the current choice/)
+  const guide = fs.readFileSync(new URL("../docs/guide.md", import.meta.url), "utf8")
+  assert.match(guide, /Alt\+A.*Alt\+E/)
+  assert.match(guide, /shortcuts open the picker without changing the current choice/)
 })

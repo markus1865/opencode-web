@@ -9,7 +9,7 @@ import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
 import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
-import { createSourceServer, localRequest } from "./source-viewer.mjs"
+import { createSourceServer, localRequest, readPrivateCredential } from "./source-viewer.mjs"
 import { openWebAccess } from "./web-access.mjs"
 import { openSourceRoots } from "./source-roots.mjs"
 
@@ -299,13 +299,21 @@ async function handlePins(req, res, pinsFile) {
   }
 }
 
-function serveStatic(req, res, publicDir) {
+function allowAppHomeFrame(req, res, url, frameAncestor) {
+  if (req.method !== "GET" || url.pathname !== "/") return
+  res.removeHeader("x-frame-options")
+  res.setHeader("content-security-policy", `frame-ancestors ${frameAncestor}`)
+}
+
+function serveStatic(req, res, publicDir, frameAncestor) {
   const url = new URL(req.url, "http://localhost")
   let name = decodeURIComponent(url.pathname)
   if (name === "/") name = "/index.html"
   if (name === "/index.html") {
     try {
-      return send(res, 200, composeIndex(publicDir), MIME[".html"])
+      const html = composeIndex(publicDir)
+      if (frameAncestor) allowAppHomeFrame(req, res, url, frameAncestor)
+      return send(res, 200, html, MIME[".html"])
     } catch (error) {
       return send(res, 500, error.message)
     }
@@ -785,16 +793,20 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
   return true
 }
 
-async function authorizeWebRequest(req, res, url, allows) {
+async function authorizeWebRequest(req, res, url, allows, frameAncestor) {
   if (!localRequest(req)) return send(res, 403, "Local access only")
   const site = req.headers["sec-fetch-site"]
-  // Let the Control Room and other sites link to the app home, not its data.
+  // Let other origins link to the app home, not its data.
   const openHome = req.method === "GET" && url.pathname === "/" && req.headers["sec-fetch-mode"] === "navigate"
   if ((req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) ||
       (site && site !== "none" && site !== "same-origin" && !openHome)) {
     return send(res, 403, "Cross-origin request rejected")
   }
   if (await allows(req.headers.authorization || "")) return true
+  // The frame needs its own login challenge when the browser separates credentials.
+  if (frameAncestor && openHome && site === "same-site" && req.headers["sec-fetch-dest"] === "iframe") {
+    allowAppHomeFrame(req, res, url, frameAncestor)
+  }
   res.setHeader("www-authenticate", 'Basic realm="OpenCode Web", charset="UTF-8"')
   send(res, 401, "OpenCode Web login required")
 }
@@ -841,7 +853,7 @@ async function handleRequest(req, res, context) {
   try { url = new URL(req.url, "http://localhost") }
   catch { return send(res, 400, "Invalid request target") }
   if (url.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { ok: true })
-  if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb)) return
+  if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb, context.frameAncestor)) return
   if (res.destroyed) return
   if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
   if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings)
@@ -878,17 +890,27 @@ async function handleRequest(req, res, context) {
   }
   route()
   function route() {
-    dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots })
+    dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots,
+      frameAncestor: context.frameAncestor })
   }
 }
 
-function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots }) {
+function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots, frameAncestor }) {
   const url = new URL(req.url, "http://localhost")
   if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
   if (url.pathname === "/web/pins") return handlePins(req, res, pinsFile)
   if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir, sourceRoots)
   if (url.pathname.startsWith("/api/")) return proxy(req, res, upstream, auth)
-  return serveStatic(req, res, publicDir)
+  return serveStatic(req, res, publicDir, frameAncestor)
+}
+
+function readFrameAncestor(settingsDir) {
+  try {
+    return readPrivateCredential(path.join(settingsDir, "frame-ancestor"), 128).trim()
+  } catch (error) {
+    if (error.code === "ENOENT") return null
+    throw error
+  }
 }
 
 export function createServer({
@@ -898,6 +920,7 @@ export function createServer({
   password = readPassword(),
   webToken,
   webAccess,
+  frameAncestor = null,
   pickDirectory = pickNativeDirectory,
   pinsFile = defaultPinsFile(),
   copilot = null,
@@ -906,6 +929,13 @@ export function createServer({
   expectedRealRoots,
   sourceRootSettings = null,
 } = {}) {
+  if (frameAncestor !== null) {
+    const url = URL.parse(frameAncestor)
+    if (!url?.port || url.protocol !== "http:" || url.origin !== frameAncestor ||
+        !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
+      throw new Error("frame-ancestor must be one HTTP loopback origin with an explicit non-default port")
+    }
+  }
   const upstream = new URL(upstreamUrl)
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
@@ -936,7 +966,7 @@ export function createServer({
       activeResponses.add(res)
       res.once("close", () => activeResponses.delete(res))
     }
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, frameAncestor, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
       if (!res.headersSent) send(res, 500, "OpenCode Web request failed")
       else res.destroy()
     })
@@ -956,6 +986,7 @@ export function start() {
   const password = readPassword()
   const settingsDir = path.join(os.homedir(), ".config", "opencode-web")
   const webAccess = openWebAccess(settingsDir)
+  const frameAncestor = readFrameAncestor(settingsDir)
   const copilot = createCopilotBackend()
   const defaults = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
   const sourceRootSettings = openSourceRoots(settingsDir, defaults)
@@ -969,7 +1000,7 @@ export function start() {
     roots, expectedRealRoots, publicDir: defaultPublicDir, allows: webAccess.allows,
     allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1",
   }) : null
-  const server = createServer({ upstreamUrl, password, webAccess, copilot, sourceViewerPort: sourcePort, sourceRoots: roots, expectedRealRoots, sourceRootSettings })
+  const server = createServer({ upstreamUrl, password, webAccess, frameAncestor, copilot, sourceViewerPort: sourcePort, sourceRoots: roots, expectedRealRoots, sourceRootSettings })
   const handleListenError = (error) => {
     sourceServer?.close()
     reportListenError(error, host, port)

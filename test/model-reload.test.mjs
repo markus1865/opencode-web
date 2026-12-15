@@ -283,9 +283,9 @@ test("the prompt menu lists /models, /reload and /connect and runs them", () => 
   assert.deepEqual(app.calls, ["models", "models", "reload", "connect:openai"])
 })
 
-test("the README explains the live model refresh and /reload", () => {
-  const readme = fs.readFileSync(new URL("../README.md", import.meta.url), "utf8")
-  assert.match(readme, /`\/models`/)
-  assert.match(readme, /`\/reload`/)
-  assert.match(readme, /list refreshes when the server reports a model or config change/)
+test("the user guide explains the live model refresh and /reload", () => {
+  const guide = fs.readFileSync(new URL("../docs/guide.md", import.meta.url), "utf8")
+  assert.match(guide, /`\/models`/)
+  assert.match(guide, /`\/reload`/)
+  assert.match(guide, /list refreshes when the server reports a model or config change/)
 })

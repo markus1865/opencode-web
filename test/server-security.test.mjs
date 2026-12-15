@@ -35,16 +35,16 @@ async function withWeb(options, run) {
   }
 }
 
-function rawGet(port, pathname) {
+function rawGet(port, pathname, headers) {
   return new Promise((resolve, reject) => {
     const request = http.request(
-      { host: "127.0.0.1", port, path: pathname, method: "GET" },
+      { host: "127.0.0.1", port, path: pathname, method: "GET", headers },
       (response) => {
         let body = ""
         response.on("data", (chunk) => {
           body += chunk
         })
-        response.on("end", () => resolve({ status: response.statusCode, body }))
+        response.on("end", () => resolve({ status: response.statusCode, headers: response.headers, body }))
       },
     )
     request.on("error", reject)
@@ -116,7 +116,46 @@ test("requires browser authentication for every route except the minimal health 
     const response = await fetch(base, { headers: { authorization } })
     assert.equal(response.status, 200)
     assert.equal(response.headers.get("cache-control"), "no-store")
+    assert.equal(response.headers.get("x-frame-options"), "DENY")
   })
+})
+
+test("an allowed frame ancestor can embed the app home and its login challenge", async () => {
+  const frameAncestor = "http://127.0.0.1:8080"
+  const headers = { authorization, "sec-fetch-site": "same-site", "sec-fetch-mode": "navigate" }
+  await withWeb({ webToken, frameAncestor }, async (base) => {
+    const app = await rawGet(new URL(base).port, "/", headers)
+    assert.equal(app.status, 200)
+    assert.equal(app.headers["content-security-policy"], `frame-ancestors ${frameAncestor}`)
+    assert.equal(app.headers["x-frame-options"], undefined)
+
+    const login = await fetch(base)
+    assert.equal(login.status, 401)
+    assert.equal(login.headers.get("x-frame-options"), "DENY")
+
+    const framedLogin = await rawGet(new URL(base).port, "/", {
+      "sec-fetch-site": "same-site", "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe",
+    })
+    assert.equal(framedLogin.status, 401)
+    assert.equal(framedLogin.headers["content-security-policy"], app.headers["content-security-policy"])
+    assert.match(framedLogin.headers["www-authenticate"], /^Basic /)
+
+    const index = await fetch(`${base}/index.html`, { headers: { authorization } })
+    assert.equal(index.status, 200)
+    assert.equal(index.headers.get("x-frame-options"), "DENY")
+
+    const api = await fetch(`${base}/api/session`, { headers: { authorization, origin: frameAncestor } })
+    assert.equal(api.status, 403)
+    assert.equal(api.headers.get("x-frame-options"), "DENY")
+  })
+})
+
+test("rejects unsafe frame ancestor configuration", () => {
+  for (const frameAncestor of ["", "*", "http://other.example:8080", "http://localhost",
+    "http://localhost:8080/", "http://user@localhost:8080", "http://localhost:8080; script-src *",
+    "http://localhost:8080 http://localhost:9090"]) {
+    assert.throws(() => createServer({ password: "", frameAncestor }), /one HTTP loopback origin/)
+  }
 })
 
 test("migrates a legacy password to a hash without changing login", async () => {

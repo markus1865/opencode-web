@@ -24,7 +24,7 @@ function harness(api = async () => ({ data: [] })) {
     return nodes.get(selector)
   }
   const state = {
-    sessions: [{ id: "session-a", agent: "MyAgent", location: { directory: "/project/logVault" } }],
+    sessions: [{ id: "session-a", agent: "MyAgent", location: { directory: "/project/a" } }],
     currentId: "session-a", recentDirs: ["/recent"], messages: [],
     agents: [], agentDirectory: null, agentLoadToken: 0,
   }
@@ -51,7 +51,7 @@ test("agent discovery queries the session directory and preserves IDs, names and
   await app.run("loadAgents()")
   const url = new URL(calls[0], "http://localhost")
   assert.equal(url.pathname, "/api/agent")
-  assert.equal(url.searchParams.get("location[directory]"), "/project/logVault")
+  assert.equal(url.searchParams.get("location[directory]"), "/project/a")
   assert.deepEqual(plain(app.state.agents), list.slice(0, 3))
   assert.equal(app.$("#agent-pill").textContent, "MyAgent")
 })
@@ -71,7 +71,7 @@ test("directory changes clear stale agents and older discovery responses cannot 
   const pending = []
   const app = harness(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
   app.state.agents = [myAgent]
-  app.state.agentDirectory = "/project/logVault"
+  app.state.agentDirectory = "/project/a"
   const first = app.run("loadAgents()")
   app.state.sessions[0].location.directory = "/project/b"
   const second = app.run("loadAgents()")
@@ -159,7 +159,7 @@ test("asynchronous picker refresh preserves the user's focused agent and uses a 
   app.$("#agent-pill").focus = function () { document.activeElement = this }
   const other = { id: "team/reviewer", name: "Team Reviewer", mode: "all" }
   app.state.agents = [myAgent, other]
-  app.state.agentDirectory = "/project/logVault"
+  app.state.agentDirectory = "/project/a"
   app.run("openAgentMenu()")
   assert.equal(document.activeElement.dataset.agent, "MyAgent")
   buttons[1].focus()
@@ -183,7 +183,7 @@ test("agent.updated always queries the active directory, not another event's loc
   const app = harness(async (url) => { calls.push(url); return { data: [myAgent] } })
   app.run("handleEvent({ type: 'agent.updated', location: { directory: '/other' }, data: {} })")
   await new Promise((resolve) => setImmediate(resolve))
-  assert.equal(new URL(calls[0], "http://localhost").searchParams.get("location[directory]"), "/project/logVault")
+  assert.equal(new URL(calls[0], "http://localhost").searchParams.get("location[directory]"), "/project/a")
 })
 
 test("external session moves refresh directory-local agents without changing the selected agent", async () => {
@@ -204,7 +204,7 @@ test("agent.updated removes agents from an open picker when they become subagent
     { ...myAgent, mode: "subagent" }, { id: "hidden", mode: "all", hidden: true },
   ] }))
   app.state.agents = [myAgent]
-  app.state.agentDirectory = "/project/logVault"
+  app.state.agentDirectory = "/project/a"
   app.$("#agent-menu").hidden = false
   app.run("renderAgentMenu()")
   assert.match(app.$("#agent-menu").innerHTML, /MyAgent/)
