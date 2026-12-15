@@ -73,13 +73,25 @@ error and exits. Set `OPENCODE_WEB_PORT` to use a free port.
 ## Local source viewer
 
 The source viewer opens working-tree files with line numbers. It is disabled
-until you explicitly approve workspace directories when starting the server:
+until you explicitly approve directories in Settings or when starting the server:
 
 ```sh
 OPENCODE_WEB_SOURCE_ROOTS="$HOME/src/my-project:/localworkspaces/$USER/ws-dev" node opencodeweb-server.mjs
 ```
 
 Use the platform path separator (`:` on Linux) between absolute directories.
+Settings → Access → Source viewer directories lets you add or remove directories. Saving requires
+the current web password, even when login is off. Changes take effect after the
+web server restarts. The saved list is stored in the owner-only file
+`~/.config/opencode-web/source-roots.json` and takes precedence over
+`OPENCODE_WEB_SOURCE_ROOTS`; the environment variable supplies the initial list
+only when there is no saved list. Removing all directories disables the viewer.
+Approving a directory expands access to its files. Review each directory before
+you add it, especially if browser login is off.
+Saved directories whose targets change or become unavailable are disabled at
+startup; the list remains editable in Settings. Concurrent edits from another
+tab are rejected; reload the settings before saving again. To approve a changed
+target, remove the directory and save, then add it and save again.
 Only Linux is currently supported. The viewer reads Git-tracked UTF-8 files of
 at most 1 MiB. It shows local edits, not just committed content. It does not
 follow symlinks or serve `.git` internals. To also allow untracked files inside
@@ -103,8 +115,7 @@ The viewer follows the same login setting as the main app. When login is off,
 the viewer does not prompt, but its file restrictions still apply. These
 restrictions do not apply to other routes or to the OpenCode
 backend. The viewer binds to `127.0.0.1` on the server host; a remote
-browser needs a separate secure port forward for the viewer. Restart the web
-server after changing the approved roots.
+browser needs a separate secure port forward for the viewer.
 
 ## Copilot CLI backend
 

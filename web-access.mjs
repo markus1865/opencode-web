@@ -83,6 +83,10 @@ export function openWebAccess(directory) {
 
   return {
     settings: () => ({ enabled: state.enabled, username: state.username, setupPending: state.setupPending }),
+    async verifyPassword(password) {
+      const snapshot = state
+      return await check(password, snapshot) && state === snapshot
+    },
     async allows(authorization) {
       const snapshot = state
       if (!snapshot.enabled) return true

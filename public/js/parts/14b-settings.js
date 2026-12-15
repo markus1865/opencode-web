@@ -6,6 +6,9 @@ const SETTINGS_PAGES = ["general", "opencode", "copilot", "access"]
 let settingsLoadId = 0
 let settingsCopilotMode = null
 let accessLoadId = 0
+let sourceRootsLoadId = 0
+let sourceRootsSaving = false
+let sourceRootsRevision = null
 
 const settingsFields = [
   { selector: "#settings-workbar-height", name: "workbarHeight", label: "overall bar height", scale: 1 },
@@ -82,6 +85,70 @@ async function loadAccessSettings() {
   }
 }
 
+function showSourceRoots(result) {
+  if (!Array.isArray(result?.roots) || !result.roots.every((root) => typeof root === "string") ||
+      !Array.isArray(result.inactive) || !result.inactive.every((root) => typeof root === "string") || typeof result.revision !== "string") {
+    throw new Error("Invalid source directories from server")
+  }
+  sourceRootsRevision = result.revision
+  $("#settings-source-roots").value = result.roots.join("\n")
+}
+
+async function loadSourceRoots() {
+  if (sourceRootsSaving) return
+  const loadId = ++sourceRootsLoadId
+  $("#settings-source-roots").disabled = true
+  $("#settings-source-roots-save").disabled = true
+  $("#settings-source-roots-status").textContent = "Loading source directories…"
+  try {
+    const result = await api("/web/source-roots")
+    if (loadId !== sourceRootsLoadId) return
+    showSourceRoots(result)
+    $("#settings-source-roots").disabled = false
+    $("#settings-source-roots-save").disabled = false
+    $("#settings-source-roots-status").textContent = result.inactive.length
+      ? `Unavailable or changed; disabled until fixed: ${result.inactive.join(", ")}` : ""
+  } catch (error) {
+    if (loadId === sourceRootsLoadId) $("#settings-source-roots-status").textContent = `Cannot load source directories: ${error.message}`
+  }
+}
+
+async function saveSourceRoots(event) {
+  event.preventDefault()
+  const button = $("#settings-source-roots-save")
+  const field = $("#settings-source-roots")
+  const password = $("#settings-source-roots-password")
+  const status = $("#settings-source-roots-status")
+  if (button.disabled || sourceRootsSaving) return
+  if (!password.value) {
+    status.textContent = "Enter your current password."
+    password.focus()
+    return
+  }
+  const roots = field.value.split("\n").filter((root) => root !== "")
+  if (roots.some((root) => !root.startsWith("/"))) {
+    status.textContent = "Each directory must be an absolute path."
+    field.focus()
+    return
+  }
+  const body = JSON.stringify({ roots, revision: sourceRootsRevision, currentPassword: password.value })
+  password.value = ""
+  sourceRootsLoadId++
+  sourceRootsSaving = true
+  button.disabled = field.disabled = true
+  status.textContent = "Saving source directories…"
+  try {
+    const result = await api("/web/source-roots", { method: "PUT", body })
+    showSourceRoots(result)
+    status.textContent = "Saved. Restart the server to apply these directories."
+  } catch (error) {
+    status.textContent = `Cannot save source directories: ${error.message}`
+  } finally {
+    sourceRootsSaving = false
+    button.disabled = field.disabled = false
+  }
+}
+
 async function offerWebAccessSetup() {
   try {
     const settings = await api("/web/access")
@@ -89,6 +156,7 @@ async function offerWebAccessSetup() {
     openSettings()
     showSettingsPage("access")
     showAccessSettings(settings)
+    loadSourceRoots()
     $("#settings-access-enabled").focus()
   } catch { /* Older servers and test fixtures can omit this endpoint. */ }
 }
@@ -140,7 +208,9 @@ async function loadSettingsCopilotMode() {
 function closeSettings() {
   settingsLoadId++
   accessLoadId++
+  sourceRootsLoadId++
   $("#settings-access-current").value = $("#settings-access-new").value = ""
+  $("#settings-source-roots-password").value = ""
   const wrap = $("#settings-wrap")
   const hadFocus = wrap.contains(document.activeElement)
   wrap.hidden = true
@@ -276,10 +346,14 @@ $("#settings-wrap").addEventListener("wheel", handleSettingsWheel, { passive: fa
 for (const page of SETTINGS_PAGES) {
   $(`#settings-tab-${page}`).addEventListener("click", () => {
     showSettingsPage(page)
-    if (page === "access") loadAccessSettings()
+    if (page === "access") {
+      loadAccessSettings()
+      loadSourceRoots()
+    }
   })
 }
 $("#settings-access-form").addEventListener("submit", saveAccessSettings)
+$("#settings-source-roots-form").addEventListener("submit", saveSourceRoots)
 $("#settings-copilot-allow").addEventListener("change", (event) => {
   $("#settings-copilot-allow-hint").textContent = COPILOT_PERMISSION_DETAILS[event.target.value] || ""
 })

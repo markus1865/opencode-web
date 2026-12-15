@@ -11,6 +11,7 @@ import { composeApp, composeIndex } from "./compose.mjs"
 import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
 import { createSourceServer, localRequest } from "./source-viewer.mjs"
 import { openWebAccess } from "./web-access.mjs"
+import { openSourceRoots } from "./source-roots.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -816,6 +817,24 @@ async function handleAccessSettings(req, res, access, activeResponses) {
   return sendJson(res, 200, access.settings())
 }
 
+async function handleSourceRoots(req, res, access, sourceRoots) {
+  if (!access || !sourceRoots) return send(res, 404, "Source directory settings are unavailable")
+  if (req.method === "GET") return sendJson(res, 200, sourceRoots.settings())
+  if (req.method !== "PUT") return send(res, 405, "Method not allowed")
+  if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, "Same-origin request required")
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return send(res, 415, "Expected JSON")
+  let body
+  try { body = JSON.parse(await readBody(req, 65536)) }
+  catch (error) { return send(res, error.status || 400, error.status ? error.message : "Invalid JSON") }
+  if (!await access.verifyPassword(body?.currentPassword)) return send(res, 403, "Current password or setup code is incorrect")
+  try { sourceRoots.update(body?.roots, body?.revision) }
+  catch (error) {
+    if (!error.status) console.error("Could not save source directories:", error.code || error.name)
+    return send(res, error.status || 500, error.status ? error.message : "Could not save source directories")
+  }
+  return sendJson(res, 200, sourceRoots.settings())
+}
+
 async function handleRequest(req, res, context) {
   const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots, reportRoots } = context
   let url
@@ -825,6 +844,7 @@ async function handleRequest(req, res, context) {
   if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb)) return
   if (res.destroyed) return
   if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
+  if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings)
   if (url.pathname === "/open-local") {
     if (!isLoopback(req)) return send(res, 403, "Local access only")
     if (req.method !== "GET") return send(res, 405, "Method not allowed")
@@ -883,6 +903,8 @@ export function createServer({
   copilot = null,
   sourceViewerPort = null,
   sourceRoots = [],
+  expectedRealRoots,
+  sourceRootSettings = null,
 } = {}) {
   const upstream = new URL(upstreamUrl)
   const auth = password
@@ -894,9 +916,10 @@ export function createServer({
     return supplied.length === webAuthorization.length && timingSafeEqual(supplied, webAuthorization)
   }))
   const activeResponses = new Set()
-  const approvedSourceRoots = sourceRoots.flatMap((root) => {
+  const approvedSourceRoots = sourceRoots.flatMap((root, index) => {
     const input = path.resolve(root)
     const real = fs.realpathSync(input)
+    if (expectedRealRoots && real !== expectedRealRoots[index]) throw new Error("Source directory target changed during startup")
     return input === real ? [input] : [input, real]
   })
   const reportRoot = path.resolve(pagesDir)
@@ -913,7 +936,7 @@ export function createServer({
       activeResponses.add(res)
       res.once("close", () => activeResponses.delete(res))
     }
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRootSettings, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
       if (!res.headersSent) send(res, 500, "OpenCode Web request failed")
       else res.destroy()
     })
@@ -931,15 +954,22 @@ export function start() {
   const port = readPort(process.env.OPENCODE_WEB_PORT || 5173)
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
-  const webAccess = openWebAccess(path.join(os.homedir(), ".config", "opencode-web"))
+  const settingsDir = path.join(os.homedir(), ".config", "opencode-web")
+  const webAccess = openWebAccess(settingsDir)
   const copilot = createCopilotBackend()
-  const roots = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
+  const defaults = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
+  const sourceRootSettings = openSourceRoots(settingsDir, defaults)
+  const { inactive } = sourceRootSettings.settings()
+  if (inactive.length) console.error(`Source directories unavailable or changed; disabled until fixed: ${inactive.join(", ")}`)
+  const activeRoots = sourceRootSettings.activeRoots()
+  const roots = activeRoots.map((root) => root.input)
+  const expectedRealRoots = activeRoots.map((root) => root.real)
   const sourcePort = roots.length ? readPort(process.env.OPENCODE_WEB_SOURCE_PORT || 5174, "OPENCODE_WEB_SOURCE_PORT") : null
   const sourceServer = roots.length ? createSourceServer({
-    roots, publicDir: defaultPublicDir, allows: webAccess.allows,
+    roots, expectedRealRoots, publicDir: defaultPublicDir, allows: webAccess.allows,
     allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1",
   }) : null
-  const server = createServer({ upstreamUrl, password, webAccess, copilot, sourceViewerPort: sourcePort, sourceRoots: roots })
+  const server = createServer({ upstreamUrl, password, webAccess, copilot, sourceViewerPort: sourcePort, sourceRoots: roots, expectedRealRoots, sourceRootSettings })
   const handleListenError = (error) => {
     sourceServer?.close()
     reportListenError(error, host, port)

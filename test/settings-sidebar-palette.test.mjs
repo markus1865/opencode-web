@@ -228,6 +228,38 @@ function fillNumberFields(app, values = {}) {
   }
 }
 
+test("source directory settings load and save the complete list", async () => {
+  const app = settingsHarness({ api: async (route, request) => {
+    assert.equal(route, "/web/source-roots")
+    return request ? { roots: JSON.parse(request.body).roots, inactive: [], revision: "next" } : { roots: ["/first"], inactive: [], revision: "initial" }
+  } })
+  await app.run("loadSourceRoots()")
+  assert.equal(app.node("#settings-source-roots").value, "/first")
+  app.node("#settings-source-roots").value = "/first\n/data"
+  app.node("#settings-source-roots-password").value = "password"
+  await app.run("saveSourceRoots({ preventDefault() {} })")
+  assert.deepEqual(JSON.parse(app.requests[1].request.body), { roots: ["/first", "/data"], revision: "initial", currentPassword: "password" })
+  assert.equal(app.node("#settings-source-roots-password").value, "")
+  assert.match(app.node("#settings-source-roots-status").textContent, /Restart/)
+})
+
+test("source directory settings reject relative paths and show save errors", async () => {
+  const app = settingsHarness({ api: async (route, request) => {
+    if (request) throw new Error("save failed")
+    return { roots: [], inactive: [], revision: "initial" }
+  } })
+  await app.run("loadSourceRoots()")
+  app.node("#settings-source-roots").value = "relative"
+  app.node("#settings-source-roots-password").value = "password"
+  await app.run("saveSourceRoots({ preventDefault() {} })")
+  assert.match(app.node("#settings-source-roots-status").textContent, /absolute/)
+  assert.equal(app.requests.length, 1)
+  app.node("#settings-source-roots").value = "/data"
+  await app.run("saveSourceRoots({ preventDefault() {} })")
+  assert.match(app.node("#settings-source-roots-status").textContent, /save failed/)
+  assert.equal(app.node("#settings-source-roots-save").disabled, false)
+})
+
 test("first use opens Access settings and saves the owner's choice without keeping the password in the form", async () => {
   const app = settingsHarness({ api: async (route) => route === "/web/access"
     ? { enabled: true, username: "opencode-web", setupPending: true }

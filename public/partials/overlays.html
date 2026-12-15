@@ -266,6 +266,19 @@
             <button class="btn allow" id="settings-access-save" type="submit" disabled>Save access settings</button>
             <p class="settings-hint" id="settings-access-status" role="status"></p>
           </form>
+          <form id="settings-source-roots-form">
+            <h2 class="settings-section-heading">Source viewer directories</h2>
+            <p class="settings-hint" id="settings-source-roots-help">Enter one absolute directory path per line. Leave empty to remove all approved directories. By default, only Git-tracked files can be viewed; server configuration can allow untracked files.</p>
+            <p class="settings-hint">Adding directories widens access to source files. If browser login is off, other users on this host can view approved source files. Changes take effect after the server restarts.</p>
+            <label class="settings-label" for="settings-source-roots">Approved directories</label>
+            <textarea class="settings-input settings-source-roots" id="settings-source-roots" rows="4" spellcheck="false" aria-describedby="settings-source-roots-help" disabled></textarea>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-source-roots-password">Current password</label>
+              <input class="settings-input" id="settings-source-roots-password" autocomplete="current-password" type="password" required />
+            </div>
+            <button class="btn allow" id="settings-source-roots-save" type="submit" disabled>Save directories</button>
+            <p class="settings-hint" id="settings-source-roots-status" role="status"></p>
+          </form>
         </div>
         <div class="settings-actions">
           <button class="btn" id="settings-cancel">cancel</button>

@@ -3143,6 +3143,21 @@ figure.img figcaption {
   border-color: var(--border-hover);
 }
 
+.settings-section-heading {
+  color: var(--text);
+  font-size: 12px;
+  margin: 18px 0 0;
+}
+
+.settings-source-roots {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  text-align: left;
+  resize: vertical;
+}
+
 .settings-check {
   width: 14px;
   height: 14px;

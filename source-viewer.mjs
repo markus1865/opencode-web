@@ -125,10 +125,11 @@ async function readSource(roots, requested, allowUntracked) {
   } finally { await handle.close() }
 }
 
-export function createSourceViewer({ roots = [], allows, allowUntracked = false, publicDir } = {}) {
-  const approved = roots.map((root) => {
+export function createSourceViewer({ roots = [], expectedRealRoots, allows, allowUntracked = false, publicDir } = {}) {
+  const approved = roots.map((root, index) => {
     if (!path.isAbsolute(root)) throw new Error("Source viewer roots must be absolute")
     const real = fs.realpathSync(root)
+    if (expectedRealRoots && real !== expectedRealRoots[index]) throw new Error("Source directory target changed during startup")
     if (real === path.parse(real).root) throw new Error("Source viewer root cannot be the filesystem root")
     if (!fs.statSync(real).isDirectory()) throw new Error("Source viewer root must be a directory")
     return { input: path.resolve(root), real }
