@@ -11,12 +11,6 @@
   <main>
     <h1>Local source viewer</h1>
     <p id="path"></p>
-    <form id="login" hidden>
-      <label for="token">Source viewer token</label>
-      <p>Read the token from <code>~/.config/opencode-web/source-viewer-token</code>.</p>
-      <input id="token" type="password" autocomplete="off" required>
-      <button type="submit">Unlock</button>
-    </form>
     <p id="message" role="status" aria-live="polite"></p>
     <pre id="source" tabindex="0"></pre>
   </main>

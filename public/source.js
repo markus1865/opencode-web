@@ -1,8 +1,6 @@
 const file = new URL(location.href).searchParams.get("path") || ""
 const pathLabel = document.querySelector("#path")
 const message = document.querySelector("#message")
-const login = document.querySelector("#login")
-const token = document.querySelector("#token")
 const source = document.querySelector("#source")
 pathLabel.textContent = file
 
@@ -29,37 +27,18 @@ function showSource(text) {
 async function load() {
   message.textContent = "Loading…"
   try {
-    const session = sessionStorage.getItem("sourceViewerSession") || ""
-    const response = await fetch(`/source/data?path=${encodeURIComponent(file)}`, {
-      headers: { authorization: `Bearer ${session}` },
-    })
+    const response = await fetch(`/source/data?path=${encodeURIComponent(file)}`)
     if (response.status === 401) {
-      login.hidden = false
-      message.textContent = "Unlock the viewer to read this file."
+      source.replaceChildren()
+      message.textContent = "Reload this page and sign in with your OpenCode Web user name and password."
       return
     }
     if (!response.ok) throw new Error(await response.text())
     const data = await response.json()
-    login.hidden = true
     message.textContent = ""
     showSource(data.text)
   } catch (error) { message.textContent = error.message }
 }
-
-login.addEventListener("submit", async (event) => {
-  event.preventDefault()
-  try {
-    const response = await fetch("/source/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: token.value }),
-    })
-    token.value = ""
-    if (!response.ok) throw new Error(await response.text())
-    sessionStorage.setItem("sourceViewerSession", (await response.json()).session)
-    await load()
-  } catch (error) { message.textContent = error.message }
-})
 
 window.addEventListener("hashchange", load)
 load()

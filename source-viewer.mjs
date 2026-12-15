@@ -1,15 +1,12 @@
-import crypto from "node:crypto"
 import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
-import os from "node:os"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { TextDecoder } from "node:util"
 
 const runFile = promisify(execFile)
 const MAX_SOURCE_BYTES = 1024 * 1024
-const TOKEN_FILE = path.join(os.homedir(), ".config", "opencode-web", "source-viewer-token")
 const MAX_SOURCE_LINES = 20000
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
@@ -25,31 +22,30 @@ function send(res, status, body, type = "text/plain; charset=utf-8", extra = {})
   res.end(body)
 }
 
-function tokenFile(file) {
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
-  const dir = fs.lstatSync(path.dirname(file))
-  if (!dir.isDirectory() || dir.isSymbolicLink() || dir.uid !== process.getuid() || (dir.mode & 0o077)) {
-    throw new Error("Source viewer token directory must be owned by the user and private")
-  }
-  try {
-    const fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600)
-    try { fs.writeFileSync(fd, crypto.randomBytes(32).toString("hex")) } finally { fs.closeSync(fd) }
-  } catch (error) {
-    if (error.code !== "EEXIST") throw error
-  }
+export function readPrivateCredential(file, maxBytes) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK)
   try {
     const stat = fs.fstatSync(fd)
-    if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size !== 64) {
-      throw new Error("Source viewer token must be an owner-only regular file")
+    if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077)) {
+      throw new Error("Credential must be an owner-only regular file")
     }
-    const value = fs.readFileSync(fd, "utf8")
-    if (!/^[0-9a-f]{64}$/.test(value)) throw new Error("Invalid source viewer token")
-    return value
+    if (stat.size > maxBytes) throw new Error("Credential file is too large")
+    const bytes = fs.readFileSync(fd)
+    if (bytes.length > maxBytes) throw new Error("Credential file is too large")
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
   } finally { fs.closeSync(fd) }
 }
 
-function localRequest(req) {
+export function validateWebPassword(password) {
+  // Keep the encoded credential below the HTTP header size limit.
+  const maxBytes = 4096
+  if (typeof password !== "string" || !password || Buffer.byteLength(password) > maxBytes || /[\x00-\x1f\x7f]/.test(password)) {
+    throw new Error("Web password must be a non-empty single line of UTF-8 text up to 4096 bytes")
+  }
+  return password
+}
+
+export function localRequest(req) {
   if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress)) return false
   const port = req.socket.localPort
   return ["127.0.0.1", "localhost", "[::1]"].some((host) => req.headers.host === `${host}:${port}`)
@@ -129,7 +125,7 @@ async function readSource(roots, requested, allowUntracked) {
   } finally { await handle.close() }
 }
 
-export function createSourceViewer({ roots = [], token, tokenPath = TOKEN_FILE, allowUntracked = false, publicDir } = {}) {
+export function createSourceViewer({ roots = [], allows, allowUntracked = false, publicDir } = {}) {
   const approved = roots.map((root) => {
     if (!path.isAbsolute(root)) throw new Error("Source viewer roots must be absolute")
     const real = fs.realpathSync(root)
@@ -137,56 +133,45 @@ export function createSourceViewer({ roots = [], token, tokenPath = TOKEN_FILE, 
     if (!fs.statSync(real).isDirectory()) throw new Error("Source viewer root must be a directory")
     return { input: path.resolve(root), real }
   }).sort((a, b) => b.real.length - a.real.length)
-  const secret = approved.length ? token || tokenFile(tokenPath) : null
-  if (secret && !/^[0-9a-f]{64}$/.test(secret)) throw new Error("Invalid source viewer token")
-  const sessions = new Set()
+  if (approved.length && typeof allows !== "function") throw new Error("A source viewer access policy is required")
+
+  function challenge(res) {
+    return send(res, 401, "OpenCode Web login required", undefined, {
+      "www-authenticate": 'Basic realm="OpenCode Web source viewer", charset="UTF-8"',
+    })
+  }
 
   return async function handleSource(req, res, url) {
     if (!localRequest(req)) return send(res, 403, "Local access only")
     if (!approved.length) return send(res, 503, "Source viewer is disabled. Configure approved workspace roots.")
+    if (!["/source", "/source.js", "/source.css", "/source/data"].includes(url.pathname)) return send(res, 404, "Not found")
+    if (req.method !== "GET") return send(res, 405, "Method not allowed")
+    const site = req.headers["sec-fetch-site"]
+    const openViewer = url.pathname === "/source" && req.headers["sec-fetch-mode"] === "navigate"
+    if ((req.headers.origin && !sameOrigin(req)) ||
+        (site && site !== "same-origin" && !(url.pathname === "/source" && (site === "none" || openViewer)))) {
+      return send(res, 403, "Cross-origin request rejected")
+    }
+    const authorization = req.headers.authorization || ""
+    if (!await allows(authorization)) return challenge(res)
     if (url.pathname === "/source") {
-      if (req.method !== "GET") return send(res, 405, "Method not allowed")
       try { return send(res, 200, await fs.promises.readFile(path.join(publicDir, "source.html")), "text/html; charset=utf-8") }
       catch { return send(res, 500, "Could not load source viewer") }
     }
     if (url.pathname === "/source.js" || url.pathname === "/source.css") {
-      if (req.method !== "GET") return send(res, 405, "Method not allowed")
       const type = url.pathname.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8"
       try { return send(res, 200, await fs.promises.readFile(path.join(publicDir, url.pathname.slice(1))), type) }
       catch { return send(res, 500, "Could not load source viewer") }
     }
-    if (url.pathname === "/source/login") {
-      if (req.method !== "POST") return send(res, 405, "Method not allowed")
-      if (!sameOrigin(req) || !/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return send(res, 403, "Cross-origin request rejected")
-      let body = ""
-      for await (const chunk of req) {
-        body += chunk
-        if (body.length > 1024) return send(res, 413, "Request too large")
-      }
-      let supplied
-      try { supplied = JSON.parse(body).token } catch { return send(res, 400, "Invalid request") }
-      if (typeof supplied !== "string" || !/^[0-9a-f]{64}$/.test(supplied) ||
-          !crypto.timingSafeEqual(Buffer.from(secret), Buffer.from(supplied))) return send(res, 401, "Invalid token")
-      const session = crypto.randomBytes(32).toString("hex")
-      sessions.add(session)
-      return send(res, 200, JSON.stringify({ session }), "application/json; charset=utf-8")
+    const requested = url.searchParams.get("path") || ""
+    try {
+      const text = await readSource(approved, requested, allowUntracked)
+      if (!await allows(authorization)) return challenge(res)
+      return send(res, 200, JSON.stringify({ path: requested, text }), "application/json; charset=utf-8")
+    } catch (error) {
+      const status = error.status || (error.code === "ENOENT" ? 404 : 500)
+      return send(res, status, status === 500 ? "Could not read source file" : error.message)
     }
-    if (url.pathname === "/source/data") {
-      if (req.method !== "GET") return send(res, 405, "Method not allowed")
-      if (req.headers.origin && !sameOrigin(req)) return send(res, 403, "Cross-origin request rejected")
-      if (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin") return send(res, 403, "Cross-origin request rejected")
-      const authorization = req.headers.authorization || ""
-      if (!authorization.startsWith("Bearer ") || !sessions.has(authorization.slice(7))) return send(res, 401, "Authentication required")
-      const requested = url.searchParams.get("path") || ""
-      try {
-        const text = await readSource(approved, requested, allowUntracked)
-        return send(res, 200, JSON.stringify({ path: requested, text }), "application/json; charset=utf-8")
-      } catch (error) {
-        const status = error.status || (error.code === "ENOENT" ? 404 : 500)
-        return send(res, status, status === 500 ? "Could not read source file" : error.message)
-      }
-    }
-    return send(res, 404, "Not found")
   }
 }
 

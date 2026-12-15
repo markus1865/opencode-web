@@ -6,6 +6,8 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createServer } from "../opencodeweb-server.mjs"
+import { validateWebPassword } from "../source-viewer.mjs"
+import { openWebAccess } from "../web-access.mjs"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
 
@@ -53,6 +55,165 @@ function rawGet(port, pathname) {
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-security-"))
 }
+
+const webToken = "test-web-password"
+const authorization = `Basic ${Buffer.from(`opencode-web:${webToken}`).toString("base64")}`
+
+test("enrolls and changes browser access without letting an unauthenticated user take ownership", async () => {
+  const dir = tempDir()
+  const basic = (user, password) => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`
+  const put = (base, body, auth, origin = base) => fetch(`${base}/web/access`, {
+    method: "PUT", headers: { "content-type": "application/json", origin, ...(auth && { authorization: auth }) }, body: JSON.stringify(body),
+  })
+  try {
+    const access = openWebAccess(dir)
+    const setupFile = path.join(dir, "web-setup-code")
+    const first = fs.readFileSync(setupFile, "utf8")
+    assert.equal(fs.statSync(setupFile).mode & 0o777, 0o600)
+    const initialAuth = basic("opencode-web", first)
+    const disabled = { enabled: false, username: "opencode-web", currentPassword: first, newPassword: "Owner!" }
+    const enabled = { enabled: true, username: "new-user", currentPassword: disabled.newPassword, newPassword: "New! ☕" }
+    await withWeb({ webAccess: access }, async (base) => {
+      assert.equal((await put(base, disabled)).status, 401)
+      const state = await fetch(`${base}/web/access`, { headers: { authorization: initialAuth } })
+      assert.deepEqual(await state.json(), { enabled: true, username: "opencode-web", setupPending: true })
+      assert.equal((await put(base, disabled, initialAuth, "http://other.example")).status, 403)
+      assert.equal((await put(base, { ...disabled, newPassword: first }, initialAuth)).status, 400)
+      assert.equal((await put(base, disabled, initialAuth)).status, 200)
+      assert.equal(fs.existsSync(setupFile), false)
+      assert.equal((await fetch(base)).status, 200)
+      assert.equal((await put(base, { ...enabled, currentPassword: first })).status, 403)
+    })
+    const reopened = openWebAccess(dir)
+    assert.deepEqual(reopened.settings(), { enabled: false, username: "opencode-web", setupPending: false })
+    await withWeb({ webAccess: reopened }, async (base) => {
+      assert.equal((await put(base, enabled)).status, 200)
+      assert.equal((await fetch(base, { headers: { authorization: initialAuth } })).status, 401)
+      assert.equal((await fetch(base, { headers: { authorization: basic("new-user", enabled.newPassword) } })).status, 200)
+    })
+    const saved = path.join(dir, "web-access.json")
+    assert.equal(fs.statSync(saved).mode & 0o777, 0o600)
+    const stored = JSON.parse(fs.readFileSync(saved, "utf8"))
+    assert.equal(Object.hasOwn(stored, "password"), false)
+    assert.match(stored.hash, /^[0-9a-f]{64}$/)
+    assert.match(stored.salt, /^[0-9a-f]{32}$/)
+    assert.deepEqual(openWebAccess(dir).settings(), { enabled: true, username: "new-user", setupPending: false })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("requires browser authentication for every route except the minimal health check", async () => {
+  await withWeb({ webToken }, async (base) => {
+    const health = await fetch(`${base}/health`)
+    assert.deepEqual(await health.json(), { ok: true })
+    for (const route of ["/", "/app.js", "/api/session", "/api/event", "/api/experimental/media/id", "/web/pins", "/web/backends", "/file?uri=file:///tmp/report.html", "/open-local", "/source"]) {
+      const response = await fetch(base + route)
+      assert.equal(response.status, 401, route)
+      assert.equal(response.headers.get("www-authenticate"), 'Basic realm="OpenCode Web", charset="UTF-8"')
+    }
+    assert.equal((await fetch(`${base}/picker/directory`, { method: "POST" })).status, 401)
+    const wrongPassword = `Basic ${Buffer.from("opencode-web:wrong-password").toString("base64")}`
+    assert.equal((await fetch(base, { headers: { authorization: wrongPassword } })).status, 401)
+    const response = await fetch(base, { headers: { authorization } })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get("cache-control"), "no-store")
+  })
+})
+
+test("migrates a legacy password to a hash without changing login", async () => {
+  const dir = tempDir()
+  const file = path.join(dir, "web-access.json")
+  const legacy = path.join(dir, "web-client-password")
+  const custom = " Äbc:123!? & "
+  try {
+    fs.writeFileSync(file, JSON.stringify({ enabled: true, username: "owner", password: custom }), { mode: 0o600 })
+    fs.writeFileSync(legacy, "old initial password", { mode: 0o600 })
+    const webAccess = openWebAccess(dir)
+    assert.equal(fs.existsSync(legacy), false)
+    assert.equal(fs.readFileSync(file, "utf8").includes(custom), false)
+    await withWeb({ webAccess }, async (base) => {
+      const basic = (value) => `Basic ${Buffer.from(`owner:${value}`).toString("base64")}`
+      assert.equal((await fetch(base, { headers: { authorization: basic(custom) } })).status, 200)
+      assert.equal((await fetch(base, { headers: { authorization: basic(custom.trim()) } })).status, 401)
+    })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("deleting only the hash file starts a fresh, protected setup", async () => {
+  const dir = tempDir()
+  const state = path.join(dir, "web-access.json")
+  const setup = path.join(dir, "web-setup-code")
+  try {
+    const access = openWebAccess(dir)
+    const first = fs.readFileSync(setup, "utf8")
+    await access.update({ enabled: false, username: "owner", currentPassword: first, newPassword: "old-pass" })
+    fs.unlinkSync(state)
+    const reset = openWebAccess(dir)
+    const second = fs.readFileSync(setup, "utf8")
+    const basic = (pair) => `Basic ${Buffer.from(pair).toString("base64")}`
+    assert.notEqual(first, second)
+    assert.deepEqual(reset.settings(), { enabled: true, username: "opencode-web", setupPending: true })
+    assert.equal(await reset.allows(basic("owner:old-pass")), false)
+    assert.equal(await reset.allows(basic(`opencode-web:${first}`)), false)
+    assert.equal(await reset.allows(basic(`opencode-web:${second}`)), true)
+    fs.chmodSync(state, 0o644)
+    assert.throws(() => openWebAccess(dir), /owner-only/)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("accepts short passwords but rejects empty, multiline, and oversized passwords", () => {
+  assert.equal(validateWebPassword("x"), "x")
+  for (const value of ["", "\n", "x\ny", "x\0y", "x".repeat(4097)]) {
+    assert.throws(() => validateWebPassword(value), /non-empty single line/)
+  }
+})
+
+test("rejects an untrusted Host even on a loopback connection with credentials", async () => {
+  await withWeb({ webToken }, async (base) => {
+    const { port } = new URL(base)
+    const status = await new Promise((resolve, reject) => {
+      const request = http.get(base, { headers: { host: `untrusted.example:${port}`, authorization } }, (response) => {
+        response.resume()
+        response.on("end", () => resolve(response.statusCode))
+      })
+      request.on("error", reject)
+    })
+    assert.equal(status, 403)
+  })
+})
+
+test("rejects cross-origin calls even with the browser password", async () => {
+  await withWeb({ webToken }, async (base) => {
+    const response = await fetch(`${base}/api/session`, { headers: { authorization, origin: "http://127.0.0.1:1234" } })
+    assert.equal(response.status, 403)
+    const sameSite = await fetch(`${base}/api/session`, { headers: { authorization, "sec-fetch-site": "same-site" } })
+    assert.equal(sameSite.status, 403)
+  })
+})
+
+test("keeps SVG attachments from running scripts on the authenticated origin", async () => {
+  const dir = tempDir()
+  const file = path.join(dir, "image.svg")
+  fs.writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg"/>')
+  try {
+    await withWeb({ webToken }, async (base) => {
+      const response = await fetch(`${base}/file?uri=${encodeURIComponent(`file://${file}`)}`, { headers: { authorization } })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get("content-security-policy"), /^sandbox;/)
+    })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("sends only the upstream password to OpenCode, not the browser password", async () => {
+  const upstream = http.createServer((req, res) => res.end(req.headers.authorization || ""))
+  await listen(upstream)
+  try {
+    await withWeb({ webToken, upstreamUrl: `http://127.0.0.1:${upstream.address().port}` }, async (base) => {
+      const response = await fetch(`${base}/api/info`, { headers: { authorization } })
+      assert.equal(await response.text(), `Basic ${Buffer.from("opencode:secret").toString("base64")}`)
+      assert.equal(response.headers.get("cache-control"), "no-store")
+    })
+  } finally { await close(upstream) }
+})
 
 test("rejects a picker request from another origin", async () => {
   await withWeb(

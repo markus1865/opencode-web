@@ -2,9 +2,10 @@
 
 const SETTINGS_STORAGE_KEY = "ocweb.settings"
 const THEMES = ["dark", "light"]
-const SETTINGS_PAGES = ["general", "opencode", "copilot"]
+const SETTINGS_PAGES = ["general", "opencode", "copilot", "access"]
 let settingsLoadId = 0
 let settingsCopilotMode = null
+let accessLoadId = 0
 
 const settingsFields = [
   { selector: "#settings-workbar-height", name: "workbarHeight", label: "overall bar height", scale: 1 },
@@ -54,6 +55,65 @@ function showSettingsPage(page) {
     $(`#settings-page-${name}`).hidden = !selected
     $(`#settings-tab-${name}`).setAttribute("aria-pressed", String(selected))
   }
+  $("#settings-save").hidden = page === "access"
+  $("#settings-reset").hidden = page === "access"
+}
+
+function showAccessSettings(settings) {
+  $("#settings-access-enabled").checked = settings.enabled
+  $("#settings-access-username").value = settings.username
+  $("#settings-access-setup").hidden = !settings.setupPending
+  $("#settings-access-current-label").textContent = settings.setupPending ? "One-time setup code" : "Current password"
+  $("#settings-access-new-label").textContent = settings.setupPending ? "New password" : "New password (optional)"
+  $("#settings-access-new").required = settings.setupPending
+  $("#settings-access-status").textContent = ""
+  $("#settings-access-save").disabled = false
+}
+
+async function loadAccessSettings() {
+  const loadId = ++accessLoadId
+  $("#settings-access-save").disabled = true
+  $("#settings-access-status").textContent = "Loading access settings…"
+  try {
+    const settings = await api("/web/access")
+    if (loadId === accessLoadId) showAccessSettings(settings)
+  } catch (error) {
+    if (loadId === accessLoadId) $("#settings-access-status").textContent = error.message
+  }
+}
+
+async function offerWebAccessSetup() {
+  try {
+    const settings = await api("/web/access")
+    if (!settings.setupPending || !$("#settings-wrap").hidden) return
+    openSettings()
+    showSettingsPage("access")
+    showAccessSettings(settings)
+    $("#settings-access-enabled").focus()
+  } catch { /* Older servers and test fixtures can omit this endpoint. */ }
+}
+
+async function saveAccessSettings(event) {
+  event.preventDefault()
+  const button = $("#settings-access-save")
+  if (button.disabled) return
+  const current = $("#settings-access-current")
+  const next = $("#settings-access-new")
+  const body = JSON.stringify({
+    enabled: $("#settings-access-enabled").checked,
+    username: $("#settings-access-username").value,
+    currentPassword: current.value,
+    newPassword: next.value,
+  })
+  current.value = next.value = ""
+  button.disabled = true
+  try {
+    await api("/web/access", { method: "PUT", body })
+    location.reload()
+  } catch (error) {
+    $("#settings-access-status").textContent = error.message
+    button.disabled = false
+  }
 }
 
 async function loadSettingsCopilotMode() {
@@ -79,6 +139,8 @@ async function loadSettingsCopilotMode() {
 
 function closeSettings() {
   settingsLoadId++
+  accessLoadId++
+  $("#settings-access-current").value = $("#settings-access-new").value = ""
   const wrap = $("#settings-wrap")
   const hadFocus = wrap.contains(document.activeElement)
   wrap.hidden = true
@@ -212,8 +274,12 @@ $("#settings-wrap").addEventListener("click", (event) => {
 })
 $("#settings-wrap").addEventListener("wheel", handleSettingsWheel, { passive: false })
 for (const page of SETTINGS_PAGES) {
-  $(`#settings-tab-${page}`).addEventListener("click", () => showSettingsPage(page))
+  $(`#settings-tab-${page}`).addEventListener("click", () => {
+    showSettingsPage(page)
+    if (page === "access") loadAccessSettings()
+  })
 }
+$("#settings-access-form").addEventListener("submit", saveAccessSettings)
 $("#settings-copilot-allow").addEventListener("change", (event) => {
   $("#settings-copilot-allow-hint").textContent = COPILOT_PERMISSION_DETAILS[event.target.value] || ""
 })

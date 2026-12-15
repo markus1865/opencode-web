@@ -28,8 +28,9 @@ function close(server) {
 
 function runServer(env) {
   return new Promise((resolve, reject) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-start-"))
     const child = spawn(process.execPath, [serverPath], {
-      env: { ...process.env, ...env },
+      env: { ...process.env, HOME: home, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     })
     let stdout = ""
@@ -44,6 +45,7 @@ function runServer(env) {
     child.on("error", reject)
     child.on("exit", (code, signal) => {
       clearTimeout(timer)
+      fs.rmSync(home, { recursive: true, force: true })
       resolve({ code, signal, stdout, stderr })
     })
   })
@@ -64,6 +66,12 @@ test("reports a port that another program uses", async () => {
   } finally {
     await close(blocker)
   }
+})
+
+test("refuses to start on a non-loopback address", async () => {
+  const result = await runServer({ OPENCODE_WEB_HOST: "0.0.0.0" })
+  assert.equal(result.code, 1)
+  assert.match(result.stderr, /must be a loopback address/)
 })
 
 test("reports an opencode web server that is already running", async () => {

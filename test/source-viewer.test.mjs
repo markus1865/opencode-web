@@ -8,10 +8,12 @@ import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { createServer } from "../opencodeweb-server.mjs"
 import { createSourceServer } from "../source-viewer.mjs"
+import { openWebAccess } from "../web-access.mjs"
 import { markdown } from "../public/lib.js"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
-const token = "a".repeat(64)
+const basic = (username, password) => `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`
+const auth = basic("opencode-web", "test-password")
 const temp = fs.existsSync("/tmp/opencode") ? "/tmp/opencode" : os.tmpdir()
 
 async function fixture(run, options = {}) {
@@ -29,7 +31,7 @@ async function fixture(run, options = {}) {
   fs.writeFileSync(path.join(dir, "outside.txt"), "secret")
   fs.symlinkSync(path.join(dir, "outside.txt"), path.join(root, "link.txt"))
   execFileSync("git", ["-C", root, "add", "code.txt", "name with spaces.txt", "binary.txt", "large.txt", "many-lines.txt", "link.txt"])
-  const server = createSourceServer({ publicDir, roots: [root], token, ...options })
+  const server = createSourceServer({ publicDir, roots: [root], allows: (value) => value === auth, ...options })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   try { await run({ base, root, dir }) }
@@ -39,14 +41,8 @@ async function fixture(run, options = {}) {
   }
 }
 
-async function login(base, supplied = token, origin = base) {
-  return fetch(`${base}/source/login`, {
-    method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: supplied }),
-  })
-}
-
-function data(base, file, session = "", headers = {}) {
-  return fetch(`${base}/source/data?path=${encodeURIComponent(file)}`, { headers: { authorization: `Bearer ${session}`, ...headers } })
+function data(base, file, authorization = auth, headers = {}) {
+  return fetch(`${base}/source/data?path=${encodeURIComponent(file)}`, { headers: { authorization, ...headers } })
 }
 
 test("source viewer links point to the viewer and keep line anchors", () => {
@@ -55,28 +51,34 @@ test("source viewer links point to the viewer and keep line anchors", () => {
   assert.doesNotMatch(markdown("[source](file://other/tmp/name.cpp#L7)"), /href=/)
 })
 
-test("requires a token and a same-origin login", async () => {
+test("challenges for browser credentials and rejects cross-origin reads", async () => {
   await fixture(async ({ base, root }) => {
-    assert.equal((await data(base, path.join(root, "code.txt"))).status, 401)
-    assert.equal((await login(base, "b".repeat(64))).status, 401)
-    assert.equal((await login(base, token, "http://attacker.example")).status, 403)
-    const response = await login(base)
-    assert.equal(response.status, 200)
-    assert.equal(response.headers.get("set-cookie"), null)
-    assert.match((await response.json()).session, /^[0-9a-f]{64}$/)
+    const response = await fetch(`${base}/source`)
+    assert.equal(response.status, 401)
+    assert.match(response.headers.get("www-authenticate"), /^Basic /)
+    assert.equal((await data(base, path.join(root, "code.txt"), basic("opencode-web", "wrong"))).status, 401)
+    assert.equal((await data(base, path.join(root, "code.txt"), auth, { origin: "http://other.example" })).status, 403)
+    const navigationStatus = await new Promise((resolve, reject) => {
+      const request = http.get(`${base}/source`, { headers: { authorization: auth, "sec-fetch-site": "same-site", "sec-fetch-mode": "navigate" } }, (response) => {
+        response.resume()
+        response.on("end", () => resolve(response.statusCode))
+      })
+      request.on("error", reject)
+    })
+    assert.equal(navigationStatus, 200)
+    assert.equal((await fetch(`${base}/source/login`, { method: "POST" })).status, 404)
   })
 })
 
 test("shows working-tree text of tracked files as inert JSON", async () => {
   await fixture(async ({ base, root }) => {
     fs.appendFileSync(path.join(root, "code.txt"), "local edit\n")
-    const session = (await (await login(base)).json()).session
-    const response = await data(base, path.join(root, "code.txt"), session)
+    const response = await data(base, path.join(root, "code.txt"))
     assert.equal(response.status, 200)
     assert.match(response.headers.get("content-type"), /application\/json/)
     assert.equal(response.headers.get("x-content-type-options"), "nosniff")
     assert.match((await response.json()).text, /<script>alert\(1\)<\/script>\nlocal edit/)
-    assert.equal((await data(base, path.join(root, "name with spaces.txt"), session)).status, 200)
+    assert.equal((await data(base, path.join(root, "name with spaces.txt"))).status, 200)
   })
 })
 
@@ -87,8 +89,7 @@ test("accepts a tracked file with multiple merge-conflict index stages", async (
     execFileSync("git", ["-C", root, "update-index", "--index-info"], {
       input: [1, 2, 3].map((stage) => `100644 ${blob} ${stage}\tcode.txt\n`).join(""),
     })
-    const session = (await (await login(base)).json()).session
-    assert.equal((await data(base, path.join(root, "code.txt"), session)).status, 200)
+    assert.equal((await data(base, path.join(root, "code.txt"))).status, 200)
   })
 })
 
@@ -101,16 +102,14 @@ test("accepts tracked files inside a submodule in an approved workspace", async 
     execFileSync("git", ["-C", upstream, "add", "nested.txt"])
     execFileSync("git", ["-C", upstream, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture"])
     execFileSync("git", ["-C", root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", upstream, "nested"])
-    const session = (await (await login(base)).json()).session
-    assert.equal((await data(base, path.join(root, "nested", "nested.txt"), session)).status, 200)
+    assert.equal((await data(base, path.join(root, "nested", "nested.txt"))).status, 200)
   })
 })
 
 test("rejects paths outside the workspace, symlinks, git internals, and untracked files", async () => {
   await fixture(async ({ base, root, dir }) => {
-    const session = (await (await login(base)).json()).session
     for (const file of [path.join(dir, "outside.txt"), path.join(root, "link.txt"), path.join(root, "untracked.txt"), path.join(root, ".git", "config"), `${root}/../outside.txt`]) {
-      assert.notEqual((await data(base, file, session)).status, 200, file)
+      assert.notEqual((await data(base, file)).status, 200, file)
     }
   })
 })
@@ -125,7 +124,6 @@ test("rejects a parent symlink swapped in after path validation", async () => {
     fs.writeFileSync(file, "safe")
     fs.writeFileSync(path.join(outside, "file.txt"), "secret")
     execFileSync("git", ["-C", root, "add", "safe/file.txt"])
-    const session = (await (await login(base)).json()).session
     const open = fs.promises.open
     try {
       fs.promises.open = async (target, ...args) => {
@@ -135,7 +133,7 @@ test("rejects a parent symlink swapped in after path validation", async () => {
         }
         return open(target, ...args)
       }
-      const response = await data(base, file, session)
+      const response = await data(base, file)
       assert.equal(response.status, 403)
       assert.doesNotMatch(await response.text(), /secret/)
     } finally { fs.promises.open = open }
@@ -144,18 +142,16 @@ test("rejects a parent symlink swapped in after path validation", async () => {
 
 test("allows untracked files only when explicitly enabled", async () => {
   await fixture(async ({ base, root }) => {
-    const session = (await (await login(base)).json()).session
-    assert.equal((await data(base, path.join(root, "untracked.txt"), session)).status, 200)
-    assert.equal((await data(base, path.join(root, ".git", "config"), session)).status, 403)
+    assert.equal((await data(base, path.join(root, "untracked.txt"))).status, 200)
+    assert.equal((await data(base, path.join(root, ".git", "config"))).status, 403)
   }, { allowUntracked: true })
 })
 
 test("rejects binary and oversized files", async () => {
   await fixture(async ({ base, root }) => {
-    const session = (await (await login(base)).json()).session
-    assert.equal((await data(base, path.join(root, "binary.txt"), session)).status, 415)
-    assert.equal((await data(base, path.join(root, "large.txt"), session)).status, 413)
-    assert.equal((await data(base, path.join(root, "many-lines.txt"), session)).status, 413)
+    assert.equal((await data(base, path.join(root, "binary.txt"))).status, 415)
+    assert.equal((await data(base, path.join(root, "large.txt"))).status, 413)
+    assert.equal((await data(base, path.join(root, "many-lines.txt"))).status, 413)
   })
 })
 
@@ -164,7 +160,7 @@ test("the isolated viewer origin does not serve the app, file route, or proxy", 
     for (const route of ["/", "/file?uri=file:///tmp/x.svg", "/api/info", "/app.js"]) {
       assert.equal((await fetch(base + route)).status, 404, route)
     }
-    assert.equal((await fetch(base + "/source.js")).status, 200)
+    assert.equal((await fetch(base + "/source.js", { headers: { authorization: auth } })).status, 200)
   })
 })
 
@@ -176,7 +172,7 @@ test("malformed request targets do not crash the viewer", async () => {
       req.on("error", reject)
     })
     assert.equal(status, 400)
-    assert.equal((await fetch(base + "/source")).status, 200)
+    assert.equal((await fetch(base + "/source", { headers: { authorization: auth } })).status, 200)
     const app = createServer({ publicDir })
     await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve))
     try {
@@ -324,9 +320,8 @@ test("routing an HTML link does not synchronously access the requested filesyste
 
 test("rejects cross-origin data access and untrusted Host headers", async () => {
   await fixture(async ({ base, root }) => {
-    const session = (await (await login(base)).json()).session
-    assert.equal((await data(base, path.join(root, "code.txt"), session, { origin: "http://attacker.example" })).status, 403)
-    assert.equal((await data(base, path.join(root, "code.txt"), session, { "sec-fetch-site": "cross-site" })).status, 403)
+    assert.equal((await data(base, path.join(root, "code.txt"), auth, { origin: "http://attacker.example" })).status, 403)
+    assert.equal((await data(base, path.join(root, "code.txt"), auth, { "sec-fetch-site": "cross-site" })).status, 403)
     const target = new URL(base)
     const status = await new Promise((resolve, reject) => {
       const req = http.get({ host: "127.0.0.1", port: target.port, path: "/source", headers: { host: `attacker.example:${target.port}` } }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode)) })
@@ -344,16 +339,24 @@ test("viewer is disabled without approved roots", async () => {
   } finally { await new Promise((resolve) => server.close(resolve)) }
 })
 
-test("the access token file is private and a loose token is rejected", () => {
-  const dir = fs.mkdtempSync(path.join(temp, "source-token-test-"))
+test("the source viewer follows the main app login setting and credentials", async () => {
+  const dir = fs.mkdtempSync(path.join(temp, "source-access-test-"))
   try {
-    const root = path.join(dir, "workspace")
-    const tokenPath = path.join(dir, "config", "token")
-    fs.mkdirSync(root)
-    createSourceServer({ publicDir, roots: [root], tokenPath })
-    assert.equal(fs.statSync(tokenPath).mode & 0o777, 0o600)
-    assert.match(fs.readFileSync(tokenPath, "utf8"), /^[0-9a-f]{64}$/)
-    fs.chmodSync(tokenPath, 0o644)
-    assert.throws(() => createSourceServer({ publicDir, roots: [root], tokenPath }), /owner-only/)
+    const access = openWebAccess(dir)
+    const first = fs.readFileSync(path.join(dir, "web-setup-code"), "utf8")
+    const firstAuth = basic("opencode-web", first)
+    await fixture(async ({ base, root }) => {
+      const file = path.join(root, "code.txt")
+      assert.equal((await data(base, file, "")).status, 401)
+      assert.equal((await data(base, file, firstAuth)).status, 200)
+      await access.update({ enabled: false, username: "opencode-web", currentPassword: first, newPassword: "Owner!" })
+      assert.equal((await data(base, file, "")).status, 200)
+      assert.equal((await data(base, path.join(root, "untracked.txt"), "")).status, 403)
+      assert.equal((await data(base, file, "", { origin: "http://other.example" })).status, 403)
+      await access.update({ enabled: true, username: "owner", currentPassword: "Owner!", newPassword: "New!" })
+      assert.equal((await data(base, file, "")).status, 401)
+      assert.equal((await data(base, file, firstAuth)).status, 401)
+      assert.equal((await data(base, file, basic("owner", "New!"))).status, 200)
+    }, { allows: access.allows })
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

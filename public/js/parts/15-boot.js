@@ -2,6 +2,7 @@
 
 async function boot() {
   wire()
+  offerWebAccessSetup()
   loadRecentDirs()
   loadCollapsedSessions()
   loadTabs()

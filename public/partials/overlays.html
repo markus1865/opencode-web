@@ -88,6 +88,7 @@
           <button class="btn" type="button" id="settings-tab-general" aria-pressed="true" aria-controls="settings-page-general">general</button>
           <button class="btn" type="button" id="settings-tab-opencode" aria-pressed="false" aria-controls="settings-page-opencode">OpenCode</button>
           <button class="btn" type="button" id="settings-tab-copilot" aria-pressed="false" aria-controls="settings-page-copilot">Copilot CLI</button>
+          <button class="btn" type="button" id="settings-tab-access" aria-pressed="false" aria-controls="settings-page-access">Access</button>
         </nav>
         <div id="settings-page-general">
         <div class="settings-row">
@@ -240,6 +241,31 @@
           </div>
           <div class="settings-hint" id="settings-copilot-allow-hint" aria-live="polite"></div>
           <div class="settings-hint">This server setting applies to all Copilot sessions, including running sessions. The allow pill changes the same setting. All permits shell commands.</div>
+        </div>
+        <div id="settings-page-access" hidden>
+          <form id="settings-access-form">
+            <p class="settings-hint" id="settings-access-setup" hidden>Enter your one-time setup code and choose a new password. If you skip setup, browser login stays on.</p>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-access-enabled">Require browser login</label>
+              <input class="settings-check" id="settings-access-enabled" type="checkbox" checked />
+            </div>
+            <p class="settings-hint">This setting also applies to the source viewer. If login is off, other users on this host can read sessions, use the client API, and view approved source files.</p>
+            <p class="settings-hint">Changes to access settings require your current password. If you forget it, stop the client and delete <code>~/.config/opencode-web/web-access.json</code> on the server host before restarting.</p>
+            <div class="settings-row">
+              <label class="settings-label" for="settings-access-username">User name</label>
+              <input class="settings-input" id="settings-access-username" autocomplete="username" type="text" maxlength="128" required />
+            </div>
+            <div class="settings-row">
+              <label class="settings-label" id="settings-access-current-label" for="settings-access-current">Current password</label>
+              <input class="settings-input" id="settings-access-current" autocomplete="current-password" type="password" required />
+            </div>
+            <div class="settings-row">
+              <label class="settings-label" id="settings-access-new-label" for="settings-access-new">New password (optional)</label>
+              <input class="settings-input" id="settings-access-new" autocomplete="new-password" type="password" />
+            </div>
+            <button class="btn allow" id="settings-access-save" type="submit" disabled>Save access settings</button>
+            <p class="settings-hint" id="settings-access-status" role="status"></p>
+          </form>
         </div>
         <div class="settings-actions">
           <button class="btn" id="settings-cancel">cancel</button>

@@ -3,12 +3,14 @@ import http from "node:http"
 import fs from "node:fs"
 import path from "node:path"
 import os from "node:os"
+import { timingSafeEqual } from "node:crypto"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
 import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
-import { createSourceServer } from "./source-viewer.mjs"
+import { createSourceServer, localRequest } from "./source-viewer.mjs"
+import { openWebAccess } from "./web-access.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const defaultPublicDir = path.join(here, "public")
@@ -51,7 +53,6 @@ const FORWARD_REQUEST = [
 const FORWARD_RESPONSE = [
   "content-type",
   "content-length",
-  "cache-control",
   "etag",
   "last-modified",
   "content-disposition",
@@ -86,7 +87,7 @@ export function readPassword() {
 }
 
 function send(res, status, body, type = "text/plain; charset=utf-8") {
-  res.writeHead(status, { "content-type": type, "cache-control": "no-cache" })
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store" })
   res.end(body)
 }
 
@@ -323,7 +324,7 @@ function serveStatic(req, res, publicDir) {
     if (err || !stat.isFile()) return send(res, 404, "not found")
     res.writeHead(200, {
       "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
-      "cache-control": "no-cache",
+      "cache-control": "no-store",
       "content-length": stat.size,
     })
     fs.createReadStream(file).pipe(res)
@@ -348,7 +349,7 @@ async function serveProtectedPage(res, file, reportRoot, sourceRoots, ext) {
     }
     res.writeHead(200, {
       "content-type": MIME[ext] || "application/octet-stream",
-      "cache-control": "no-cache",
+      "cache-control": "no-store",
       "content-length": stat.size,
       "content-security-policy": PAGE_CSP,
     })
@@ -413,10 +414,11 @@ function serveLocalFile(req, res, pagesDir, sourceRoots) {
       if (stat.size > 25 * 1024 * 1024) return send(res, 413, "file too large")
       const headers = {
         "content-type": MIME[ext] || "application/octet-stream",
-        "cache-control": "no-cache",
+        "cache-control": "no-store",
         "content-length": stat.size,
       }
       if (page) headers["content-security-policy"] = PAGE_CSP
+      if (ext === ".svg") headers["content-security-policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'"
       res.writeHead(200, headers)
       fs.createReadStream(real).pipe(res)
     })
@@ -442,6 +444,7 @@ function proxy(req, res, upstream, auth, bodyOverride) {
       if (upstreamRes.headers[name]) out[name] = upstreamRes.headers[name]
     }
     out["x-accel-buffering"] = "no"
+    out["content-security-policy"] = "sandbox"
     res.writeHead(upstreamRes.statusCode || 502, out)
     // A reset upstream does not end the pipe, so an event stream would stay open without events.
     upstreamRes.on("error", () => res.destroy())
@@ -469,11 +472,14 @@ function proxy(req, res, upstream, auth, bodyOverride) {
 
 const MAX_BODY = 40 * 1024 * 1024
 
-async function readBody(req) {
+async function readBody(req, maxBytes = MAX_BODY) {
+  req.setEncoding("utf8")
   let body = ""
+  let bytes = 0
   for await (const chunk of req) {
+    bytes += Buffer.byteLength(chunk)
+    if (bytes > maxBytes) throw Object.assign(new Error("Request too large"), { status: 413 })
     body += chunk
-    if (body.length > MAX_BODY) throw Object.assign(new Error("Request too large"), { status: 413 })
   }
   return body
 }
@@ -556,7 +562,7 @@ function mergedEvents(req, res, { upstream, auth, copilot }) {
   res.setTimeout(0)
   res.writeHead(200, {
     "content-type": "text/event-stream",
-    "cache-control": "no-cache",
+    "cache-control": "no-store",
     connection: "keep-alive",
     "x-accel-buffering": "no",
   })
@@ -778,11 +784,47 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
   return true
 }
 
-function handleRequest(req, res, context) {
+async function authorizeWebRequest(req, res, url, allows) {
+  if (!localRequest(req)) return send(res, 403, "Local access only")
+  const site = req.headers["sec-fetch-site"]
+  // Let the Control Room and other sites link to the app home, not its data.
+  const openHome = req.method === "GET" && url.pathname === "/" && req.headers["sec-fetch-mode"] === "navigate"
+  if ((req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) ||
+      (site && site !== "none" && site !== "same-origin" && !openHome)) {
+    return send(res, 403, "Cross-origin request rejected")
+  }
+  if (await allows(req.headers.authorization || "")) return true
+  res.setHeader("www-authenticate", 'Basic realm="OpenCode Web", charset="UTF-8"')
+  send(res, 401, "OpenCode Web login required")
+}
+
+async function handleAccessSettings(req, res, access, activeResponses) {
+  if (!access) return send(res, 404, "Access settings are unavailable")
+  if (req.method === "GET") return sendJson(res, 200, access.settings())
+  if (req.method !== "PUT") return send(res, 405, "Method not allowed")
+  if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, "Same-origin request required")
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return send(res, 415, "Expected JSON")
+  let body
+  try { body = JSON.parse(await readBody(req, 65536)) }
+  catch (error) { return send(res, error.status || 400, error.status ? error.message : "Invalid JSON") }
+  try { await access.update(body) }
+  catch (error) {
+    if (!error.status) console.error("Could not save web access settings:", error.code || error.name)
+    return send(res, error.status || 500, error.status ? error.message : "Could not save web access settings")
+  }
+  for (const response of activeResponses) if (response !== res) response.destroy()
+  return sendJson(res, 200, access.settings())
+}
+
+async function handleRequest(req, res, context) {
   const { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots, reportRoots } = context
   let url
   try { url = new URL(req.url, "http://localhost") }
   catch { return send(res, 400, "Invalid request target") }
+  if (url.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { ok: true })
+  if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb)) return
+  if (res.destroyed) return
+  if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
   if (url.pathname === "/open-local") {
     if (!isLoopback(req)) return send(res, 403, "Local access only")
     if (req.method !== "GET") return send(res, 405, "Method not allowed")
@@ -822,9 +864,6 @@ function handleRequest(req, res, context) {
 
 function dispatch(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, sourceRoots }) {
   const url = new URL(req.url, "http://localhost")
-  if (url.pathname === "/health") {
-    return send(res, 200, JSON.stringify({ ok: true, upstream: upstream.origin }), "application/json")
-  }
   if (url.pathname === "/picker/directory") return handleDirectoryPicker(req, res, pickDirectory)
   if (url.pathname === "/web/pins") return handlePins(req, res, pinsFile)
   if (url.pathname === "/file") return serveLocalFile(req, res, pagesDir, sourceRoots)
@@ -837,6 +876,8 @@ export function createServer({
   pagesDir = process.env.OPENCODE_WEB_PAGES_DIR || defaultPagesDir,
   upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374",
   password = readPassword(),
+  webToken,
+  webAccess,
   pickDirectory = pickNativeDirectory,
   pinsFile = defaultPinsFile(),
   copilot = null,
@@ -847,6 +888,12 @@ export function createServer({
   const auth = password
     ? "Basic " + Buffer.from(`opencode:${password}`).toString("base64")
     : undefined
+  const webAuthorization = webToken === undefined ? null : Buffer.from(`Basic ${Buffer.from(`opencode-web:${webToken}`).toString("base64")}`)
+  const allowsWeb = webAccess?.allows || (webAuthorization && ((value) => {
+    const supplied = Buffer.from(value)
+    return supplied.length === webAuthorization.length && timingSafeEqual(supplied, webAuthorization)
+  }))
+  const activeResponses = new Set()
   const approvedSourceRoots = sourceRoots.flatMap((root) => {
     const input = path.resolve(root)
     const real = fs.realpathSync(input)
@@ -859,7 +906,17 @@ export function createServer({
     if (real !== reportRoot) reportRoots.push(real)
   } catch { /* The report route reports an unavailable directory when used. */ }
   const server = http.createServer((req, res) => {
-    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots: approvedSourceRoots, reportRoots })
+    res.setHeader("cache-control", "no-store")
+    res.setHeader("x-content-type-options", "nosniff")
+    res.setHeader("x-frame-options", "DENY")
+    if (webAccess) {
+      activeResponses.add(res)
+      res.once("close", () => activeResponses.delete(res))
+    }
+    handleRequest(req, res, { publicDir, pagesDir, upstream, auth, allowsWeb, webAccess, activeResponses, pickDirectory, pinsFile, copilot, sourceViewerPort, sourceRoots: approvedSourceRoots, reportRoots }).catch(() => {
+      if (!res.headersSent) send(res, 500, "OpenCode Web request failed")
+      else res.destroy()
+    })
   })
   server.on("close", () => copilot?.close())
   server.requestTimeout = 0
@@ -870,14 +927,19 @@ export function createServer({
 
 export function start() {
   const host = process.env.OPENCODE_WEB_HOST || "127.0.0.1"
+  if (!["127.0.0.1", "::1", "localhost"].includes(host)) throw new Error("OPENCODE_WEB_HOST must be a loopback address")
   const port = readPort(process.env.OPENCODE_WEB_PORT || 5173)
   const upstreamUrl = process.env.OPENCODE_URL || "http://127.0.0.1:49374"
   const password = readPassword()
+  const webAccess = openWebAccess(path.join(os.homedir(), ".config", "opencode-web"))
   const copilot = createCopilotBackend()
   const roots = (process.env.OPENCODE_WEB_SOURCE_ROOTS || "").split(path.delimiter).filter(Boolean)
   const sourcePort = roots.length ? readPort(process.env.OPENCODE_WEB_SOURCE_PORT || 5174, "OPENCODE_WEB_SOURCE_PORT") : null
-  const sourceServer = roots.length ? createSourceServer({ roots, publicDir: defaultPublicDir, allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1" }) : null
-  const server = createServer({ upstreamUrl, password, copilot, sourceViewerPort: sourcePort, sourceRoots: roots })
+  const sourceServer = roots.length ? createSourceServer({
+    roots, publicDir: defaultPublicDir, allows: webAccess.allows,
+    allowUntracked: process.env.OPENCODE_WEB_SOURCE_UNTRACKED === "1",
+  }) : null
+  const server = createServer({ upstreamUrl, password, webAccess, copilot, sourceViewerPort: sourcePort, sourceRoots: roots })
   const handleListenError = (error) => {
     sourceServer?.close()
     reportListenError(error, host, port)
@@ -885,7 +947,7 @@ export function start() {
   server.once("error", handleListenError)
   const listenMain = () => server.listen(port, host, () => {
     server.off("error", handleListenError)
-    console.log(`opencode web on http://${host}:${port}`)
+    console.log(`opencode web on ${localOrigin(host, port)}`)
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
     console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
     if (sourcePort) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)

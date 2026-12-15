@@ -22,11 +22,40 @@ The repository is `markus1865/opencode-web` on GitHub. Clone it with
    node opencodeweb-server.mjs
    ```
 
-2. Open `http://127.0.0.1:5173` in a browser.
+2. Open `http://127.0.0.1:5173` in a browser. On first use, sign in as
+   `opencode-web` with the code from the owner-only file
+   `~/.config/opencode-web/web-setup-code`. In first-use settings, enter that
+   code again, choose a user name and a new password, and choose whether to
+   require browser login. The code is invalidated and removed on save.
+3. Use **Settings → Access** to change the login mode, user name, or password.
+   Enter your current password to save, even when login is off. Leave the new
+   password field empty to keep it. A new password may be any non-empty single
+   line of UTF-8 text up to 4096 bytes; no character classes are required.
+   Choose a long, unique password. Changes apply immediately and close existing
+   web connections. Reload and sign in again if required.
 
-The server reads the password from `~/.config/opencode/service.json`. It sends
-the password only to the OpenCode server. The browser never sees it. Set the
-variables below to change the default behavior:
+The owner-only `~/.config/opencode-web/web-access.json` stores the user name,
+login mode and a salted scrypt hash, not the password. An existing saved
+plaintext password is migrated without changing it. The obsolete initial
+password file is removed. If you forget the password or suspect it leaked,
+stop OpenCode Web, delete **only** `web-access.json`, then start it again.
+This forces login on, generates a fresh setup code, and prompts for setup.
+It does not delete sessions or change the upstream OpenCode password. Do not
+put passwords or setup codes in URLs, scripts, or chat messages.
+
+With login enabled, the browser password protects the app, its API and event
+stream, and the local file routes. Only `GET /health` is public and it returns
+no session or upstream information. **With login disabled, other users on
+the same host can read sessions, use the API, and view approved source files.**
+The app cannot be embedded; open it in a separate tab from the Control Room.
+This is a local HTTP service, not a public endpoint.
+If the service is not running, do not enter the password into another service
+that appears on the same address. This login does not lock the desktop or make
+files published elsewhere private.
+
+The separate upstream password comes from `~/.config/opencode/service.json`.
+The web server sends it only to the OpenCode server. The browser never sees
+it. Set the variables below to change the default behavior:
 
 1. `OPENCODE_URL` is the OpenCode server URL. The default is `http://127.0.0.1:49374`.
 2. `OPENCODE_PASSWORD` replaces the password from the service file.
@@ -34,7 +63,7 @@ variables below to change the default behavior:
 4. `XDG_CONFIG_HOME` is the config directory. The server reads the password from
    `$XDG_CONFIG_HOME/opencode/service.json`. The default is `~/.config`.
 5. `OPENCODE_WEB_PORT` is the local port. The default is `5173`.
-6. `OPENCODE_WEB_HOST` is the listen address. The default is `127.0.0.1`.
+6. `OPENCODE_WEB_HOST` is the loopback listen address: `127.0.0.1` (default), `::1`, or `localhost`.
 7. `XDG_STATE_HOME` sets the state directory for shared pinned sessions. The default is `~/.local/state`.
 
 If an opencode web server already serves the port, the command prints the
@@ -58,25 +87,22 @@ the approved directories, explicitly set `OPENCODE_WEB_SOURCE_UNTRACKED=1`
 when starting the server. This allows all untracked files in those directories,
 including any secrets they contain; tracked files can also contain secrets.
 
-On first use, unlock the viewer with the token stored in
-`~/.config/opencode-web/source-viewer-token`. The server creates this file with
-owner-only permissions. Copy its contents into the viewer's password field;
-do not put it in a link. The viewer runs on a separate localhost origin (port
-5174 by default; change it with `OPENCODE_WEB_SOURCE_PORT`) that serves no app
-API or user-provided active content. Each viewer tab keeps its session only in
-session storage; sessions stop working when the server restarts. The source
-endpoints accept loopback requests with local Host values only and reject
-cross-origin requests. Files are sent as inert text data, not executable HTML.
+Use the same user name and password as OpenCode Web. Your browser may prompt
+again because the viewer runs on a separate localhost origin (port 5174 by
+default; change it with `OPENCODE_WEB_SOURCE_PORT`). The viewer has no app API
+or user-provided active content. It accepts loopback requests with local Host
+values only and rejects cross-origin file requests. Files are sent as inert
+text data, not executable HTML.
 Files with more than 20,000 lines are rejected. Markdown `file:///` source
 links and absolute source links with `#L<number>` open the viewer. Line ranges
 such as `#L20-L45` are supported. Local HTML links under an approved workspace
 open as source; HTML links under the report directory outside approved
 workspaces keep the existing sandboxed report view.
 
-The viewer's login protects only the new source endpoints. It does **not**
-authenticate the existing app or its API proxy. Do not expose the app to an
-untrusted network or assume that the rest of the app has the viewer's access
-restrictions. The viewer binds to `127.0.0.1` on the server host; a remote
+The viewer follows the same login setting as the main app. When login is off,
+the viewer does not prompt, but its file restrictions still apply. These
+restrictions do not apply to other routes or to the OpenCode
+backend. The viewer binds to `127.0.0.1` on the server host; a remote
 browser needs a separate secure port forward for the viewer. Restart the web
 server after changing the approved roots.
 

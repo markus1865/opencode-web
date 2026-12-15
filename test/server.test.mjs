@@ -197,12 +197,10 @@ test("readPassword prefers OPENCODE_PASSWORD", async () => {
   }
 })
 
-test("health reports the upstream", async () => {
+test("health reports only whether the client is running", async () => {
   const response = await fetch(`${baseUrl}/health`)
   assert.equal(response.status, 200)
-  const body = await response.json()
-  assert.equal(body.ok, true)
-  assert.match(body.upstream, /^http:\/\/127\.0\.0\.1:\d+$/)
+  assert.deepEqual(await response.json(), { ok: true })
 })
 
 test("serves the index page", async () => {

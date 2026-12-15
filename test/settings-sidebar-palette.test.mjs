@@ -228,6 +228,27 @@ function fillNumberFields(app, values = {}) {
   }
 }
 
+test("first use opens Access settings and saves the owner's choice without keeping the password in the form", async () => {
+  const app = settingsHarness({ api: async (route) => route === "/web/access"
+    ? { enabled: true, username: "opencode-web", setupPending: true }
+    : { mode: "ask" } })
+  await app.context.offerWebAccessSetup()
+  assert.equal(app.node("#settings-page-access").hidden, false)
+  assert.equal(app.node("#settings-access-setup").hidden, false)
+  app.node("#settings-access-enabled").checked = false
+  app.node("#settings-access-username").value = "owner"
+  app.node("#settings-access-current").value = "current-test-password"
+  app.node("#settings-access-new").value = "New!"
+  await app.context.saveAccessSettings({ preventDefault() {} })
+  const request = app.requests.find(({ request }) => request?.method === "PUT")
+  assert.deepEqual(JSON.parse(request.request.body), {
+    enabled: false, username: "owner", currentPassword: "current-test-password", newPassword: "New!",
+  })
+  assert.equal(app.node("#settings-access-current").value, "")
+  assert.equal(app.node("#settings-access-new").value, "")
+  assert.equal(app.reloads.length, 1)
+})
+
 test("openSettings fills the scaled values and focuses the first field", () => {
   const app = settingsHarness({
     config: {
