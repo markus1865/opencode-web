@@ -17,9 +17,10 @@ requests. It also supports the GitHub Copilot CLI as an optional backend.
    node opencodeweb-server.mjs
    ```
 
-3. Open [http://127.0.0.1:5173](http://127.0.0.1:5173). On first use, sign in
-   as `opencode-web` with the code in `~/.config/opencode-web/web-setup-code`.
-   Then use **Settings → Access** to set your password.
+3. While setup is pending, open the one-time login link printed by the server.
+   It opens **Settings → Access**, where you choose a user name and a new
+   password twice. You can skip the password for now; a new browser then needs
+   a new link printed by a server start.
 
 ## Screenshots
 

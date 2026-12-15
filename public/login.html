@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>OpenCode Web login</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #16181d;
+        color: #e6e6e6;
+        font: 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      main {
+        width: min(520px, 90vw);
+        padding: 28px;
+        background: #101216;
+        border: 1px solid #2b2b2b;
+        border-radius: 6px;
+      }
+      h1 { margin: 0 0 14px; font-size: 16px; }
+      p { margin: 10px 0 0; color: #b8b8b8; }
+      #status { color: #e6e6e6; }
+    </style>
+    <script type="module" src="/login.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>OpenCode Web login</h1>
+      <p id="status">Use the one-time login link that opencode-web printed in the terminal.</p>
+      <p>If you already set a browser password, open the app and enter your user name and password. If the link expired, restart opencode-web to print a new link.</p>
+    </main>
+  </body>
+</html>

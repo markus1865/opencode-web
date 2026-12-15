@@ -43,8 +43,8 @@ test("invalid directories and unsafe settings files fail closed", () => {
 test("updating source directories needs same-origin JSON and the current password even with login off", async () => {
   const dir = fs.mkdtempSync(path.join(temp, "source-roots-"))
   const access = openWebAccess(dir)
-  const setup = fs.readFileSync(path.join(dir, "web-setup-code"), "utf8")
-  await access.update({ enabled: false, username: "owner", currentPassword: setup, newPassword: "password" })
+  const cookie = `ocweb_session=${access.exchangeLoginToken(access.issueLoginToken())}`
+  await access.update({ enabled: false, username: "owner", newPassword: "password", confirmPassword: "password" }, cookie)
   const sourceRootSettings = openSourceRoots(dir)
   const server = createServer({ webAccess: access, sourceRootSettings })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
@@ -117,14 +117,13 @@ test("startup rejects a root retargeted after approval was checked", () => {
 test("source directory settings require browser authentication when login is on", async () => {
   const dir = fs.mkdtempSync(path.join(temp, "source-roots-"))
   const access = openWebAccess(dir)
-  const setup = fs.readFileSync(path.join(dir, "web-setup-code"), "utf8")
+  const cookie = `ocweb_session=${access.exchangeLoginToken(access.issueLoginToken())}`
   const server = createServer({ webAccess: access, sourceRootSettings: openSourceRoots(dir) })
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
   const base = `http://127.0.0.1:${server.address().port}`
   try {
     assert.equal((await fetch(`${base}/web/source-roots`)).status, 401)
-    const authorization = `Basic ${Buffer.from(`opencode-web:${setup}`).toString("base64")}`
-    assert.equal((await fetch(`${base}/web/source-roots`, { headers: { authorization } })).status, 200)
+    assert.equal((await fetch(`${base}/web/source-roots`, { headers: { cookie } })).status, 200)
   } finally {
     await new Promise((resolve) => server.close(resolve))
     fs.rmSync(dir, { recursive: true, force: true })

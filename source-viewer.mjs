@@ -154,7 +154,8 @@ export function createSourceViewer({ roots = [], expectedRealRoots, allows, allo
       return send(res, 403, "Cross-origin request rejected")
     }
     const authorization = req.headers.authorization || ""
-    if (!await allows(authorization)) return challenge(res)
+    const cookie = req.headers.cookie || ""
+    if (!await allows(authorization, cookie)) return challenge(res)
     if (url.pathname === "/source") {
       try { return send(res, 200, await fs.promises.readFile(path.join(publicDir, "source.html")), "text/html; charset=utf-8") }
       catch { return send(res, 500, "Could not load source viewer") }
@@ -167,7 +168,7 @@ export function createSourceViewer({ roots = [], expectedRealRoots, allows, allo
     const requested = url.searchParams.get("path") || ""
     try {
       const text = await readSource(approved, requested, allowUntracked)
-      if (!await allows(authorization)) return challenge(res)
+      if (!await allows(authorization, cookie)) return challenge(res)
       return send(res, 200, JSON.stringify({ path: requested, text }), "application/json; charset=utf-8")
     } catch (error) {
       const status = error.status || (error.code === "ENOENT" ? 404 : 500)

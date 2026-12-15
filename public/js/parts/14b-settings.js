@@ -63,20 +63,28 @@ function showSettingsPage(page) {
 }
 
 function showAccessSettings(settings) {
+  const setup = settings.setupPending === true
   $("#settings-access-enabled").checked = settings.enabled
   $("#settings-access-username").value = settings.username
-  $("#settings-access-setup").hidden = !settings.setupPending
-  $("#settings-access-current-label").textContent = settings.setupPending ? "One-time setup code" : "Current password"
-  $("#settings-access-new-label").textContent = settings.setupPending ? "New password" : "New password (optional)"
-  $("#settings-access-new").required = settings.setupPending
-  $("#settings-access-confirm").required = settings.setupPending
+  $("#settings-access-setup").hidden = !setup
+  $("#settings-access-current-row").hidden = setup
+  $("#settings-access-current").required = !setup
+  $("#settings-access-current-label").textContent = "Current password"
+  $("#settings-access-new-label").textContent = setup ? "New password" : "New password (optional)"
+  $("#settings-access-new").required = setup
+  $("#settings-access-confirm").required = setup
+  $("#settings-access-skip").hidden = !setup
+  $("#settings-access-save").textContent = setup ? "Set password" : "Save access settings"
+  $("#settings-access-logout").hidden = !settings.session
   $("#settings-access-status").textContent = ""
   $("#settings-access-save").disabled = false
+  $("#settings-access-skip").disabled = false
 }
 
 async function loadAccessSettings() {
   const loadId = ++accessLoadId
   $("#settings-access-save").disabled = true
+  $("#settings-access-skip").disabled = true
   $("#settings-access-status").textContent = "Loading access settings…"
   try {
     const settings = await api("/web/access")
@@ -174,6 +182,24 @@ function updateAccessPasswordHint() {
   }
 }
 
+async function submitAccessSettings(body) {
+  const button = $("#settings-access-save")
+  const skip = $("#settings-access-skip")
+  const current = $("#settings-access-current")
+  const next = $("#settings-access-new")
+  const confirm = $("#settings-access-confirm")
+  current.value = next.value = confirm.value = ""
+  button.disabled = skip.disabled = true
+  try {
+    await api("/web/access", { method: "PUT", body })
+    location.reload()
+  } catch (error) {
+    $("#settings-access-status").textContent = error.message
+    button.disabled = false
+    skip.disabled = false
+  }
+}
+
 async function saveAccessSettings(event) {
   event.preventDefault()
   const button = $("#settings-access-save")
@@ -186,21 +212,39 @@ async function saveAccessSettings(event) {
     confirm.focus()
     return
   }
-  const body = JSON.stringify({
+  if ($("#settings-access-setup").hidden === false && !next.value) {
+    $("#settings-access-status").textContent = "Enter a new password, or choose Skip password for now."
+    next.focus()
+    return
+  }
+  await submitAccessSettings(JSON.stringify({
     enabled: $("#settings-access-enabled").checked,
     username: $("#settings-access-username").value,
     currentPassword: current.value,
     newPassword: next.value,
     confirmPassword: confirm.value,
-  })
-  current.value = next.value = confirm.value = ""
-  button.disabled = true
+  }))
+}
+
+async function skipAccessPassword(event) {
+  event.preventDefault()
+  if ($("#settings-access-skip").disabled) return
+  await submitAccessSettings(JSON.stringify({
+    enabled: $("#settings-access-enabled").checked,
+    username: $("#settings-access-username").value,
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+    skipPassword: true,
+  }))
+}
+
+async function logoutWebAccess() {
   try {
-    await api("/web/access", { method: "PUT", body })
+    await api("/web/logout", { method: "POST" })
     location.reload()
   } catch (error) {
     $("#settings-access-status").textContent = error.message
-    button.disabled = false
   }
 }
 
@@ -373,6 +417,8 @@ for (const page of SETTINGS_PAGES) {
   })
 }
 $("#settings-access-form").addEventListener("submit", saveAccessSettings)
+$("#settings-access-skip").addEventListener("click", skipAccessPassword)
+$("#settings-access-logout").addEventListener("click", logoutWebAccess)
 $("#settings-access-new").addEventListener("input", updateAccessPasswordHint)
 $("#settings-access-confirm").addEventListener("input", updateAccessPasswordHint)
 $("#settings-source-roots-form").addEventListener("submit", saveSourceRoots)

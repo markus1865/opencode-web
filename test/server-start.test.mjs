@@ -121,19 +121,43 @@ test("reports an opencode web server that is already running", async () => {
   }
 })
 
-test("prints a first-use hint without the setup code on start", async () => {
+function loginLink(stdout, port) {
+  const match = stdout.match(
+    new RegExp(`First use: open (http://127\\.0\\.0\\.1:${port}/login#login=([A-Za-z0-9_-]{43}))`),
+  )
+  return match ? { url: match[1], token: match[2] } : null
+}
+
+function logIn(origin, token) {
+  return fetch(`${origin}/web/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin },
+    body: JSON.stringify({ token }),
+  })
+}
+
+test("prints a one-time first-use link that signs in without a password", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-first-use-"))
   const port = await freePort()
   const server = startServer(home, port)
   try {
-    await waitForOutput(server, "Choose a user name and a new password there.")
+    await waitForOutput(server, "each server start prints a new link.")
     const stdout = server.stdout()
-    const setupFile = path.join(home, ".config", "opencode-web", "web-setup-code")
-    const code = fs.readFileSync(setupFile, "utf8")
-    assert.match(stdout, new RegExp(`First use: open http://127\\.0\\.0\\.1:${port} and sign in as opencode-web with the one-time setup code in ${setupFile}\\.`))
-    assert.match(stdout, new RegExp(`Run cat ${setupFile} to read the code\\.`))
-    assert.match(stdout, /Enter the code again in Settings > Access\./)
-    assert.doesNotMatch(stdout, new RegExp(code))
+    const link = loginLink(stdout, port)
+    assert.ok(link, stdout)
+    assert.match(stdout, /This one-time link expires in 10 minutes\./)
+    assert.match(stdout, /Set a browser password in Settings > Access\./)
+    const settingsDir = path.join(home, ".config", "opencode-web")
+    assert.equal(fs.existsSync(path.join(settingsDir, "web-setup-code")), false)
+    assert.equal(fs.readFileSync(path.join(settingsDir, "web-access.json"), "utf8").includes(link.token), false)
+    const origin = `http://127.0.0.1:${port}`
+    const response = await logIn(origin, link.token)
+    assert.equal(response.status, 200)
+    const cookie = response.headers.get("set-cookie").split(";")[0]
+    assert.equal((await fetch(`${origin}/`)).status, 401)
+    assert.equal((await fetch(`${origin}/`, { headers: { cookie } })).status, 200)
+    const access = await (await fetch(`${origin}/web/access`, { headers: { cookie } })).json()
+    assert.deepEqual(access, { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false, session: true })
   } finally {
     server.child.kill("SIGKILL")
     await server.exited
@@ -145,8 +169,8 @@ test("prints no first-use hint after setup is complete", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-set-up-"))
   const settingsDir = path.join(home, ".config", "opencode-web")
   const access = openWebAccess(settingsDir)
-  const code = fs.readFileSync(path.join(settingsDir, "web-setup-code"), "utf8")
-  await access.update({ enabled: true, username: "owner", currentPassword: code, newPassword: "Owner!" })
+  const cookie = `ocweb_session=${access.exchangeLoginToken(access.issueLoginToken())}`
+  await access.update({ enabled: true, username: "owner", newPassword: "Owner!", confirmPassword: "Owner!" }, cookie)
   const server = startServer(home, await freePort())
   try {
     await waitForOutput(server, "copilot cli backend off")
@@ -155,6 +179,38 @@ test("prints no first-use hint after setup is complete", async () => {
   } finally {
     server.child.kill("SIGKILL")
     await server.exited
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test("prints a fresh first-use link on each start while setup is pending", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "opencode-web-new-link-"))
+  const firstPort = await freePort()
+  const secondPort = await freePort()
+  let first
+  let second
+  try {
+    first = startServer(home, firstPort)
+    await waitForOutput(first, "each server start prints a new link.")
+    const firstLink = loginLink(first.stdout(), firstPort)
+    assert.ok(firstLink, first.stdout())
+    first.child.kill("SIGKILL")
+    await first.exited
+    first = null
+    second = startServer(home, secondPort)
+    await waitForOutput(second, "each server start prints a new link.")
+    const secondLink = loginLink(second.stdout(), secondPort)
+    assert.ok(secondLink, second.stdout())
+    assert.notEqual(secondLink.token, firstLink.token)
+    const origin = `http://127.0.0.1:${secondPort}`
+    assert.equal((await logIn(origin, firstLink.token)).status, 401)
+    assert.equal((await logIn(origin, secondLink.token)).status, 200)
+  } finally {
+    for (const server of [first, second]) {
+      if (!server) continue
+      server.child.kill("SIGKILL")
+      await server.exited
+    }
     fs.rmSync(home, { recursive: true, force: true })
   }
 })

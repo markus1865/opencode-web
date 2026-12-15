@@ -262,24 +262,62 @@ test("source directory settings reject relative paths and show save errors", asy
 
 test("first use opens Access settings and saves the owner's choice without keeping the password in the form", async () => {
   const app = settingsHarness({ api: async (route) => route === "/web/access"
-    ? { enabled: true, username: "opencode-web", setupPending: true }
+    ? { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false, session: true }
     : { mode: "ask" } })
   await app.context.offerWebAccessSetup()
   assert.equal(app.node("#settings-page-access").hidden, false)
   assert.equal(app.node("#settings-access-setup").hidden, false)
+  assert.equal(app.node("#settings-access-current-row").hidden, true)
+  assert.equal(app.node("#settings-access-skip").hidden, false)
+  assert.equal(app.node("#settings-access-logout").hidden, false)
+  assert.equal(app.node("#settings-access-save").textContent, "Set password")
   app.node("#settings-access-enabled").checked = false
   app.node("#settings-access-username").value = "owner"
-  app.node("#settings-access-current").value = "current-test-password"
   app.node("#settings-access-new").value = "New!"
   app.node("#settings-access-confirm").value = "New!"
   await app.context.saveAccessSettings({ preventDefault() {} })
   const request = app.requests.find(({ request }) => request?.method === "PUT")
   assert.deepEqual(JSON.parse(request.request.body), {
-    enabled: false, username: "owner", currentPassword: "current-test-password", newPassword: "New!", confirmPassword: "New!",
+    enabled: false, username: "owner", currentPassword: "", newPassword: "New!", confirmPassword: "New!",
   })
   assert.equal(app.node("#settings-access-current").value, "")
   assert.equal(app.node("#settings-access-new").value, "")
   assert.equal(app.node("#settings-access-confirm").value, "")
+  assert.equal(app.reloads.length, 1)
+})
+
+test("first-use save without a password tells the owner to skip instead", async () => {
+  const app = settingsHarness()
+  app.context.showAccessSettings({ enabled: true, username: "opencode-web", setupPending: true, passwordSet: false, session: true })
+  await app.context.saveAccessSettings({ preventDefault() {} })
+  assert.equal(app.requests.length, 0)
+  assert.match(app.node("#settings-access-status").textContent, /Skip password for now/)
+  assert.equal(app.reloads.length, 0)
+})
+
+test("skipping the setup password sends the skip request without passwords", async () => {
+  const app = settingsHarness({ api: async (route) => route === "/web/access"
+    ? { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false, session: true }
+    : { mode: "ask" } })
+  await app.context.offerWebAccessSetup()
+  app.node("#settings-access-username").value = "owner"
+  await app.context.skipAccessPassword({ preventDefault() {} })
+  const request = app.requests.find(({ request }) => request?.method === "PUT")
+  assert.deepEqual(JSON.parse(request.request.body), {
+    enabled: true, username: "owner", currentPassword: "", newPassword: "", confirmPassword: "", skipPassword: true,
+  })
+  assert.equal(app.reloads.length, 1)
+})
+
+test("sign out posts to logout when a session is active", async () => {
+  const app = settingsHarness({ api: async (route) => route === "/web/logout" ? { ok: true } : { mode: "ask" } })
+  app.context.showAccessSettings({ enabled: true, username: "owner", setupPending: false, passwordSet: true, session: true })
+  assert.equal(app.node("#settings-access-logout").hidden, false)
+  assert.equal(app.node("#settings-access-skip").hidden, true)
+  assert.equal(app.node("#settings-access-save").textContent, "Save access settings")
+  await app.context.logoutWebAccess()
+  const request = app.requests.find(({ path }) => path === "/web/logout")
+  assert.equal(request.request.method, "POST")
   assert.equal(app.reloads.length, 1)
 })
 

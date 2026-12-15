@@ -244,7 +244,7 @@
         </div>
         <div id="settings-page-access" hidden>
           <form id="settings-access-form">
-            <p class="settings-hint" id="settings-access-setup" hidden>Enter your one-time setup code. Choose a new password and repeat it. If you skip setup, browser login stays on.</p>
+            <p class="settings-hint settings-warning" id="settings-access-setup" hidden>Set a browser password to protect this app from other local users. If you skip, this browser stays signed in, and a new browser needs a new login link from the terminal.</p>
             <div class="settings-row">
               <label class="settings-label" for="settings-access-enabled">Require browser login</label>
               <input class="settings-check" id="settings-access-enabled" type="checkbox" checked />
@@ -255,7 +255,7 @@
               <label class="settings-label" for="settings-access-username">User name</label>
               <input class="settings-input" id="settings-access-username" autocomplete="username" type="text" maxlength="128" required />
             </div>
-            <div class="settings-row">
+            <div class="settings-row" id="settings-access-current-row">
               <label class="settings-label" id="settings-access-current-label" for="settings-access-current">Current password</label>
               <input class="settings-input" id="settings-access-current" autocomplete="current-password" type="password" required />
             </div>
@@ -267,9 +267,13 @@
               <label class="settings-label" for="settings-access-confirm">Repeat new password</label>
               <input class="settings-input" id="settings-access-confirm" autocomplete="new-password" type="password" />
             </div>
-            <button class="btn allow" id="settings-access-save" type="submit" disabled>Save access settings</button>
+            <div class="settings-access-buttons">
+              <button class="btn allow" id="settings-access-save" type="submit" disabled>Save access settings</button>
+              <button class="btn" id="settings-access-skip" type="button" hidden>Skip password for now</button>
+            </div>
             <p class="settings-hint" id="settings-access-status" role="status"></p>
           </form>
+          <button class="btn settings-access-logout" id="settings-access-logout" type="button" hidden>Sign out</button>
           <form id="settings-source-roots-form">
             <h2 class="settings-section-heading">Source viewer directories</h2>
             <p class="settings-hint" id="settings-source-roots-help">Enter one absolute directory path per line. Leave empty to remove all approved directories. By default, only Git-tracked files can be viewed; server configuration can allow untracked files.</p>

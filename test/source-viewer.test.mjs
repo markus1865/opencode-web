@@ -343,19 +343,18 @@ test("the source viewer follows the main app login setting and credentials", asy
   const dir = fs.mkdtempSync(path.join(temp, "source-access-test-"))
   try {
     const access = openWebAccess(dir)
-    const first = fs.readFileSync(path.join(dir, "web-setup-code"), "utf8")
-    const firstAuth = basic("opencode-web", first)
+    const cookie = `ocweb_session=${access.exchangeLoginToken(access.issueLoginToken())}`
     await fixture(async ({ base, root }) => {
       const file = path.join(root, "code.txt")
       assert.equal((await data(base, file, "")).status, 401)
-      assert.equal((await data(base, file, firstAuth)).status, 200)
-      await access.update({ enabled: false, username: "opencode-web", currentPassword: first, newPassword: "Owner!" })
+      assert.equal((await data(base, file, "", { cookie })).status, 200)
+      await access.update({ enabled: false, username: "opencode-web", newPassword: "Owner!", confirmPassword: "Owner!" }, cookie)
       assert.equal((await data(base, file, "")).status, 200)
       assert.equal((await data(base, path.join(root, "untracked.txt"), "")).status, 403)
       assert.equal((await data(base, file, "", { origin: "http://other.example" })).status, 403)
-      await access.update({ enabled: true, username: "owner", currentPassword: "Owner!", newPassword: "New!" })
+      await access.update({ enabled: true, username: "owner", currentPassword: "Owner!", newPassword: "New!", confirmPassword: "New!" })
       assert.equal((await data(base, file, "")).status, 401)
-      assert.equal((await data(base, file, firstAuth)).status, 401)
+      assert.equal((await data(base, file, "", { cookie })).status, 401)
       assert.equal((await data(base, file, basic("owner", "New!"))).status, 200)
     }, { allows: access.allows })
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }

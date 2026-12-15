@@ -3183,6 +3183,27 @@ figure.img figcaption {
   padding-top: 8px;
 }
 
+.settings-hint.settings-warning {
+  color: var(--yellow);
+}
+
+.settings-access-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.settings-access-buttons .btn,
+.settings-access-logout {
+  width: auto;
+  padding: 5px 12px;
+}
+
+.settings-access-logout {
+  margin-top: 10px;
+}
+
 .stash-row {
   display: flex;
   flex-direction: column;

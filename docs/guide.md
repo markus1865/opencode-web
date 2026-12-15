@@ -11,29 +11,41 @@
    node opencodeweb-server.mjs
    ```
 
-2. On start, the server prints a first-use hint with the setup file path
-   until setup is complete. The hint does not print the code itself.
-   Open `http://127.0.0.1:5173` in a browser. On first use, sign in as
-   `opencode-web` with the code from the owner-only file
-   `~/.config/opencode-web/web-setup-code`. In first-use settings, enter that
-   code again, choose a user name and a new password, and choose whether to
-   require browser login. The code is invalidated and removed on save.
-3. Use **Settings → Access** to change the login mode, user name, or password.
-   Enter your current password to save, even when login is off. Enter a new
-   password twice. Both entries must match. Leave the new password field empty
-   to keep it. A new password may be any non-empty single
-   line of UTF-8 text up to 4096 bytes; no character classes are required.
-   Choose a long, unique password. Changes apply immediately and close existing
-   web connections. Reload and sign in again if required.
+2. While setup is pending, each server start prints a one-time login link.
+   Open that link in a browser. The token stays in the URL fragment and does
+   not reach the server in the page request. The login page sends it to the
+   local server in a same-origin POST request and removes it from the address.
+   The link expires after 10 minutes and works once. It sets an HttpOnly,
+   SameSite=Strict session cookie that lasts 30 days. Each browser profile
+   needs its own link click once. The link opens **Settings → Access**.
+3. Choose a user name and a new password, enter the password twice, and choose
+   whether to require browser login. Both password entries must match. A
+   browser password is strongly advised: it protects this app from other local
+   users. If you choose **Skip password for now**, setup stays pending, the
+   Access settings keep a warning, and each server start prints a new login
+   link. A new browser then also needs a new link. Without a password, browser
+   login cannot be turned off.
+4. Use **Settings → Access** to change the login mode, user name, or password.
+   After a password is set, enter your current password to save, even when
+   login is off. Enter a new password twice. Both entries must match. Leave the
+   new password field empty to keep it. A new password may be any non-empty
+   single line of UTF-8 text up to 4096 bytes; no character classes are
+   required. Choose a long, unique password. Changes apply immediately and
+   close existing web connections. A password change ends all browser logins
+   except the initial setup login. **Sign out** removes the current browser
+   login. Reload and sign in again if required.
 
 The owner-only `~/.config/opencode-web/web-access.json` stores the user name,
-login mode and a salted scrypt hash, not the password. An existing saved
-plaintext password is migrated without changing it. The obsolete initial
-password file is removed. If you forget the password or suspect it leaked,
-stop OpenCode Web, delete **only** `web-access.json`, then start it again.
-This forces login on, generates a fresh setup code, and prompts for setup.
-It does not delete sessions or change the upstream OpenCode password. Do not
-put passwords or setup codes in URLs, scripts, or chat messages.
+login mode, a salted scrypt hash when a password is set, and hashes of the
+active browser logins and the current one-time login token. It does not store
+raw browser login tokens, one-time login tokens, or passwords. Expired entries
+are removed. An existing saved plaintext password is migrated without changing
+it. The obsolete setup code and initial password files are removed. If you
+forget the password or suspect it leaked, stop OpenCode Web, delete **only**
+`web-access.json`, then start it again. This forces login on, prints a fresh
+one-time login link, and prompts for setup. It does not delete chat sessions in
+the upstream OpenCode server or change the upstream OpenCode password. Do not share the one-time login link
+or put passwords in URLs, scripts, or chat messages.
 
 With login enabled, the browser password protects the app, its API and event
 stream, and the local file routes. Only `GET /health` is public and it returns
@@ -100,9 +112,10 @@ the approved directories, explicitly set `OPENCODE_WEB_SOURCE_UNTRACKED=1`
 when starting the server. This allows all untracked files in those directories,
 including any secrets they contain; tracked files can also contain secrets.
 
-Use the same user name and password as OpenCode Web. Your browser may prompt
-again because the viewer runs on a separate localhost origin (port 5174 by
-default; change it with `OPENCODE_WEB_SOURCE_PORT`). The viewer has no app API
+Use the same login as OpenCode Web. On `127.0.0.1` the browser sends the same
+session cookie; with only a browser password it may prompt again because the
+viewer runs on a separate port (5174 by default; change it with
+`OPENCODE_WEB_SOURCE_PORT`). The viewer has no app API
 or user-provided active content. It accepts loopback requests with local Host
 values only and rejects cross-origin file requests. Files are sent as inert
 text data, not executable HTML.

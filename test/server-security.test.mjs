@@ -7,7 +7,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { createServer } from "../opencodeweb-server.mjs"
 import { validateWebPassword } from "../source-viewer.mjs"
-import { openWebAccess } from "../web-access.mjs"
+import { openWebAccess, SESSION_COOKIE } from "../web-access.mjs"
 
 const publicDir = fileURLToPath(new URL("../public", import.meta.url))
 
@@ -60,55 +60,120 @@ const webToken = "test-web-password"
 const authorization = `Basic ${Buffer.from(`opencode-web:${webToken}`).toString("base64")}`
 
 const basicAuth = (user, password) => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`
+const sessionCookie = (session) => `${SESSION_COOKIE}=${session}`
 
-function putAccess(base, body, auth) {
+function putAccess(base, body, headers = {}) {
   return fetch(`${base}/web/access`, {
     method: "PUT",
-    headers: { "content-type": "application/json", origin: base, authorization: auth },
+    headers: { "content-type": "application/json", origin: base, ...headers },
     body: JSON.stringify(body),
   })
+}
+
+function postLogin(base, token) {
+  return fetch(`${base}/web/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base },
+    body: JSON.stringify({ token }),
+  })
+}
+
+function loginCookie(response) {
+  const header = response.headers.get("set-cookie")
+  assert.ok(header)
+  return header.split(";")[0]
+}
+
+function setupSession(access) {
+  return sessionCookie(access.exchangeLoginToken(access.issueLoginToken()))
 }
 
 function seedWebAccess() {
   const dir = tempDir()
   const access = openWebAccess(dir)
-  const setupFile = path.join(dir, "web-setup-code")
-  return { dir, access, setupFile, setupCode: fs.readFileSync(setupFile, "utf8") }
+  return { dir, access, cookie: setupSession(access) }
 }
 
-test("enrolls and changes browser access without letting an unauthenticated user take ownership", async () => {
+test("first-use link creates a session and sets a password while keeping that session", async () => {
   const dir = tempDir()
-  const basic = (user, password) => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`
-  const put = (base, body, auth, origin = base) => fetch(`${base}/web/access`, {
-    method: "PUT", headers: { "content-type": "application/json", origin, ...(auth && { authorization: auth }) }, body: JSON.stringify(body),
-  })
+  const access = openWebAccess(dir)
+  const setupFile = path.join(dir, "web-setup-code")
   try {
-    const access = openWebAccess(dir)
-    const setupFile = path.join(dir, "web-setup-code")
-    const first = fs.readFileSync(setupFile, "utf8")
-    assert.equal(fs.statSync(setupFile).mode & 0o777, 0o600)
-    const initialAuth = basic("opencode-web", first)
-    const disabled = { enabled: false, username: "opencode-web", currentPassword: first, newPassword: "Owner!" }
-    const enabled = { enabled: true, username: "new-user", currentPassword: disabled.newPassword, newPassword: "New! ☕" }
+    assert.equal(fs.existsSync(setupFile), false)
+    assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false })
+    const token = access.issueLoginToken()
+    assert.match(token, /^[A-Za-z0-9_-]{43}$/)
+    assert.equal(fs.readFileSync(path.join(dir, "web-access.json"), "utf8").includes(token), false)
     await withWeb({ webAccess: access }, async (base) => {
-      assert.equal((await put(base, disabled)).status, 401)
-      const state = await fetch(`${base}/web/access`, { headers: { authorization: initialAuth } })
-      assert.deepEqual(await state.json(), { enabled: true, username: "opencode-web", setupPending: true })
-      assert.equal((await put(base, disabled, initialAuth, "http://other.example")).status, 403)
-      assert.equal((await put(base, { ...disabled, newPassword: first }, initialAuth)).status, 400)
-      assert.equal((await put(base, { ...disabled, confirmPassword: "Different!" }, initialAuth)).status, 400)
-      assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true })
-      assert.equal((await put(base, disabled, initialAuth)).status, 200)
-      assert.equal(fs.existsSync(setupFile), false)
-      assert.equal((await fetch(base)).status, 200)
-      assert.equal((await put(base, { ...enabled, currentPassword: first })).status, 403)
+      assert.equal((await fetch(`${base}/`)).status, 401)
+      const navigation = await rawGet(new URL(base).port, "/", { "sec-fetch-mode": "navigate", "sec-fetch-site": "none" })
+      assert.equal(navigation.status, 302)
+      assert.equal(navigation.headers.location, "/login")
+      const state = await fetch(`${base}/web/access`)
+      assert.equal(state.status, 401)
+      assert.equal(state.headers.get("www-authenticate"), null)
+      const loginPage = await fetch(`${base}/login`)
+      assert.equal(loginPage.status, 200)
+      assert.match(await loginPage.text(), /\/login\.js/)
+      const script = await fetch(`${base}/login.js`)
+      assert.equal(script.status, 200)
+      assert.match(await script.text(), /replaceState/)
+      const crossSite = await fetch(`${base}/web/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://other.example" },
+        body: JSON.stringify({ token }),
+      })
+      assert.equal(crossSite.status, 403)
+      const login = await postLogin(base, token)
+      assert.equal(login.status, 200)
+      assert.match(login.headers.get("set-cookie"),
+        /^ocweb_session=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Strict; Max-Age=2592000$/)
+      const cookie = loginCookie(login)
+      assert.equal((await postLogin(base, token)).status, 401)
+      const settings = await fetch(`${base}/web/access`, { headers: { cookie } })
+      assert.deepEqual(await settings.json(),
+        { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false, session: true })
+      const crossOrigin = await putAccess(base, {
+        enabled: true, username: "owner", currentPassword: "", newPassword: "Owner!", confirmPassword: "Owner!",
+      }, { cookie, origin: "http://other.example" })
+      assert.equal(crossOrigin.status, 403)
+      const save = await putAccess(base, {
+        enabled: true, username: "owner", currentPassword: "", newPassword: "Owner!", confirmPassword: "Owner!",
+      }, { cookie })
+      assert.equal(save.status, 200)
+      assert.equal((await fetch(base, { headers: { cookie } })).status, 200)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("owner", "Owner!") } })).status, 200)
     })
-    const reopened = openWebAccess(dir)
-    assert.deepEqual(reopened.settings(), { enabled: false, username: "opencode-web", setupPending: false })
-    await withWeb({ webAccess: reopened }, async (base) => {
-      assert.equal((await put(base, enabled)).status, 200)
-      assert.equal((await fetch(base, { headers: { authorization: initialAuth } })).status, 401)
-      assert.equal((await fetch(base, { headers: { authorization: basic("new-user", enabled.newPassword) } })).status, 200)
+    assert.deepEqual(openWebAccess(dir).settings(),
+      { enabled: true, username: "owner", setupPending: false, passwordSet: true })
+    assert.throws(() => access.issueLoginToken(), /setup is pending/)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("access changes require the current password and a password change ends all browser logins", async () => {
+  const { dir, access, cookie } = seedWebAccess()
+  try {
+    await access.update({ enabled: true, username: "owner", newPassword: "Owner!", confirmPassword: "Owner!" }, cookie)
+    assert.equal(access.sessionActive(cookie), true)
+    await withWeb({ webAccess: access }, async (base) => {
+      const wrong = await putAccess(base, {
+        enabled: true, username: "owner", currentPassword: "wrong", newPassword: "", confirmPassword: "",
+      }, { cookie })
+      assert.equal(wrong.status, 403)
+      const rename = await putAccess(base, {
+        enabled: false, username: "owner", currentPassword: "Owner!", newPassword: "", confirmPassword: "",
+      }, { cookie })
+      assert.equal(rename.status, 200)
+      assert.equal(access.sessionActive(cookie), true)
+      assert.equal((await fetch(`${base}/web/access`, { headers: { cookie } })).status, 200)
+      const changed = await putAccess(base, {
+        enabled: true, username: "new-user", currentPassword: "Owner!", newPassword: "New! ☕", confirmPassword: "New! ☕",
+      }, { cookie })
+      assert.equal(changed.status, 200)
+      assert.equal(access.sessionActive(cookie), false)
+      assert.equal((await fetch(base, { headers: { cookie } })).status, 401)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("owner", "Owner!") } })).status, 401)
+      assert.equal((await fetch(base, { headers: { authorization: basicAuth("new-user", "New! ☕") } })).status, 200)
     })
     const saved = path.join(dir, "web-access.json")
     assert.equal(fs.statSync(saved).mode & 0o777, 0o600)
@@ -116,48 +181,98 @@ test("enrolls and changes browser access without letting an unauthenticated user
     assert.equal(Object.hasOwn(stored, "password"), false)
     assert.match(stored.hash, /^[0-9a-f]{64}$/)
     assert.match(stored.salt, /^[0-9a-f]{32}$/)
-    assert.deepEqual(openWebAccess(dir).settings(), { enabled: true, username: "new-user", setupPending: false })
-  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
-})
-
-test("changes the password when the repeated entry matches", async () => {
-  const { dir, access, setupFile, setupCode } = seedWebAccess()
-  try {
-    await withWeb({ webAccess: access }, async (base) => {
-      const response = await putAccess(base, {
-        enabled: true,
-        username: "owner",
-        currentPassword: setupCode,
-        newPassword: "New! Owner",
-        confirmPassword: "New! Owner",
-      }, basicAuth("opencode-web", setupCode))
-      assert.equal(response.status, 200)
-      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", setupCode) } })).status, 401)
-      assert.equal((await fetch(base, { headers: { authorization: basicAuth("owner", "New! Owner") } })).status, 200)
-    })
-    assert.equal(fs.existsSync(setupFile), false)
-    assert.deepEqual(openWebAccess(dir).settings(), { enabled: true, username: "owner", setupPending: false })
+    assert.deepEqual(openWebAccess(dir).settings(),
+      { enabled: true, username: "new-user", setupPending: false, passwordSet: true })
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
 test("refuses a new password when the repeated entry differs", async () => {
-  const { dir, access, setupFile, setupCode } = seedWebAccess()
+  const { dir, access, cookie } = seedWebAccess()
   try {
     await withWeb({ webAccess: access }, async (base) => {
       const response = await putAccess(base, {
         enabled: true,
         username: "owner",
-        currentPassword: setupCode,
+        currentPassword: "",
         newPassword: "New! Owner",
         confirmPassword: "New! Typo",
-      }, basicAuth("opencode-web", setupCode))
+      }, { cookie })
       assert.equal(response.status, 400)
       assert.match(await response.text(), /must match the new password/)
-      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", setupCode) } })).status, 200)
-      assert.equal((await fetch(base, { headers: { authorization: basicAuth("opencode-web", "New! Owner") } })).status, 401)
+      assert.equal((await fetch(base, { headers: { cookie } })).status, 200)
     })
-    assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true })
-    assert.equal(fs.existsSync(setupFile), true)
+    assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false })
+    assert.equal(access.sessionActive(cookie), true)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("skipping the password keeps setup pending, the session, and link access", async () => {
+  const dir = tempDir()
+  const access = openWebAccess(dir)
+  let cookie = ""
+  try {
+    const firstToken = access.issueLoginToken()
+    await withWeb({ webAccess: access }, async (base) => {
+      const login = await postLogin(base, firstToken)
+      assert.equal(login.status, 200)
+      cookie = loginCookie(login)
+      const missingSkip = await putAccess(base, {
+        enabled: true, username: "opencode-web", currentPassword: "", newPassword: "", confirmPassword: "",
+      }, { cookie })
+      assert.equal(missingSkip.status, 400)
+      const skip = await putAccess(base, {
+        enabled: true, username: "owner", currentPassword: "", newPassword: "", confirmPassword: "", skipPassword: true,
+      }, { cookie })
+      assert.equal(skip.status, 200)
+      assert.equal((await fetch(base, { headers: { cookie } })).status, 200)
+      assert.deepEqual(access.settings(), { enabled: true, username: "owner", setupPending: true, passwordSet: false })
+      const secondToken = access.issueLoginToken()
+      assert.notEqual(secondToken, firstToken)
+      assert.equal((await postLogin(base, secondToken)).status, 200)
+    })
+    assert.equal(openWebAccess(dir).sessionActive(cookie), true)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("one-time login tokens expire, work once, and only hashes are stored", () => {
+  const dir = tempDir()
+  let time = 1_000
+  const access = openWebAccess(dir, { now: () => time })
+  try {
+    const token = access.issueLoginToken()
+    const file = path.join(dir, "web-access.json")
+    assert.equal(fs.readFileSync(file, "utf8").includes(token), false)
+    const session = access.exchangeLoginToken(token)
+    assert.match(session, /^[A-Za-z0-9_-]{43}$/)
+    assert.equal(fs.readFileSync(file, "utf8").includes(session), false)
+    assert.equal(access.exchangeLoginToken(token), null)
+    assert.equal(access.sessionActive(sessionCookie(session)), true)
+    time += 30 * 24 * 60 * 60 * 1000 + 1
+    assert.equal(access.sessionActive(sessionCookie(session)), false)
+    const expired = access.issueLoginToken()
+    time += 10 * 60 * 1000 + 1
+    assert.equal(access.exchangeLoginToken(expired), null)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("sign out removes only the current session", async () => {
+  const dir = tempDir()
+  const access = openWebAccess(dir)
+  try {
+    const first = setupSession(access)
+    const second = setupSession(access)
+    await withWeb({ webAccess: access }, async (base) => {
+      const response = await fetch(`${base}/web/logout`, {
+        method: "POST",
+        headers: { origin: base, cookie: first },
+      })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get("set-cookie"),
+        /^ocweb_session=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0$/)
+      assert.equal(access.sessionActive(first), false)
+      assert.equal(access.sessionActive(second), true)
+      assert.equal((await fetch(base, { headers: { cookie: second } })).status, 200)
+    })
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -240,22 +355,42 @@ test("migrates a legacy password to a hash without changing login", async () => 
 test("deleting only the hash file starts a fresh, protected setup", async () => {
   const dir = tempDir()
   const state = path.join(dir, "web-access.json")
-  const setup = path.join(dir, "web-setup-code")
   try {
     const access = openWebAccess(dir)
-    const first = fs.readFileSync(setup, "utf8")
-    await access.update({ enabled: false, username: "owner", currentPassword: first, newPassword: "old-pass" })
+    const cookie = setupSession(access)
+    const firstToken = access.issueLoginToken()
+    await access.update({ enabled: false, username: "owner", newPassword: "old-pass", confirmPassword: "old-pass" }, cookie)
     fs.unlinkSync(state)
     const reset = openWebAccess(dir)
-    const second = fs.readFileSync(setup, "utf8")
-    const basic = (pair) => `Basic ${Buffer.from(pair).toString("base64")}`
-    assert.notEqual(first, second)
-    assert.deepEqual(reset.settings(), { enabled: true, username: "opencode-web", setupPending: true })
-    assert.equal(await reset.allows(basic("owner:old-pass")), false)
-    assert.equal(await reset.allows(basic(`opencode-web:${first}`)), false)
-    assert.equal(await reset.allows(basic(`opencode-web:${second}`)), true)
+    const secondToken = reset.issueLoginToken()
+    assert.notEqual(firstToken, secondToken)
+    assert.deepEqual(reset.settings(), { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false })
+    assert.equal(await reset.allows(basicAuth("owner", "old-pass")), false)
+    assert.equal(reset.sessionActive(cookie), false)
+    assert.equal(reset.exchangeLoginToken(firstToken), null)
+    assert.match(reset.exchangeLoginToken(secondToken), /^[A-Za-z0-9_-]{43}$/)
     fs.chmodSync(state, 0o644)
     assert.throws(() => openWebAccess(dir), /owner-only/)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("migrates a pending setup code state to a login link setup", () => {
+  const dir = tempDir()
+  const state = path.join(dir, "web-access.json")
+  const setup = path.join(dir, "web-setup-code")
+  try {
+    fs.writeFileSync(state, JSON.stringify({
+      enabled: true,
+      username: "opencode-web",
+      setupPending: true,
+      salt: "a".repeat(32),
+      hash: "b".repeat(64),
+    }), { mode: 0o600 })
+    fs.writeFileSync(setup, "old-setup-code", { mode: 0o600 })
+    const access = openWebAccess(dir)
+    assert.equal(fs.existsSync(setup), false)
+    assert.deepEqual(access.settings(), { enabled: true, username: "opencode-web", setupPending: true, passwordSet: false })
+    assert.match(access.issueLoginToken(), /^[A-Za-z0-9_-]{43}$/)
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 

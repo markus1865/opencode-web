@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
 import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
 import { createSourceServer, localRequest, readPrivateCredential } from "./source-viewer.mjs"
-import { openWebAccess } from "./web-access.mjs"
+import { clearSessionCookieHeader, createSessionCookieHeader, LOGIN_TOKEN_TTL_MINUTES, openWebAccess } from "./web-access.mjs"
 import { openSourceRoots } from "./source-roots.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -793,7 +793,18 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
   return true
 }
 
-async function authorizeWebRequest(req, res, url, allows, frameAncestor) {
+function sameOriginRequest(req) {
+  if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return false
+  const site = req.headers["sec-fetch-site"]
+  return !site || site === "none" || site === "same-origin"
+}
+
+function redirect(res, location) {
+  res.writeHead(302, { location, "cache-control": "no-store" })
+  res.end()
+}
+
+async function authorizeWebRequest(req, res, url, allows, frameAncestor, webAccess) {
   if (!localRequest(req)) return send(res, 403, "Local access only")
   const site = req.headers["sec-fetch-site"]
   // Let other origins link to the app home, not its data.
@@ -802,7 +813,16 @@ async function authorizeWebRequest(req, res, url, allows, frameAncestor) {
       (site && site !== "none" && site !== "same-origin" && !openHome)) {
     return send(res, 403, "Cross-origin request rejected")
   }
-  if (await allows(req.headers.authorization || "")) return true
+  if (await allows(req.headers.authorization || "", req.headers.cookie || "")) return true
+  if (webAccess && !webAccess.settings().passwordSet) {
+    const navigate = req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html") &&
+      req.headers["sec-fetch-mode"] === "navigate"
+    if (navigate) {
+      redirect(res, "/login")
+      return false
+    }
+    return send(res, 401, "OpenCode Web login required. Restart opencode-web to print a new login link.")
+  }
   // The frame needs its own login challenge when the browser separates credentials.
   if (frameAncestor && openHome && site === "same-site" && req.headers["sec-fetch-dest"] === "iframe") {
     allowAppHomeFrame(req, res, url, frameAncestor)
@@ -811,22 +831,70 @@ async function authorizeWebRequest(req, res, url, allows, frameAncestor) {
   send(res, 401, "OpenCode Web login required")
 }
 
+const LOGIN_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+function serveLoginAsset(req, res, publicDir, name, type, csp = true) {
+  if (!localRequest(req)) return send(res, 403, "Local access only")
+  if (req.method !== "GET") return send(res, 405, "Method not allowed")
+  fs.readFile(path.join(publicDir, name), (error, data) => {
+    if (error) return send(res, 500, "Could not load login page")
+    res.writeHead(200, {
+      "content-type": type,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      ...(csp ? { "content-security-policy": LOGIN_CSP } : {}),
+    })
+    res.end(data)
+  })
+}
+
+async function handleWebLogin(req, res, access) {
+  if (!localRequest(req)) return sendJson(res, 403, { error: "Local access only" })
+  if (!sameOriginRequest(req)) return sendJson(res, 403, { error: "Cross-origin request rejected" })
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" })
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
+    return sendJson(res, 415, { error: "Expected JSON" })
+  }
+  let body
+  try { body = JSON.parse(await readBody(req, 4096) || "{}") }
+  catch (error) {
+    return sendJson(res, error instanceof SyntaxError ? 400 : error.status || 400,
+      { error: error instanceof SyntaxError ? "Invalid JSON" : error.message })
+  }
+  const session = access.exchangeLoginToken(body?.token)
+  if (!session) return sendJson(res, 401, { error: "The login link is invalid, expired, or already used" })
+  res.setHeader("set-cookie", createSessionCookieHeader(session))
+  return sendJson(res, 200, { ok: true })
+}
+
+function handleWebLogout(req, res, access) {
+  if (!localRequest(req)) return sendJson(res, 403, { error: "Local access only" })
+  if (!sameOriginRequest(req)) return sendJson(res, 403, { error: "Cross-origin request rejected" })
+  if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" })
+  access.logout(req.headers.cookie || "")
+  res.setHeader("set-cookie", clearSessionCookieHeader())
+  sendJson(res, 200, { ok: true })
+}
+
 async function handleAccessSettings(req, res, access, activeResponses) {
   if (!access) return send(res, 404, "Access settings are unavailable")
-  if (req.method === "GET") return sendJson(res, 200, access.settings())
+  if (req.method === "GET") {
+    return sendJson(res, 200, { ...access.settings(), session: access.sessionActive(req.headers.cookie || "") })
+  }
   if (req.method !== "PUT") return send(res, 405, "Method not allowed")
   if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, "Same-origin request required")
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) return send(res, 415, "Expected JSON")
   let body
   try { body = JSON.parse(await readBody(req, 65536)) }
   catch (error) { return send(res, error.status || 400, error.status ? error.message : "Invalid JSON") }
-  try { await access.update(body) }
+  try { await access.update(body, req.headers.cookie || "") }
   catch (error) {
     if (!error.status) console.error("Could not save web access settings:", error.code || error.name)
     return send(res, error.status || 500, error.status ? error.message : "Could not save web access settings")
   }
   for (const response of activeResponses) if (response !== res) response.destroy()
-  return sendJson(res, 200, access.settings())
+  return sendJson(res, 200, { ...access.settings(), session: access.sessionActive(req.headers.cookie || "") })
 }
 
 async function handleSourceRoots(req, res, access, sourceRoots) {
@@ -838,7 +906,11 @@ async function handleSourceRoots(req, res, access, sourceRoots) {
   let body
   try { body = JSON.parse(await readBody(req, 65536)) }
   catch (error) { return send(res, error.status || 400, error.status ? error.message : "Invalid JSON") }
-  if (!await access.verifyPassword(body?.currentPassword)) return send(res, 403, "Current password or setup code is incorrect")
+  if (!await access.verifyPassword(body?.currentPassword)) {
+    return send(res, 403, access.settings().passwordSet
+      ? "Current password is incorrect"
+      : "Set a browser password before saving source directories")
+  }
   try { sourceRoots.update(body?.roots, body?.revision) }
   catch (error) {
     if (!error.status) console.error("Could not save source directories:", error.code || error.name)
@@ -853,7 +925,13 @@ async function handleRequest(req, res, context) {
   try { url = new URL(req.url, "http://localhost") }
   catch { return send(res, 400, "Invalid request target") }
   if (url.pathname === "/health" && req.method === "GET") return sendJson(res, 200, { ok: true })
-  if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb, context.frameAncestor)) return
+  if (context.webAccess) {
+    if (url.pathname === "/login") return serveLoginAsset(req, res, publicDir, "login.html", MIME[".html"])
+    if (url.pathname === "/login.js") return serveLoginAsset(req, res, publicDir, "login.js", MIME[".js"], false)
+    if (url.pathname === "/web/login") return handleWebLogin(req, res, context.webAccess)
+    if (url.pathname === "/web/logout") return handleWebLogout(req, res, context.webAccess)
+  }
+  if (context.allowsWeb && !await authorizeWebRequest(req, res, url, context.allowsWeb, context.frameAncestor, context.webAccess)) return
   if (res.destroyed) return
   if (url.pathname === "/web/access") return handleAccessSettings(req, res, context.webAccess, context.activeResponses)
   if (url.pathname === "/web/source-roots") return handleSourceRoots(req, res, context.webAccess, context.sourceRootSettings)
@@ -978,11 +1056,12 @@ export function createServer({
   return server
 }
 
-function printFirstUseHint(origin, setupFile, setupPending) {
-  if (!setupPending) return
-  console.log(`First use: open ${origin} and sign in as opencode-web with the one-time setup code in ${setupFile}.`)
-  console.log(`Run cat ${setupFile} to read the code.`)
-  console.log("Enter the code again in Settings > Access. Choose a user name and a new password there.")
+function printFirstUseHint(origin, webAccess) {
+  if (!webAccess.settings().setupPending) return
+  const token = webAccess.issueLoginToken()
+  console.log(`First use: open ${origin}/login#login=${token}`)
+  console.log(`This one-time link expires in ${LOGIN_TOKEN_TTL_MINUTES} minutes.`)
+  console.log("Set a browser password in Settings > Access. If you skip it, setup stays pending and each server start prints a new link.")
 }
 
 export function start() {
@@ -1019,7 +1098,7 @@ export function start() {
     console.log(`upstream ${upstreamUrl} ${password ? "(password found)" : "(no password)"}`)
     console.log(copilot ? "copilot cli backend on (OPENCODE_WEB_COPILOT=off disables it)" : "copilot cli backend off")
     if (sourcePort) console.log(`source viewer on http://127.0.0.1:${sourcePort}`)
-    printFirstUseHint(localOrigin(host, port), path.join(settingsDir, "web-setup-code"), webAccess.settings().setupPending)
+    printFirstUseHint(localOrigin(host, port), webAccess)
   })
   if (sourceServer) {
     sourceServer.once("error", (error) => {
