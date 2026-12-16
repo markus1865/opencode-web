@@ -454,6 +454,42 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
     })()`)
     assert.equal(await evaluate(`document.activeElement?.id || ""`), "input")
 
+    await evaluate(`(() => {
+      const timeline = document.querySelector("#timeline")
+      timeline.scrollTop = Math.max(0, timeline.scrollTop - 200)
+      return true
+    })()`)
+    await sleep(400)
+    await evaluate(`(() => {
+      const timeline = document.querySelector("#timeline")
+      timeline.scrollTop = timeline.scrollHeight
+      return true
+    })()`)
+    await sleep(400)
+    const currentDot = () =>
+      evaluate(
+        `[...document.querySelectorAll(".jump-dot")].findIndex((dot) => dot.classList.contains("current"))`,
+      )
+    await pressKey("ArrowUp", "ArrowUp", 38, 1)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "timeline")
+    assert.ok(
+      await evaluate(
+        `document.querySelector("#timeline").scrollHeight - document.querySelector("#timeline").scrollTop - document.querySelector("#timeline").clientHeight <= 1`,
+      ),
+      "the first Alt+Up does not move the scroll position",
+    )
+    await pressKey("ArrowUp", "ArrowUp", 38, 1)
+    await pressKey("ArrowUp", "ArrowUp", 38, 1)
+    assert.equal(await currentDot(), 28, "Alt+Up moves to older prompts after the focus press")
+    await pressKey("ArrowDown", "ArrowDown", 40, 1)
+    assert.equal(await currentDot(), 29, "Alt+Down moves to the newest prompt")
+    await pressKey("ArrowDown", "ArrowDown", 40, 1)
+    assert.equal(
+      await evaluate(`document.activeElement?.id || ""`),
+      "input",
+      "Alt+Down at the end of the chat focuses the prompt",
+    )
+
     await pressKey("l", "KeyL", 76, 1)
     assert.equal(await evaluate(`document.activeElement?.dataset?.session || ""`), SESSION_ID)
     await pressKey("ArrowUp", "ArrowUp", 38)

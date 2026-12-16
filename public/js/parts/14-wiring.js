@@ -906,8 +906,8 @@ function wire() {
       (event.key === "ArrowUp" || event.key === "ArrowDown")
     ) {
       event.preventDefault()
-      focusChat()
-      jumpBy(event.key === "ArrowUp" ? -1 : 1)
+      if (document.activeElement === $("#timeline")) jumpBy(event.key === "ArrowUp" ? -1 : 1)
+      else focusChat()
       return
     }
     if (event.altKey && event.shiftKey && key === "u") {

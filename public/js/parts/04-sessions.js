@@ -43,6 +43,17 @@ function renderJump() {
 const JUMP_TOP_TOLERANCE = 16
 const JUMP_LOCK_MS = 300
 let jumpLockUntil = 0
+let jumpAtEnd = false
+
+function isAtChatEnd() {
+  const timeline = $("#timeline")
+  return timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 1
+}
+
+function isChatScrollable() {
+  const timeline = $("#timeline")
+  return timeline.scrollHeight > timeline.clientHeight + 1
+}
 
 function jumpIndexAt(users, positions, heights, top) {
   let current = 0
@@ -65,7 +76,8 @@ function updateJumpCurrent(force = false) {
   const users = userMessages()
   if (!users.length) return
   const timeline = $("#timeline")
-  if (timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight <= 1) {
+  if (!force) jumpAtEnd = isAtChatEnd()
+  if (isAtChatEnd()) {
     markJumpCurrent(users.length - 1)
     return
   }
@@ -125,11 +137,23 @@ function jumpTo(index) {
   const offset = offsetAt(heights, position) - offsetAt(heights, range.start)
   const target = spacerTop + spacerBox.height + offset
   state.stick = false
+  jumpAtEnd = false
   jumpLockUntil = Date.now() + JUMP_LOCK_MS
   timeline.scrollTop = Math.max(0, target - 14)
   markJumpCurrent(index)
   paintTimelineAtScroll()
   flashTimelineRow(message.id)
+  hideJumpList()
+}
+
+function jumpToEnd() {
+  state.stick = true
+  jumpAtEnd = true
+  jumpLockUntil = Date.now() + JUMP_LOCK_MS
+  scrollBottom()
+  paintTimelineAtScroll()
+  scrollBottom()
+  markJumpCurrent(userMessages().length - 1)
   hideJumpList()
 }
 
@@ -139,8 +163,24 @@ function currentJumpIndex() {
 
 async function jumpBy(step) {
   const users = userMessages()
-  if (!users.length) return
+  if (!users.length) {
+    if (step > 0) {
+      if (jumpAtEnd || isAtChatEnd()) focusPrompt()
+      else jumpToEnd()
+    }
+    return
+  }
   const current = Math.max(0, currentJumpIndex())
+  const total = users.length
+  if (step > 0 && current >= total - 1) {
+    if (jumpAtEnd || isAtChatEnd()) focusPrompt()
+    else jumpToEnd()
+    return
+  }
+  if (step < 0 && current >= total - 1 && jumpAtEnd && isChatScrollable()) {
+    jumpTo(total - 1)
+    return
+  }
   if (step < 0 && current === 0 && (await loadOlderMessages())) {
     const index = userMessages().findIndex((message) => message.id === users[0].id)
     if (index > 0) {
@@ -148,7 +188,6 @@ async function jumpBy(step) {
       return
     }
   }
-  const total = userMessages().length
   jumpTo(Math.max(0, Math.min(total - 1, current + step)))
 }
 

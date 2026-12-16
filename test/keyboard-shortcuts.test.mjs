@@ -11,7 +11,16 @@ function harness(tabsLimit = 9) {
   const focuses = []
   const listeners = []
   const dialog = { hidden: true }
-  const timeline = { focus: (options) => focuses.push(options) }
+  const doc = {
+    activeElement: null,
+    addEventListener: (type, handler) => type === "keydown" && listeners.push(handler),
+  }
+  const timeline = {
+    focus: (options) => {
+      focuses.push(options)
+      doc.activeElement = timeline
+    },
+  }
   const state = { currentId: "session-1", busy: true, tabs: [] }
   const make = (name) => (...args) => calls.push([name, ...args])
   const context = vm.createContext({
@@ -19,7 +28,7 @@ function harness(tabsLimit = 9) {
     calls,
     TABS_LIMIT: tabsLimit,
     $: (selector) => (selector === "#session-dialog" ? dialog : selector === "#timeline" ? timeline : undefined),
-    document: { addEventListener: (type, handler) => type === "keydown" && listeners.push(handler) },
+    document: doc,
     togglePalette: make("palette"),
     startDirEdit: make("dir"),
     toggleKeys: make("keys"),
@@ -62,6 +71,8 @@ function harness(tabsLimit = 9) {
     focuses,
     state,
     dialog,
+    document: doc,
+    timeline,
     press(key, extra = {}) {
       const event = {
         key,
@@ -159,12 +170,33 @@ test("Alt+Shift+L toggles the stash list", () => {
   assert.deepEqual(app.calls, [["stash"]])
 })
 
-test("Alt+Up and Alt+Down jump between messages and focus the chat", () => {
+test("the first Alt+Up only focuses the chat", () => {
   const app = harness()
+  assert.equal(app.press("ArrowUp", { altKey: true }).prevented, true)
+  assert.deepEqual(app.calls, [])
+  assert.deepEqual(app.focuses, [{ preventScroll: true }])
+  assert.equal(app.document.activeElement, app.timeline)
+  assert.equal(app.press("ArrowUp", { altKey: true }).prevented, true)
+  assert.deepEqual(app.calls, [["jump", -1]])
+})
+
+test("the first Alt+Down only focuses the chat", () => {
+  const app = harness()
+  assert.equal(app.press("ArrowDown", { altKey: true }).prevented, true)
+  assert.deepEqual(app.calls, [])
+  assert.deepEqual(app.focuses, [{ preventScroll: true }])
+  assert.equal(app.document.activeElement, app.timeline)
+  assert.equal(app.press("ArrowDown", { altKey: true }).prevented, true)
+  assert.deepEqual(app.calls, [["jump", 1]])
+})
+
+test("Alt+Up and Alt+Down jump between messages when the chat has focus", () => {
+  const app = harness()
+  app.document.activeElement = app.timeline
   assert.equal(app.press("ArrowUp", { altKey: true }).prevented, true)
   assert.equal(app.press("ArrowDown", { altKey: true }).prevented, true)
   assert.deepEqual(app.calls, [["jump", -1], ["jump", 1]])
-  assert.deepEqual(app.focuses, [{ preventScroll: true }, { preventScroll: true }])
+  assert.deepEqual(app.focuses, [])
 })
 
 test("Alt+Up and Alt+Down keep Shift for no action", () => {
@@ -208,7 +240,7 @@ test("the new shortcuts are in the shortcut list and control titles", () => {
     /combo: "Alt Shift C", action: "Compact the current session"/,
     /combo: "Alt Shift I", action: "Pin or unpin the current session"/,
     /combo: "Alt Shift L", action: "Show or hide the stash list"/,
-    /combo: "Alt Up \/ Alt Down", action: "Jump to the previous or next message and focus the chat"/,
+    /combo: "Alt Up \/ Alt Down", action: "Focus chat first, then jump between prompts, the chat end, and the prompt"/,
   ]
   for (const combo of combos) assert.match(menu, combo)
   assert.match(main, /id="stop" hidden title="Interrupt \(Ctrl\+\.\)"/)
