@@ -1056,7 +1056,7 @@ function wire() {
 
   let jumpFrame = 0
   $("#timeline").addEventListener("scroll", () => {
-    state.stick = isStuck()
+    updateTimelineStick()
     if (!jumpFrame) {
       jumpFrame = requestAnimationFrame(() => {
         jumpFrame = 0

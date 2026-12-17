@@ -326,9 +326,20 @@ function isStuck() {
   return el.scrollHeight - el.scrollTop - el.clientHeight < 120
 }
 
+let pendingBottomScroll = null
+
 function scrollBottom() {
   const el = $("#timeline")
   el.scrollTop = el.scrollHeight
+  pendingBottomScroll = el.scrollTop
+}
+
+function updateTimelineStick() {
+  const el = $("#timeline")
+  // A queued scroll event can arrive after an image has expanded the content.
+  const wasBottomScroll = pendingBottomScroll !== null && el.scrollTop === pendingBottomScroll
+  pendingBottomScroll = null
+  if (!state.stick || !wasBottomScroll) state.stick = isStuck()
 }
 
 function renderDraft() {
@@ -587,8 +598,10 @@ function scheduleTimelineMeasure() {
 function renderTimeline(forceBottom = false, anchor = null) {
   if (forceBottom) state.stick = true
   const follow = !anchor && (state.stick || isStuck())
-  if (follow) paintTimelineAtBottom()
-  else paintTimelineAtAnchor(anchor || timelineAnchor())
+  if (follow) {
+    state.stick = true
+    paintTimelineAtBottom()
+  } else paintTimelineAtAnchor(anchor || timelineAnchor())
   renderJump()
   renderTodos()
 }
@@ -643,6 +656,7 @@ function renderMessageNode(message) {
     return
   }
   const stick = state.stick || isStuck()
+  if (stick) state.stick = true
   const anchor = stick ? null : timelineAnchor()
   const index = renderedRowIndex(message.id)
   const next = nodeFrom(renderMessage(message, previousMessage(message)))

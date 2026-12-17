@@ -299,7 +299,7 @@ The client has a dark theme and a light theme:
    (or `~/.local/state/opencode-web/pins.json` by default).
 2. It streams text, reasoning, and tool output with server events. It renders tables in the reply. The line below a reply shows the agent, the model, the duration, the token rate, the input, output, and cache-hit token counts, and the completion time. The counts cover the whole turn.
 3. It renders tool output as text and as an image. A tool image stays visible when the tool output is closed.
-4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route.
+4. It shows user attachments, generated images, and markdown images. An absolute image path, such as `/tmp/shot.png`, loads through the local file route. The chat follows new content and images while you are near the bottom. Scroll up to read older content without following.
 5. It answers permission requests and questions in the conversation. The request stays at the end of the conversation. You can switch sessions, scroll, and answer it later. Away modes only add prompt guidance; they do not answer forms or change OpenCode permissions.
 6. It sends prompts, files, and interrupts. Press Alt+P to focus the prompt.
 7. It runs `/` commands and attaches `@` files and `@` skills. Type `@` to search files and skills in the active session's working directory; use arrow keys and Enter or Tab to select. Skills show their exact `@skill-id` and display name, and selection attaches that ID to the prompt. Discovery comes from OpenCode, including `.opencode/skills`, `.claude/skills`, `.agents/skills`, ancestor directories, and configured sources. Add a file line range with `@file#20-45`.

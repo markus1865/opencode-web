@@ -16,6 +16,7 @@ import {
 } from "../public/lib.js"
 
 const source = fs.readFileSync(new URL("../public/js/parts/02-timeline.js", import.meta.url), "utf8")
+const wiring = fs.readFileSync(new URL("../public/js/parts/14-wiring.js", import.meta.url), "utf8")
 
 function harness({ messages = [], edit = null, busy = false, expanded = [], closed = [], heights = {} } = {}) {
   const nodes = new Map()
@@ -75,6 +76,71 @@ function harness({ messages = [], edit = null, busy = false, expanded = [], clos
 }
 
 const plain = (value) => JSON.parse(JSON.stringify(value))
+
+test("a queued bottom scroll stays in follow mode when an image expands", () => {
+  const app = harness()
+  const timeline = app.$("#timeline")
+  timeline.clientHeight = 400
+  timeline.scrollHeight = 1000
+  let scrollTop = 0
+  Object.defineProperty(timeline, "scrollTop", {
+    get: () => scrollTop,
+    set: (value) => { scrollTop = Math.min(value, timeline.scrollHeight - timeline.clientHeight) },
+  })
+  let onLoad
+  timeline.addEventListener = (type, listener) => { if (type === "load") onLoad = listener }
+  app.context.HTMLImageElement = class HTMLImageElement {}
+  const start = wiring.indexOf('  $("#timeline").addEventListener(\n    "load",')
+  const end = wiring.indexOf('\n\n  $("#lightbox")', start)
+  assert.ok(start !== -1 && end !== -1)
+  vm.runInContext(wiring.slice(start, end), app.context)
+
+  app.state.stick = true
+  app.context.scrollBottom()
+  timeline.scrollHeight += 600
+  app.context.updateTimelineStick()
+  assert.equal(app.state.stick, true)
+  onLoad({ target: new app.context.HTMLImageElement() })
+  assert.equal(timeline.scrollTop, 1200)
+
+  timeline.scrollTop = 500
+  app.context.updateTimelineStick()
+  timeline.scrollHeight += 600
+  onLoad({ target: new app.context.HTMLImageElement() })
+  assert.equal(timeline.scrollTop, 500, "image loads do not move a user who scrolled up")
+})
+
+test("a manual scroll away cancels follow even when a bottom scroll is queued", () => {
+  const app = harness()
+  const timeline = app.$("#timeline")
+  timeline.clientHeight = 400
+  timeline.scrollHeight = 1000
+  app.state.stick = true
+  app.context.scrollBottom()
+  timeline.scrollTop = 300
+  timeline.scrollHeight += 600
+
+  app.context.updateTimelineStick()
+  assert.equal(app.state.stick, false)
+  timeline.scrollTop = 1150
+  app.context.updateTimelineStick()
+  assert.equal(app.state.stick, true)
+})
+
+test("rendering near the bottom enables follow for later image loads", () => {
+  const app = harness()
+  const timeline = app.$("#timeline")
+  timeline.clientHeight = 400
+  timeline.scrollHeight = 1000
+  timeline.scrollTop = 550
+  app.state.stick = false
+  app.context.paintTimelineAtBottom = () => {}
+  app.context.renderJump = () => {}
+  app.context.renderTodos = () => {}
+
+  app.context.renderTimeline()
+  assert.equal(app.state.stick, true)
+})
 
 /* --------------------------------- renderUser -------------------------------- */
 
