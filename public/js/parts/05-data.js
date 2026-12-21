@@ -255,7 +255,7 @@ async function loadMessages(sessionID) {
     }
     const lastUser = [...state.messages].reverse().find((message) => message.type === "user")
     if (lastUser) state.lastUser = lastUser
-    renderTimeline(!loadedOlder)
+    renderTimeline()
     updateHeader()
     updateStatus()
     if (state.active.has(sessionID)) setBusy(true, sessionID)

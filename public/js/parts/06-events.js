@@ -155,8 +155,10 @@ function handleEvent(event) {
       type === "session.inbox.cancelled" ||
       type === "session.inbox.delivery.changed"
     ) {
-      if (sessionID === state.currentId) loadQueue(sessionID)
-      if (type === "session.inbox.delivered") scheduleReload(160)
+      if (sessionID === state.currentId) {
+        loadQueue(sessionID)
+        if (type === "session.inbox.delivered") scheduleReload(160)
+      }
       return
     }
     if (sessionID !== state.currentId) return
