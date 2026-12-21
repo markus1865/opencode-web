@@ -564,6 +564,39 @@ async function upstreamOrEmpty(req, upstream, auth, empty) {
   return empty
 }
 
+async function upstreamSessionWindow(req, upstream, auth, limit) {
+  const url = new URL(req.url, "http://localhost")
+  const sessions = []
+  const seen = new Set()
+  let body = { data: [] }
+  let cursor = null
+  let more = false
+  do {
+    url.searchParams.set("limit", String(Math.min(limit - sessions.length, 1000)))
+    if (cursor) url.searchParams.set("cursor", cursor)
+    try {
+      const response = await upstreamJson({ url: url.pathname + url.search }, upstream, auth)
+      if (response.status !== 200 || !response.json || typeof response.json !== "object") throw new Error("Session list unavailable")
+      body = response.json
+    } catch {
+      if (cursor) throw new Error("Cannot continue loading OpenCode sessions")
+      return { body, sessions, more: false }
+    }
+    const page = Array.isArray(body.data) ? body.data : []
+    sessions.push(...page)
+    const next = body.cursor?.next
+    more = Boolean(next)
+    if (!next || !page.length) {
+      more = false
+      break
+    }
+    if (seen.has(next)) throw new Error("OpenCode session pagination did not advance")
+    seen.add(next)
+    cursor = next
+  } while (sessions.length < limit)
+  return { body, sessions, more }
+}
+
 const COPILOT_WAIT = 1500
 const LATE = Symbol("late")
 
@@ -773,13 +806,26 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
     return true
   }
   if (pathname === "/api/session" && req.method === "GET") {
-    const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })
-    const extra = await withinCopilotWait(copilot.listSessions(query), [], () =>
-      copilot.emit("event", { type: "copilot.sessions.updated", data: {} }),
-    )
     const limit = Number(query.limit)
-    const merged = sortedByPrompt([...(body.data || []), ...extra])
-    body.data = Number.isInteger(limit) && limit > 0 ? merged.slice(0, limit) : merged
+    if (req.headers["x-opencode-web-session-window"] !== "1" || !Number.isSafeInteger(limit) || limit <= 0 || query.cursor) {
+      const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })
+      const extra = await withinCopilotWait(copilot.listSessions(query), [], () =>
+        copilot.emit("event", { type: "copilot.sessions.updated", data: {} }),
+      )
+      const merged = sortedByPrompt([...(body.data || []), ...extra])
+      body.data = Number.isSafeInteger(limit) && limit > 0 ? merged.slice(0, limit) : merged
+      sendJson(res, 200, body)
+      return true
+    }
+    const [source, extra] = await Promise.all([
+      upstreamSessionWindow(req, upstream, auth, limit + 1),
+      withinCopilotWait(copilot.listSessions({ ...query, limit: limit + 1 }), [], () =>
+        copilot.emit("event", { type: "copilot.sessions.updated", data: {} }),
+      ),
+    ])
+    const merged = sortedByPrompt([...source.sessions, ...extra])
+    const body = { ...source.body, data: merged.slice(0, limit), more: merged.length > limit || source.more }
+    delete body.cursor
     sendJson(res, 200, body)
     return true
   }

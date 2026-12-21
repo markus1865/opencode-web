@@ -447,12 +447,14 @@ export class CopilotBackend extends EventEmitter {
     this.#listing = (async () => {
       const sessions = []
       let cursor
-      for (let page = 0; page < 10; page += 1) {
+      const cursors = new Set()
+      do {
         const result = await this.#request("session/list", cursor ? { cursor } : {})
         sessions.push(...(result?.sessions || []))
         cursor = result?.nextCursor
-        if (!cursor) break
-      }
+        if (cursor && cursors.has(cursor)) throw new Error("Copilot session pagination did not advance")
+        if (cursor) cursors.add(cursor)
+      } while (cursor)
       for (const item of sessions) {
         const rec = this.#rec(item.sessionId)
         if (item.cwd) rec.cwd = item.cwd
@@ -470,11 +472,11 @@ export class CopilotBackend extends EventEmitter {
 
   async listSessions(query = {}) {
     await this.#refreshList()
-    const archived = query.archived === "true"
+    const archived = query.archived === "true" ? true : query.archived === "false" ? false : null
     const search = String(query.search || "").toLowerCase()
     let list = [...this.#records.values()]
       .filter((rec) => this.#visible(rec))
-      .filter((rec) => Boolean(this.#saved.archived[rec.id]) === archived)
+      .filter((rec) => archived === null || Boolean(this.#saved.archived[rec.id]) === archived)
       .filter((rec) => !search || this.#title(rec).toLowerCase().includes(search) || rec.id.toLowerCase().includes(search))
       .map((rec) => this.#toSession(rec))
       .sort((a, b) => (b.time.busy || 0) - (a.time.busy || 0))

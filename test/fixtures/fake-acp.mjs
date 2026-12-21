@@ -110,6 +110,11 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     const list = Object.entries(sessions)
       .filter(([, session]) => session.history.length)
       .map(([sessionId, session]) => ({ sessionId, cwd: session.cwd, title: session.title, updatedAt: session.updatedAt }))
+    const size = Number(process.env.FAKE_ACP_PAGE_SIZE)
+    if (size > 0) {
+      const offset = Number(params.cursor || 0)
+      return write({ id, result: { sessions: list.slice(offset, offset + size), nextCursor: offset + size < list.length ? String(offset + size) : null } })
+    }
     return write({ id, result: { sessions: list } })
   }
   if (method === "session/load") {

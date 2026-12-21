@@ -42,6 +42,11 @@ const $ = (selector) => document.querySelector(selector)
 const state = {
   sessions: [],
   archivedSessions: [],
+  sessionPages: {
+    active: { limit: config.sessionPageSize, more: false, loading: false },
+    archived: { limit: config.sessionPageSize, more: false, loading: false },
+  },
+  sessionLoadToken: 0,
   missingParents: new Set(),
   currentId: (() => {
     const id = localStorage.getItem("ocweb.session")

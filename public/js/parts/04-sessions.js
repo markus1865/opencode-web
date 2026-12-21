@@ -328,7 +328,7 @@ async function searchSessions(query) {
   const token = ++state.searchToken
   try {
     const [body, match] = await Promise.all([
-      api(`/api/session?limit=100&order=desc&search=${encodeURIComponent(query)}`),
+      api(`/api/session?limit=${config.sessionPageSize}&order=desc&search=${encodeURIComponent(query)}`),
       lookupSessionID(query),
     ])
     if (token !== state.searchToken || state.query !== query) return
@@ -460,29 +460,33 @@ function addToParentGroup(tree, session) {
 
 const RECENT_SESSION_LIMIT = config.recentSessions
 
-function olderHead(count, open, status = "") {
+function olderHead(count, open, status = "", more = false) {
   return `<div class="session-group-head">
     <button class="older-head" data-older aria-expanded="${open}" title="${
       open ? "Hide" : "Show"
-    } ${count} older session${count === 1 ? "" : "s"}">
+    } ${count} loaded older session${count === 1 ? "" : "s"}${more ? "; more may be available" : ""}">
       <span class="older-arrow">${open ? "▾" : "▸"}</span>
       <span>older</span>
-      <span class="older-count">${count}</span>
+      <span class="older-count">${count}${more ? "+" : ""}</span>
       ${status && !open ? `<span class="s-dot group-dot ${status}" title="A hidden session ${status === "waiting" ? "needs an answer" : "is working"}"></span>` : ""}
     </button>
-    <button class="archive-older" data-archive-older title="Archive all older sessions and subagents">archive all</button>
+    ${count ? '<button class="archive-older" data-archive-older title="Archive loaded older sessions and subagents">archive loaded</button>' : ""}
   </div>`
 }
 
-function archivedHead(count, open, status = "") {
+function archivedHead(count, open, status = "", more = false) {
   return `<button class="older-head archived-head" data-archived aria-expanded="${open}" title="${
     open ? "Hide" : "Show"
-  } ${count} archived session${count === 1 ? "" : "s"}">
+  } ${count} loaded archived session${count === 1 ? "" : "s"}${more ? "; more may be available" : ""}">
     <span class="older-arrow">${open ? "▾" : "▸"}</span>
     <span>archived</span>
-    <span class="older-count">${count}</span>
+    <span class="older-count">${count}${more ? "+" : ""}</span>
     ${status && !open ? `<span class="s-dot group-dot ${status}" title="A hidden session ${status === "waiting" ? "needs an answer" : "is working"}"></span>` : ""}
   </button>`
+}
+
+function loadMoreButton(group, loading) {
+  return `<button class="session-load-more" data-load-sessions="${group}" aria-disabled="${Boolean(loading)}">${loading ? "loading…" : "load more"}</button>`
 }
 
 function hiddenGroupStatus(roots, groups) {
@@ -522,6 +526,8 @@ function sessionListFocus(list) {
   const active = document.activeElement
   if (!active) return null
   if (active === list) return { list: true }
+  const loadMore = active.closest("[data-load-sessions]")
+  if (loadMore?.dataset.loadSessions && list.contains(loadMore)) return { loadGroup: loadMore.dataset.loadSessions }
   const row = active.closest("[data-session]")
   if (!row || !list.contains(row)) return null
   return { sessionID: row.dataset.session }
@@ -529,6 +535,15 @@ function sessionListFocus(list) {
 
 function restoreSessionListFocus(list, focus) {
   if (!focus) return
+  if (focus.loadGroup) {
+    const button = [...list.querySelectorAll("[data-load-sessions]")].find(
+      (item) => item.dataset.loadSessions === focus.loadGroup,
+    )
+    if (button) {
+      button.focus({ preventScroll: true })
+      return
+    }
+  }
   if (focus.sessionID) {
     const row = [...list.querySelectorAll("[data-session]")].find(
       (item) => item.dataset.session === focus.sessionID,
@@ -550,7 +565,9 @@ function renderSessions() {
   const archivedSessions = (state.archivedSessions || []).filter((session) =>
     hasLoadedParent(session, lookup),
   )
-  if (!sessions.length && (state.query || !archivedSessions.length)) {
+  const activePage = state.sessionPages?.active
+  const archivedPage = state.sessionPages?.archived
+  if (!sessions.length && (state.query || (!archivedSessions.length && !activePage?.more && !archivedPage?.more))) {
     list.innerHTML = `<div class="side-empty">${state.query ? "no matches" : "no sessions"}</div>`
     restoreSessionListFocus(list, focus)
     renderTabs()
@@ -590,22 +607,27 @@ function renderSessions() {
     const recent = rest.slice(0, RECENT_SESSION_LIMIT)
     const older = rest.slice(RECENT_SESSION_LIMIT)
     html.push(...sessionRows(recent, groups))
-    if (older.length) {
-      html.push(olderHead(older.length, state.olderOpen, hiddenGroupStatus(older, groups)))
-      if (state.olderOpen) html.push(...sessionRows(older, groups))
+    if (older.length || activePage?.more) {
+      html.push(olderHead(older.length, state.olderOpen, hiddenGroupStatus(older, groups), activePage?.more))
+      if (state.olderOpen) {
+        html.push(...sessionRows(older, groups))
+        if (activePage?.more) html.push(loadMoreButton("active", activePage.loading))
+      }
     }
   }
-  if (archivedTree && archivedSessions.length) {
+  if (archivedTree && (archivedSessions.length || archivedPage?.more)) {
     html.push(
       archivedHead(
         archivedSessions.length,
         state.archivedOpen,
         hiddenGroupStatus([...archivedTree.roots, ...archivedTree.orphans], archivedTree.groups),
+        archivedPage?.more,
       ),
     )
     if (state.archivedOpen) {
       html.push(...sessionRows(archivedTree.roots, archivedTree.groups))
       for (const orphan of archivedTree.orphans) html.push(sessionRow(orphan))
+      if (archivedPage?.more) html.push(loadMoreButton("archived", archivedPage.loading))
     }
   }
   list.innerHTML = html.join("")

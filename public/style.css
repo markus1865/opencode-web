@@ -694,6 +694,28 @@ html.side-dragging * {
   cursor: pointer;
 }
 
+.session-load-more {
+  display: block;
+  margin: 4px 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.session-load-more:hover:not([aria-disabled="true"]) {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.session-load-more[aria-disabled="true"] {
+  cursor: wait;
+}
+
 .archive-older {
   flex: none;
   margin-right: 6px;
@@ -3371,6 +3393,7 @@ figure.img figcaption {
 .session-fold:focus-visible,
 .older-head:focus-visible,
 .archive-older:focus-visible,
+.session-load-more:focus-visible,
 .selection-action:focus-visible,
 .selection-clear:focus-visible,
 .tab-main:focus-visible,

@@ -231,6 +231,21 @@ test("message listing filters by type, orders, and pages with a cursor", async (
   await assert.rejects(backend.getMessage(session.id, "msg_missing"), { status: 404 })
 })
 
+test("session discovery follows more than ten Copilot pages", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "copilot-pages-test-"))
+  const sessions = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [
+    `page-${index}`, { cwd: "/work", title: `Title ${index}`, updatedAt: new Date().toISOString(), history: [{ role: "user", text: "hello" }] },
+  ]))
+  fs.writeFileSync(path.join(dir, "acp.json"), JSON.stringify(sessions))
+  const backend = new CopilotBackend({
+    command: process.execPath, args: [fake],
+    env: { FAKE_ACP_STORE: path.join(dir, "acp.json"), FAKE_ACP_PAGE_SIZE: "1" },
+    stateFile: path.join(dir, "state.json"), sessionDir: path.join(dir, "session-state"),
+  })
+  backends.push(backend)
+  assert.equal((await backend.listSessions({ archived: "false" })).length, 12)
+})
+
 test("rename, archive, restore and delete keep their state across restarts", async () => {
   const first = makeBackend()
   const session = await first.backend.createSession({})
@@ -244,6 +259,8 @@ test("rename, archive, restore and delete keep their state across restarts", asy
   const archived = await first.backend.listSessions({ archived: "true" })
   assert.equal(archived[0].id, session.id)
   assert.ok(archived[0].time.archived)
+  assert.equal((await first.backend.listSessions({ search: "my tit" }))[0].id, session.id)
+  assert.equal((await first.backend.listSessions({ search: "my tit", archived: "false" })).length, 0)
   first.backend.close()
 
   const second = makeBackend(first.dir)

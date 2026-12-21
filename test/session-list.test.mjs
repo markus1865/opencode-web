@@ -77,7 +77,7 @@ function harness() {
     state,
     $,
     document: { activeElement: null },
-    config: { recentSessions: 2 },
+    config: { recentSessions: 2, sessionPageSize: 300 },
     esc: escapeHtml,
     ago,
     promptTime,
@@ -459,7 +459,7 @@ test("searchSessions asks for active and archived sessions", async () => {
   app.state.query = "old"
   await app.run('searchSessions("old")')
   assert.equal(calls.length, 1)
-  assert.match(calls[0], /\/api\/session\?limit=100&order=desc&search=old$/)
+  assert.match(calls[0], /\/api\/session\?limit=300&order=desc&search=old$/)
   assert.doesNotMatch(calls[0], /archived=/)
 })
 
@@ -577,11 +577,11 @@ test("olderHead marks the expanded state and the label", () => {
   const closed = app.run("olderHead(1, false)")
   assert.match(closed, /aria-expanded="false"/)
   assert.match(closed, /data-older/)
-  assert.match(closed, /title="Show 1 older session"/)
+  assert.match(closed, /title="Show 1 loaded older session"/)
   assert.match(closed, /▸/)
   const open = app.run("olderHead(2, true)")
   assert.match(open, /aria-expanded="true"/)
-  assert.match(open, /title="Hide 2 older sessions"/)
+  assert.match(open, /title="Hide 2 loaded older sessions"/)
   assert.match(open, /▾/)
 })
 
@@ -609,6 +609,22 @@ test("renderSessions shows pinned roots, recent and older groups", () => {
   assert.match(html, /aria-expanded="false"/)
   assert.doesNotMatch(html, /data-session="older-1"/)
   assert.equal(app.calls.renders, 1)
+})
+
+test("renderSessions marks incomplete lists and offers load more in each open group", () => {
+  const app = harness()
+  app.state.sessions = [session("active")]
+  app.state.archivedSessions = [session("old", { time: { archived: 1 } })]
+  app.state.olderOpen = true
+  app.state.archivedOpen = true
+  app.state.sessionPages = { active: { more: true, loading: false }, archived: { more: true, loading: true } }
+  app.run("renderSessions()")
+  const html = app.$("#session-list").innerHTML
+  assert.match(html, /class="older-count">0\+</)
+  assert.match(html, /class="older-count">1\+</)
+  assert.match(html, /data-load-sessions="active" aria-disabled="false"/)
+  assert.match(html, /data-load-sessions="archived" aria-disabled="true"/)
+  assert.match(html, /loading…/)
 })
 
 test("renderSessions promotes waiting older sessions above pinned and working sessions", () => {

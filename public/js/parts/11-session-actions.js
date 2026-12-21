@@ -181,9 +181,9 @@ function openArchiveOlderDialog(returnFocus = null) {
   $("#dialog-input").hidden = true
   const text = $("#dialog-text")
   text.hidden = false
-  text.textContent = `Archive all ${sessionIDs.length} older sessions, including their subagent sessions? You can restore them from Archived.`
+  text.textContent = `Archive ${sessionIDs.length} loaded older sessions, including their loaded subagent sessions? You can restore them from Archived.`
   const confirm = $("#dialog-confirm")
-  confirm.textContent = "archive all"
+  confirm.textContent = "archive loaded"
   confirm.classList.remove("danger")
   $("#dialog-cancel").focus()
 }

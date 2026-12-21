@@ -36,6 +36,17 @@ test("a valid stored number overrides the default", async () => {
   assert.equal(config.historyLimit, 80)
 })
 
+test("session load size accepts integers from 1 to 1000", async () => {
+  for (const value of [1, 300, 1000]) {
+    const { config } = await loadStored(JSON.stringify({ sessionPageSize: value }))
+    assert.equal(config.sessionPageSize, value)
+  }
+  for (const value of [0, -1, 1.5, 1001, "300"]) {
+    const { config } = await loadStored(JSON.stringify({ sessionPageSize: value }))
+    assert.equal(config.sessionPageSize, 300)
+  }
+})
+
 test("drops stored numbers that are zero, negative, or not numeric", async () => {
   const payloads = [
     { sidebarWidth: 0 },

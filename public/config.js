@@ -4,6 +4,7 @@ export const configDefaults = {
   thinkbarHeight: 18,
   stripeRatio: 3,
   recentSessions: 20,
+  sessionPageSize: 300,
   recentDirectories: 12,
   historyLimit: 50,
   maxAttachmentBytes: 20 * 1024 * 1024,
@@ -23,6 +24,7 @@ const BOOLEAN_SETTINGS = ["desktopNotifications", "sidebarVisible", "opencodeEna
 
 function isStoredValue(name, value) {
   if (name === "theme") return THEMES.includes(value)
+  if (name === "sessionPageSize") return Number.isInteger(value) && value >= 1 && value <= 1000
   if (BOOLEAN_SETTINGS.includes(name)) return typeof value === "boolean"
   return Number.isFinite(value) && value > 0
 }

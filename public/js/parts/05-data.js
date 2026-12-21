@@ -45,18 +45,71 @@ async function loadMissingParents() {
   }
 }
 
+async function sessionWindow(archived, limit) {
+  let url = `/api/session?limit=${limit + 1}&order=desc&archived=${archived}`
+  const sessions = new Map()
+  const cursors = new Set()
+  let more = false
+  while (url) {
+    const body = await api(url, { headers: { "x-opencode-web-session-window": "1" } })
+    const page = body.data || []
+    for (const session of page) sessions.set(session.id, session)
+    if (typeof body.more === "boolean") {
+      more = body.more
+      break
+    }
+    const cursor = body.cursor?.next
+    if (!cursor || !page.length) break
+    if (sessions.size > limit) {
+      more = true
+      break
+    }
+    if (cursors.has(cursor)) throw new Error("Session pagination did not advance")
+    cursors.add(cursor)
+    url = `/api/session?limit=${Math.min(limit + 1 - sessions.size, 1000)}&cursor=${encodeURIComponent(cursor)}`
+  }
+  const list = [...sessions.values()]
+  return { sessions: list.slice(0, limit), more: more || list.length > limit }
+}
+
+// Refresh the window from the start because merged backends have independent cursors.
+async function loadMoreSessions(group) {
+  const page = state.sessionPages[group]
+  if (!page || page.loading || !page.more) return
+  const previous = page.limit
+  page.limit += config.sessionPageSize
+  page.loading = true
+  renderSessions()
+  const result = await loadSessions(false)
+  if (result === false) {
+    page.limit = previous
+    toast("Could not load more sessions", "error")
+  }
+  page.loading = false
+  renderSessions()
+}
+
 async function loadSessions(select = true) {
+  const token = ++state.sessionLoadToken
   try {
-    const body = await api("/api/session?limit=100&order=desc&archived=false")
-    state.sessions = (body.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
-    reconcileModelOverrides(state.sessions)
+    const active = await sessionWindow(false, state.sessionPages.active.limit)
+    let archived
     try {
-      const archived = await api("/api/session?limit=100&order=desc&archived=true")
-      state.archivedSessions = (archived.data || []).filter((session) => backendEnabled(sessionBackend(session.id)))
-    } catch {
+      archived = await sessionWindow(true, state.sessionPages.archived.limit)
+    } catch (error) {
+      if (state.sessionPages.archived.loading) throw error
       /* archived sessions may not be available on older servers */
     }
+    if (token !== state.sessionLoadToken) return null
+    state.sessions = active.sessions.filter((session) => backendEnabled(sessionBackend(session.id)))
+    state.sessionPages.active.more = active.more
+    reconcileModelOverrides(state.sessions)
+    if (archived) {
+      state.archivedSessions = archived.sessions.filter((session) => backendEnabled(sessionBackend(session.id)))
+      state.sessionPages.archived.more = archived.more
+    }
     await loadMissingParents()
+    if (token !== state.sessionLoadToken) return null
     seedRecentDirs(state.sessions)
     if (
       state.currentId &&
@@ -90,8 +143,10 @@ async function loadSessions(select = true) {
     ) {
       await selectSession(state.sessions[0].id)
     }
+    return true
   } catch (error) {
     if (select) toast(error.message, "error")
+    return false
   }
 }
 

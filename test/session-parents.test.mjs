@@ -11,11 +11,15 @@ assert.ok(start >= 0 && end > start, "the parent loading functions exist")
 const source = part.slice(start, end)
 
 function harness() {
-  const state = { sessions: [], archivedSessions: [], missingParents: new Set() }
+  const state = {
+    sessions: [], archivedSessions: [], missingParents: new Set(), sessionLoadToken: 0,
+    sessionPages: { active: { limit: 3, more: false }, archived: { limit: 3, more: false } },
+  }
   const responses = new Map()
   const calls = []
   const context = vm.createContext({
     state,
+    config: { sessionPageSize: 3 },
     async api(url) {
       const id = url.split("/").pop()
       calls.push(id)
@@ -28,7 +32,7 @@ function harness() {
   return { context, state, responses, calls }
 }
 
-const ids = (sessions) => sessions.map((session) => session.id)
+const ids = (sessions) => Array.from(sessions, (session) => session.id)
 
 test("loadSessions filters disabled backends before selecting a session", async () => {
   const app = harness()
@@ -46,6 +50,79 @@ test("loadSessions filters disabled backends before selecting a session", async 
   assert.deepEqual(ids(app.state.sessions), ["cop_1"])
   assert.deepEqual(ids(app.state.archivedSessions), ["cop_old"])
   assert.deepEqual(selected, ["cop_1"])
+})
+
+test("sessionWindow follows OpenCode cursors and detects the last page", async () => {
+  const app = harness()
+  const urls = []
+  app.context.api = async (url) => {
+    urls.push(url)
+    if (!url.includes("cursor=")) return { data: [{ id: "a" }, { id: "b" }], cursor: { next: "next 1" } }
+    return { data: [{ id: "c" }, { id: "d" }], cursor: { next: null } }
+  }
+  const first = await app.context.sessionWindow(true, 3)
+  assert.deepEqual(ids(first.sessions), ["a", "b", "c"])
+  assert.equal(first.more, true)
+  assert.match(urls[0], /limit=4&order=desc&archived=true/)
+  assert.match(urls[1], /cursor=next%201/)
+  const all = await app.context.sessionWindow(true, 6)
+  assert.deepEqual(ids(all.sessions), ["a", "b", "c", "d"])
+  assert.equal(all.more, false)
+})
+
+test("sessionWindow stops when an end cursor leads to an empty page", async () => {
+  const app = harness()
+  app.context.api = async (url) => url.includes("cursor=")
+    ? { data: [], cursor: { next: null } }
+    : { data: [{ id: "a" }], cursor: { next: "end" } }
+  const result = await app.context.sessionWindow(true, 3)
+  assert.deepEqual(ids(result.sessions), ["a"])
+  assert.equal(result.more, false)
+})
+
+test("sessionWindow detects a repeated cursor", async () => {
+  const app = harness()
+  app.context.api = async () => ({ data: [{ id: "a" }], cursor: { next: "same" } })
+  await assert.rejects(app.context.sessionWindow(false, 3), /pagination did not advance/)
+})
+
+test("load more grows only the chosen window and keeps it on refresh", async () => {
+  const app = harness()
+  const requests = []
+  app.context.api = async (url) => {
+    requests.push(url)
+    const archived = url.includes("archived=true")
+    const limit = Number(new URL(url, "http://localhost").searchParams.get("limit"))
+    const data = (archived ? ["a", "b", "c", "d", "e"] : ["x"]).slice(0, limit).map((id) => ({ id }))
+    return { data, more: false }
+  }
+  app.context.reconcileModelOverrides = () => {}
+  app.context.seedRecentDirs = () => {}
+  app.context.renderSessions = () => {}
+  await app.context.loadSessions(false)
+  assert.equal(app.state.sessionPages.archived.more, true)
+  await app.context.loadMoreSessions("archived")
+  assert.equal(app.state.sessionPages.archived.limit, 6)
+  assert.equal(app.state.sessionPages.active.limit, 3)
+  assert.equal(app.state.sessionPages.archived.more, false)
+  assert.deepEqual(ids(app.state.archivedSessions), ["a", "b", "c", "d", "e"])
+  await app.context.loadSessions(false)
+  assert.ok(requests.filter((url) => url.includes("limit=7") && url.includes("archived=true")).length >= 2)
+})
+
+test("a failed load more keeps the existing sessions and window size", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "kept" }]
+  app.state.sessionPages.active.more = true
+  app.context.api = async () => { throw new Error("offline") }
+  app.context.renderSessions = () => {}
+  const messages = []
+  app.context.toast = (message) => messages.push(message)
+  await app.context.loadMoreSessions("active")
+  assert.deepEqual(ids(app.state.sessions), ["kept"])
+  assert.equal(app.state.sessionPages.active.limit, 3)
+  assert.equal(app.state.sessionPages.active.loading, false)
+  assert.deepEqual(messages, ["Could not load more sessions"])
 })
 
 test("loadMissingParents adds an archived parent outside the list", async () => {

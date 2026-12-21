@@ -15,6 +15,7 @@ const settingsFields = [
   { selector: "#settings-thinkbar-height", name: "thinkbarHeight", label: "current session bar height", scale: 1 },
   { selector: "#settings-stripe-ratio", name: "stripeRatio", label: "stripe width ratio", scale: 1 },
   { selector: "#settings-recent-sessions", name: "recentSessions", label: "recent sessions list length", scale: 1 },
+  { selector: "#settings-session-page-size", name: "sessionPageSize", label: "session load size", scale: 1, max: 1000 },
   { selector: "#settings-recent-directories", name: "recentDirectories", label: "recent directories", scale: 1 },
   { selector: "#settings-history-limit", name: "historyLimit", label: "prompt history limit", scale: 1 },
   { selector: "#settings-attachment-mb", name: "maxAttachmentBytes", label: "max attachment size", scale: 1024 * 1024 },
@@ -337,6 +338,12 @@ function readNumberSettings() {
       showSettingsPage("general")
       $(field.selector).focus()
       toast(`${field.label} must be a positive number`, "error")
+      return null
+    }
+    if (field.max && Number(raw) > field.max) {
+      showSettingsPage("general")
+      $(field.selector).focus()
+      toast(`${field.label} must not exceed ${field.max}`, "error")
       return null
     }
     values[field.name] = Number(raw) * field.scale

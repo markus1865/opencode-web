@@ -143,6 +143,7 @@ function settingsHarness(options = {}) {
     thinkbarHeight: 18,
     stripeRatio: 3,
     recentSessions: 20,
+    sessionPageSize: 300,
     recentDirectories: 12,
     historyLimit: 50,
     maxAttachmentBytes: 20 * 1024 * 1024,
@@ -214,6 +215,7 @@ const NUMBER_FIELDS = [
   ["#settings-thinkbar-height", "thinkbarHeight"],
   ["#settings-stripe-ratio", "stripeRatio"],
   ["#settings-recent-sessions", "recentSessions"],
+  ["#settings-session-page-size", "sessionPageSize"],
   ["#settings-recent-directories", "recentDirectories"],
   ["#settings-history-limit", "historyLimit"],
   ["#settings-attachment-mb", "maxAttachmentBytes"],
@@ -475,6 +477,7 @@ test("readNumberSettings accepts positive integers and scales the attachment siz
     thinkbarHeight: 6,
     stripeRatio: 7,
     recentSessions: 8,
+    sessionPageSize: 300,
     recentDirectories: 9,
     historyLimit: 10,
     maxAttachmentBytes: 30,
@@ -487,6 +490,7 @@ test("readNumberSettings accepts positive integers and scales the attachment siz
     thinkbarHeight: 6,
     stripeRatio: 7,
     recentSessions: 8,
+    sessionPageSize: 300,
     recentDirectories: 9,
     historyLimit: 10,
     maxAttachmentBytes: 30 * 1024 * 1024,
@@ -507,6 +511,13 @@ test("readNumberSettings rejects zero, negative, decimal and text values", () =>
     assert.match(app.toasts[0].message, /overall bar height must be a positive number/)
     assert.equal(app.toasts[0].kind, "error")
   }
+})
+
+test("session load size rejects values above 1000", () => {
+  const app = settingsHarness()
+  fillNumberFields(app, { sessionPageSize: 1001 })
+  assert.equal(app.context.readNumberSettings(), null)
+  assert.match(app.toasts[0].message, /session load size must not exceed 1000/)
 })
 
 test("the settings wheel steps number fields and clamps them", () => {

@@ -221,6 +221,12 @@ function wire() {
       focusSessionRow(sessionListRows().find((item) => item.dataset.session === sessionID))
       return
     }
+    const loadSessionsButton = event.target.closest("[data-load-sessions]")
+    if (loadSessionsButton) {
+      event.stopPropagation()
+      loadMoreSessions(loadSessionsButton.dataset.loadSessions)
+      return
+    }
     if (event.target.closest("[data-older]")) {
       event.stopPropagation()
       toggleOlderSessions()

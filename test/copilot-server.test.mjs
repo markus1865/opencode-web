@@ -165,6 +165,42 @@ test("a Copilot session runs a prompt and the lists merge both backends", async 
   assert.equal(info.body.data.id, id)
 })
 
+test("merged session windows follow upstream pages before applying the combined limit", async () => {
+  const upstreamItems = [9, 7, 5, 3, 1].map((time) => ({ id: `ses_${time}`, time: { created: time } }))
+  const copilotItems = [8, 4].map((time) => ({ id: `cop_${time}`, time: { created: time } }))
+  let failNextPage = false
+  const upstream = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost")
+    const offset = Number(url.searchParams.get("cursor") || 0)
+    if (failNextPage && offset) return res.destroy()
+    const size = Math.min(2, Number(url.searchParams.get("limit")))
+    const data = upstreamItems.slice(offset, offset + size)
+    res.writeHead(200, { "content-type": "application/json" })
+    res.end(JSON.stringify({ data, cursor: { next: offset + size < upstreamItems.length ? String(offset + size) : null } }))
+  })
+  await listen(upstream)
+  const copilot = { listSessions: async ({ limit }) => copilotItems.slice(0, limit), emit() {}, close() {} }
+  const server = createServer({ publicDir, upstreamUrl: `http://127.0.0.1:${upstream.address().port}`, copilot, pinsFile: path.join(dir, "window-pins.json") })
+  await listen(server)
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`
+    const first = await json(`${base}/api/session?limit=3&order=desc&archived=true`, { headers: { "x-opencode-web-session-window": "1" } })
+    assert.deepEqual(first.body.data.map((item) => item.id), ["ses_9", "cop_8", "ses_7"])
+    assert.equal(first.body.more, true)
+    assert.equal(first.body.cursor, undefined)
+    const all = await json(`${base}/api/session?limit=10&order=desc&archived=true`, { headers: { "x-opencode-web-session-window": "1" } })
+    assert.deepEqual(all.body.data.map((item) => item.id), ["ses_9", "cop_8", "ses_7", "ses_5", "cop_4", "ses_3", "ses_1"])
+    assert.equal(all.body.more, false)
+    failNextPage = true
+    const failed = await json(`${base}/api/session?limit=10&order=desc&archived=true`, { headers: { "x-opencode-web-session-window": "1" } })
+    assert.equal(failed.status, 500)
+    assert.match(failed.body.error, /Cannot continue loading/)
+  } finally {
+    await close(server)
+    await close(upstream)
+  }
+})
+
 test("active sessions, models and permissions merge, and Copilot permissions are answerable", async () => {
   const models = await json(`${baseUrl}/api/model`)
   assert.deepEqual(models.body.data.map((item) => `${item.providerID}/${item.id}`), ["anthropic/claude", "copilot-cli/fast-1", "copilot-cli/deep-2"])

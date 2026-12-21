@@ -7,6 +7,7 @@ const defaults = {
   thinkbarHeight: 18,
   stripeRatio: 3,
   recentSessions: 20,
+  sessionPageSize: 300,
   recentDirectories: 12,
   historyLimit: 50,
   maxAttachmentBytes: 20 * 1024 * 1024,
