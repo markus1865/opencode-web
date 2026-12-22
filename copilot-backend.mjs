@@ -67,6 +67,12 @@ function toolName(update) {
   return TOOL_NAMES[update.kind] || update.kind || "tool"
 }
 
+function toolDiffs(content) {
+  return (content || [])
+    .filter((item) => item?.type === "diff" && typeof item.path === "string")
+    .map((item) => ({ file: item.path, oldText: item.oldText, newText: item.newText }))
+}
+
 export class CopilotBackend extends EventEmitter {
   #command
   #args
@@ -740,6 +746,7 @@ export class CopilotBackend extends EventEmitter {
     const existing = message.content.find((part) => part.type === "tool" && part.id === update.toolCallId)
     if (existing) return this.#toolUpdate(rec, update)
     const status = toolStatus(update.status)
+    const files = toolDiffs(update.content)
     message.content.push({
       type: "tool",
       id: update.toolCallId,
@@ -749,6 +756,7 @@ export class CopilotBackend extends EventEmitter {
         status,
         input: update.rawInput && typeof update.rawInput === "object" ? update.rawInput : { description: update.title },
         content: [],
+        ...(files.length ? { metadata: { files } } : {}),
       },
       time: { ran: Date.now() },
     })
@@ -766,6 +774,8 @@ export class CopilotBackend extends EventEmitter {
     if (update.rawInput && typeof update.rawInput === "object") part.state.input = update.rawInput
     if (update.title) part.title = update.title
     if (update.content?.length) {
+      const files = toolDiffs(update.content)
+      if (files.length) part.state.metadata = { ...part.state.metadata, files }
       const text = contentText(update.content)
       part.state.content = text ? [{ type: "text", text }] : part.state.content
     }

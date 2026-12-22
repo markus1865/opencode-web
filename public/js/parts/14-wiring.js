@@ -470,6 +470,7 @@ function wire() {
   })
 
   $("#changes-pill").addEventListener("click", openDiff)
+  $("#related-changes-pill").addEventListener("click", openRelatedDiff)
   $("#diff-wrap").addEventListener("click", (event) => {
     if (event.target === $("#diff-wrap")) closeDiff()
   })

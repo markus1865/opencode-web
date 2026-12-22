@@ -245,6 +245,94 @@ test("openDiff shows an API error in the panel", async () => {
   assert.equal(app.node("#diff-list").innerHTML, `<div class="keys-empty">api &lt;down&gt;</div>`)
 })
 
+test("related changes follow paged subagents and show only completed outside edits", async () => {
+  const tool = (name, status, input, metadata = {}) => ({ type: "tool", name, state: { status, input, metadata } })
+  const message = (content) => ({ content })
+  const app = diffHarness({
+    api: async (url) => {
+      const request = new URL(url, "http://localhost")
+      const parent = request.searchParams.get("parentID")
+      const cursor = request.searchParams.get("cursor")
+      if (request.pathname === "/api/session") {
+        if (parent === "s1" && !cursor) return { data: [], cursor: { next: "next child" } }
+        if (parent === "s1") return { data: [
+          { id: "child", parentID: "s1", location: { directory: "/project" } },
+          { id: "fork", parentID: "s1", fork: { sessionID: "s1" }, location: { directory: "/project" } },
+        ] }
+        if (parent === "child") return { data: [{ id: "grandchild", parentID: "child", location: { directory: "/other" } }] }
+        return { data: [] }
+      }
+      if (request.pathname.endsWith("/s1/message") && !cursor) return {
+        data: [message([
+          tool("edit", "completed", { path: "../shared/<x>.js" }, { files: [{ file: "../shared/<x>.js", patch: "@@ -1 +1 @@\n-old\n+new" }] }),
+          tool("edit", "error", { path: "/other/failed" }),
+          tool("read", "completed", { path: "/other/read" }),
+          tool("write", "completed", { path: "/project/in.js" }),
+        ])], cursor: { next: "older" },
+      }
+      if (request.pathname.endsWith("/s1/message")) return { data: [message([tool("write", "completed", { path: "/project-sibling/old" })])] }
+      if (request.pathname.endsWith("/child/message")) return { data: [message([tool("edit", "completed", { path: "/shared/<x>.js" })])] }
+      if (request.pathname.endsWith("/grandchild/message")) return { data: [message([tool("edit", "completed", {}, { files: [{ file: "deep.js", oldText: "<old>", newText: "new" }] })])] }
+      throw new Error(`unexpected ${url}`)
+    },
+  })
+  await app.context.openRelatedDiff()
+  const html = app.node("#diff-list").innerHTML
+  assert.equal(app.node("#diff-summary").textContent, "3 files")
+  assert.match(html, /\/shared\/&lt;x&gt;\.js/)
+  assert.match(html, /2 edits/)
+  assert.match(html, /subagent edit/)
+  assert.match(html, /diff not recorded/)
+  assert.match(html, /−&lt;old&gt;/)
+  assert.match(html, /\/other\/deep\.js/)
+  assert.match(html, /\/project-sibling\/old/)
+  assert.doesNotMatch(html, /\/other\/failed|\/other\/read|\/project\/in\.js/)
+  assert.ok(app.calls.api.some((call) => call.url.includes("parentID=s1") && call.url.includes("cursor=next+child")))
+  assert.ok(app.calls.api.some((call) => call.url.includes("cursor=older") && !call.url.includes("order=")))
+  assert.ok(!app.calls.api.some((call) => call.url.includes("/fork/message")))
+})
+
+test("related changes resolve relative edits against the directory at the time of each edit", () => {
+  const app = diffHarness()
+  const tool = (path) => ({ type: "tool", name: "edit", state: { status: "completed", input: { path } } })
+  const messages = [
+    { content: [tool("inside.js")] },
+    { type: "location-switched", location: { directory: "/project" }, previous: { location: { directory: "/old" } } },
+    { content: [tool("before.js")] },
+  ]
+  const result = app.context.relatedEdits(messages, "/project", "/project", "s1")
+  assert.deepEqual(Array.from(result.edits, (edit) => edit.file), ["/old/before.js"])
+  assert.equal(result.incomplete, false)
+  messages[1].previous = null
+  assert.equal(app.context.relatedEdits(messages, "/project", "/project", "s1").incomplete, true)
+})
+
+test("related changes report partial failures and reject repeated cursors", async () => {
+  const app = diffHarness({ api: async (url) => url.startsWith("/api/session?")
+    ? { data: [], cursor: { next: "same" } }
+    : { data: [{ content: [{ type: "tool", name: "write", state: { status: "completed", input: { path: "/outside/a" } } }] }] } })
+  await app.context.openRelatedDiff()
+  assert.equal(app.node("#diff-summary").textContent, "1 file · incomplete")
+  assert.match(app.node("#diff-list").innerHTML, /Some session records could not be loaded/)
+  assert.match(app.node("#diff-list").innerHTML, /\/outside\/a/)
+})
+
+test("switching diff views ignores an older response", async () => {
+  let finish
+  const app = diffHarness({ api: async (url) => {
+    if (url.startsWith("/api/session?")) return new Promise((resolve) => { finish = resolve })
+    if (url.includes("order=asc")) return { data: [] }
+    if (url.includes("order=desc")) return { data: [] }
+    throw new Error(`unexpected ${url}`)
+  } })
+  const related = app.context.openRelatedDiff()
+  await app.context.openDiff()
+  finish({ data: [] })
+  await related
+  assert.equal(app.node("#diff-title").textContent, "changes")
+  assert.equal(app.node("#diff-list").innerHTML, `<div class="keys-empty">no changes</div>`)
+})
+
 test("renderMcp hides the button and menu for an empty list", () => {
   const app = diffHarness()
   app.node("#mcp-btn").hidden = false

@@ -48,6 +48,16 @@ async function prompt(id, params) {
     return
   }
   update(params.sessionId, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking it over" } })
+  if (text.includes("edit diff")) {
+    update(params.sessionId, {
+      sessionUpdate: "tool_call", toolCallId: "edit-1", title: "Edit file", kind: "edit",
+      status: "in_progress", rawInput: { path: "/outside/file.txt" },
+    })
+    update(params.sessionId, {
+      sessionUpdate: "tool_call_update", toolCallId: "edit-1", status: "completed",
+      content: [{ type: "diff", path: "/outside/file.txt", oldText: "old", newText: "new" }],
+    })
+  }
   update(params.sessionId, {
     sessionUpdate: "tool_call", toolCallId: "tool-1", title: "Run echo hi", kind: "execute",
     status: "pending", rawInput: { command: "echo hi" },

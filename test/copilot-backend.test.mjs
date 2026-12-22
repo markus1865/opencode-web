@@ -125,6 +125,16 @@ test("a prompt streams into an OpenCode-shaped assistant message", async () => {
   assert.equal(models[0].limit.context, 128000)
 })
 
+test("Copilot edit diffs remain available in tool metadata", async () => {
+  const { backend } = makeBackend()
+  const session = await backend.createSession({ location: { directory: "/work/project" } })
+  await backend.prompt(session.id, { text: "edit diff" })
+  await idle(backend, session.id)
+  const { data } = await backend.listMessages(session.id, { type: "assistant" })
+  const edit = data[0].content.find((part) => part.name === "edit")
+  assert.deepEqual(edit.state.metadata.files, [{ file: "/outside/file.txt", oldText: "old", newText: "new" }])
+})
+
 test("a busy session rejects another prompt and an empty prompt is refused", async () => {
   const { backend } = makeBackend()
   const session = await backend.createSession({})

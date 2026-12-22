@@ -53,6 +53,36 @@ function harness({ stick = false, loadedOlder = false } = {}) {
   return { context, state, timeline, anchor, calls, timers }
 }
 
+test("opening a session leaves the session list scroll position unchanged", async () => {
+  const data = read("05-data.js")
+  const source = data.slice(data.indexOf("async function selectSession("), data.indexOf("function upsertMessage("))
+  const list = { scrollTop: 420 }
+  const state = {
+    currentId: "a", selectToken: 0, sessions: [{ id: "b" }], archivedSessions: [],
+    pins: new Set(), collapsedSessions: new Set(), active: new Set(),
+  }
+  const context = vm.createContext({
+    state, window: { innerWidth: 1200 },
+    document: { querySelector() { throw new Error("opening must not scroll the active row") } },
+    localStorage: { setItem() {} }, backendChoice: () => false,
+    backendEnabled: () => true, sessionBackend: () => "opencode", stopDirEdit() {},
+    closeModelMenu() {}, closeEffortMenu() {}, closeSessionMenu() {}, closePromptMenu() {},
+    closeBtw() {}, closeStash() {}, openTab() {}, clearUnread() {}, recentRootIds: () => new Set(["b"]),
+    historyFor: () => [], stashFor: () => "", closeAgentMenu() {}, closeDiff() {},
+    renderSessions() { assert.equal(list.scrollTop, 420) },
+    renderTimeline() {}, renderQueue() {}, renderUndo() {}, updateHeader() {}, updateStatus() {},
+    renderQuestions() {}, renderTabs() {}, revealQuestion() {},
+    loadMessages: async () => {}, loadPermissions: async () => {}, loadForms: async () => {},
+    loadCommands: async () => {}, loadSkills: async () => {}, loadAgents: async () => {},
+    loadModels: async () => {}, loadMcp: async () => {}, loadQueue: async () => {},
+    loadVcs: async () => {}, loadLastUser: async () => {},
+  })
+  vm.runInContext(source, context)
+  await context.selectSession("b")
+  assert.equal(state.currentId, "b")
+  assert.equal(list.scrollTop, 420)
+})
+
 test("background completion and permission notifications leave the open chat unchanged", () => {
   for (const type of ["session.execution.succeeded", "session.execution.failed", "session.idle", "permission.asked"]) {
     const app = harness()

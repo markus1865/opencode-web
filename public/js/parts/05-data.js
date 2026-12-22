@@ -642,9 +642,6 @@ async function selectSession(sessionID) {
   state.busy = state.active.has(sessionID)
   state.stick = true
   renderSessions()
-  if (window.innerWidth > 820) {
-    document.querySelector(".session.current")?.scrollIntoView({ block: "center" })
-  }
   renderTimeline(true)
   renderQueue()
   renderUndo()

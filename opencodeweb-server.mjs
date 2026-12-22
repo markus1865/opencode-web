@@ -8,7 +8,7 @@ import { execFile, execFileSync } from "node:child_process"
 import { promisify } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { composeApp, composeIndex } from "./compose.mjs"
-import { COPILOT_PROVIDER, createCopilotBackend } from "./copilot-backend.mjs"
+import { COPILOT_PROVIDER, createCopilotBackend, isCopilotId } from "./copilot-backend.mjs"
 import { createSourceServer, localRequest, readPrivateCredential } from "./source-viewer.mjs"
 import { clearSessionCookieHeader, createSessionCookieHeader, LOGIN_TOKEN_TTL_MINUTES, openWebAccess } from "./web-access.mjs"
 import { openSourceRoots } from "./source-roots.mjs"
@@ -806,6 +806,12 @@ async function handleMerged(req, res, { upstream, auth, copilot }) {
     return true
   }
   if (pathname === "/api/session" && req.method === "GET") {
+    // Copilot CLI does not expose child sessions; do not merge root sessions into this query.
+    if (query.parentID && query.parentID !== "null") {
+      if (isCopilotId(query.parentID)) sendJson(res, 200, { data: [], cursor: { next: null } })
+      else proxy(req, res, upstream, auth)
+      return true
+    }
     const limit = Number(query.limit)
     if (req.headers["x-opencode-web-session-window"] !== "1" || !Number.isSafeInteger(limit) || limit <= 0 || query.cursor) {
       const body = await upstreamOrEmpty(req, upstream, auth, { data: [] })

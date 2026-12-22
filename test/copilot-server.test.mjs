@@ -165,6 +165,17 @@ test("a Copilot session runs a prompt and the lists merge both backends", async 
   assert.equal(info.body.data.id, id)
 })
 
+test("child-session queries do not merge unrelated Copilot sessions", async () => {
+  calls = []
+  const upstream = await json(`${baseUrl}/api/session?parentID=ses_parent&limit=2&cursor=next`)
+  assert.deepEqual(upstream.body.data.map((item) => item.id), ["ses_old"])
+  assert.ok(calls.some((call) => call.url.includes("parentID=ses_parent") && call.url.includes("cursor=next")))
+  calls = []
+  const copilot = await json(`${baseUrl}/api/session?parentID=cop_parent&limit=2`)
+  assert.deepEqual(copilot.body, { data: [], cursor: { next: null } })
+  assert.equal(calls.length, 0)
+})
+
 test("merged session windows follow upstream pages before applying the combined limit", async () => {
   const upstreamItems = [9, 7, 5, 3, 1].map((time) => ({ id: `ses_${time}`, time: { created: time } }))
   const copilotItems = [8, 4].map((time) => ({ id: `cop_${time}`, time: { created: time } }))

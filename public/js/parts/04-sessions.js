@@ -673,6 +673,7 @@ function updateHeader() {
     agentPill.hidden = true
   }
   $("#changes-pill").hidden = !state.currentId
+  $("#related-changes-pill").hidden = !state.currentId
   const runningTool = lastAssistant?.content?.some(
     (part) => part.type === "tool" && part.state?.status === "running",
   )
