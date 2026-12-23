@@ -2,6 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import vm from "node:vm"
+import { sortByPrompted } from "../public/lib.js"
 
 const part = fs.readFileSync(new URL("../public/js/parts/11-session-actions.js", import.meta.url), "utf8")
 const start = part.indexOf("function descendantSessionIDs(")
@@ -20,14 +21,18 @@ function harness({ fail = () => false } = {}) {
     searchResults: null,
     selectedSessions: new Set(),
     selectionAnchor: null,
+    collapsedSessions: new Set(),
   }
   const requests = []
   const toasts = []
   const selections = []
   const pendingChanges = new Map()
   let renders = 0
+  let collapseSaves = 0
   const context = vm.createContext({
     state,
+    sortByPrompted,
+    persistCollapsedSessions() { collapseSaves += 1 },
     sessionArchivePending: new Set(),
     api: async (url, options) => {
       if (fail(url)) throw new Error("request failed")
@@ -76,7 +81,7 @@ function harness({ fail = () => false } = {}) {
     },
   })
   vm.runInContext(source, context)
-  return { context, state, requests, toasts, selections, get renders() { return renders } }
+  return { context, state, requests, toasts, selections, get renders() { return renders }, get collapseSaves() { return collapseSaves } }
 }
 
 test("setSessionArchived archives active descendants", async () => {
@@ -185,6 +190,63 @@ test("setSessionArchived selects the newest active session when the current tab 
   assert.deepEqual(app.state.tabs, ["newer"])
   assert.equal(app.state.currentId, "newer")
   assert.deepEqual(app.selections, ["newer"])
+})
+
+test("archive skips subagent tabs and collapses the selected parent", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "current" },
+    { id: "child", parentID: "parent", time: { busy: 100 } },
+    { id: "parent", time: { busy: 20 } },
+    { id: "other", time: { busy: 10 } },
+  ]
+  app.state.currentId = "current"
+  app.state.tabs = ["current", "child", "parent", "other"]
+  await app.context.setSessionArchived("current", true)
+  assert.deepEqual(app.selections, ["parent"])
+  assert.equal(app.state.collapsedSessions.has("parent"), true)
+  assert.equal(app.state.collapsedSessions.has("other"), false)
+  assert.equal(app.collapseSaves, 1)
+  assert.ok(app.state.tabs.includes("child"))
+})
+
+test("archive selects the most recent parent rather than a more recent subagent", async () => {
+  const app = harness()
+  app.state.sessions = [
+    { id: "current" },
+    { id: "child", parentID: "older", time: { busy: 100 } },
+    { id: "older", time: { busy: 10 } },
+    { id: "newer", time: { busy: 20 } },
+  ]
+  app.state.currentId = "current"
+  app.state.tabs = ["current", "child"]
+  app.state.collapsedSessions.add("newer")
+  await app.context.setSessionArchived("current", true)
+  assert.deepEqual(app.selections, ["newer"])
+  assert.equal(app.state.collapsedSessions.has("newer"), true)
+  assert.equal(app.collapseSaves, 0)
+})
+
+test("archive clears the current session when only subagents remain", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "current" }, { id: "orphan", parentID: "archived-parent" }]
+  app.state.currentId = "current"
+  app.state.tabs = ["current", "orphan"]
+  await app.context.setSessionArchived("current", true)
+  assert.deepEqual(app.selections, [null])
+  assert.equal(app.state.currentId, null)
+  assert.equal(app.collapseSaves, 0)
+})
+
+test("archive selected uses the same parent-only fallback", async () => {
+  const app = harness()
+  app.state.sessions = [{ id: "current" }, { id: "child", parentID: "parent" }, { id: "parent" }]
+  app.state.currentId = "current"
+  app.state.tabs = ["current", "child"]
+  app.state.selectedSessions.add("current")
+  await app.context.archiveSelectedSessions()
+  assert.deepEqual(app.selections, ["parent"])
+  assert.equal(app.state.collapsedSessions.has("parent"), true)
 })
 
 test("setSessionArchived keeps a current child that did not archive", async () => {

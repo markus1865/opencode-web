@@ -339,9 +339,10 @@ function archivedTabIDs(family) {
 }
 
 function nextActiveTabID() {
+  const parents = state.sessions.filter((session) => !session.parentID)
   return (
-    state.tabs.find((id) => state.sessions.some((session) => session.id === id)) ||
-    state.sessions[0]?.id ||
+    state.tabs.find((id) => parents.some((session) => session.id === id)) ||
+    parents.sort(sortByPrompted)[0]?.id ||
     null
   )
 }
@@ -351,8 +352,12 @@ async function closeArchivedTabs(family, currentID) {
   if (!currentID || state.currentId !== currentID || !family.includes(currentID)) return
   if (state.sessions.some((session) => session.id === currentID)) return
   const nextID = nextActiveTabID()
-  if (nextID) await selectSession(nextID)
-  else clearCurrent()
+  if (!nextID) return clearCurrent()
+  if (!state.collapsedSessions.has(nextID)) {
+    state.collapsedSessions.add(nextID)
+    persistCollapsedSessions()
+  }
+  await selectSession(nextID)
 }
 
 function removeDeletedSessions(sessionIDs) {
@@ -436,7 +441,7 @@ async function setSessionArchived(sessionID, archived) {
     )
     const failed = results.filter((result) => result.status === "rejected").length
     const currentID = state.currentId
-    await loadSessions(false)
+    await loadSessions(false, { preserveCurrent: true })
     if (state.query) {
       state.searchResults = null
       await searchSessions(state.query)
@@ -482,7 +487,7 @@ async function archiveSelectedSessions() {
     )
     const failed = results.filter((result) => result.status === "rejected").length
     const currentID = state.currentId
-    await loadSessions(false)
+    await loadSessions(false, { preserveCurrent: true })
     if (state.query) {
       state.searchResults = null
       await searchSessions(state.query)
@@ -521,7 +526,7 @@ async function applySessionDialog() {
           }),
         ),
       )
-      await loadSessions(false)
+      await loadSessions(false, { preserveCurrent: true })
       const family = sessionIDs.flatMap((id) => [id, ...descendantSessionIDs(id)])
       await closeArchivedTabs(family, currentID)
       dialogReturnFocus = null

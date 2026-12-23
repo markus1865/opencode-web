@@ -89,7 +89,7 @@ async function loadMoreSessions(group) {
   renderSessions()
 }
 
-async function loadSessions(select = true) {
+async function loadSessions(select = true, { preserveCurrent = false } = {}) {
   const token = ++state.sessionLoadToken
   try {
     const active = await sessionWindow(false, state.sessionPages.active.limit)
@@ -136,6 +136,7 @@ async function loadSessions(select = true) {
           : state.sessions[0]?.id
       if (id) await selectSession(id)
     } else if (
+      !preserveCurrent &&
       state.currentId &&
       !state.sessions.some((session) => session.id === state.currentId) &&
       !state.archivedSessions.some((session) => session.id === state.currentId) &&

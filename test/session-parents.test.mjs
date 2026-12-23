@@ -52,6 +52,25 @@ test("loadSessions filters disabled backends before selecting a session", async 
   assert.deepEqual(selected, ["cop_1"])
 })
 
+test("archive refresh can preserve a missing current session for its own fallback", async () => {
+  const app = harness()
+  app.state.currentId = "missing"
+  app.context.api = async (url) => {
+    if (url === "/api/session/missing") throw new Error("404 Not Found")
+    return { data: url.includes("archived=true") ? [] : [{ id: "child", parentID: "parent" }, { id: "parent" }] }
+  }
+  app.context.reconcileModelOverrides = () => {}
+  app.context.seedRecentDirs = () => {}
+  app.context.renderSessions = () => {}
+  const selected = []
+  app.context.selectSession = async (id) => selected.push(id)
+  assert.equal(await app.context.loadSessions(false, { preserveCurrent: true }), true)
+  assert.equal(app.state.currentId, "missing")
+  assert.deepEqual(selected, [])
+  await app.context.loadSessions(false)
+  assert.deepEqual(selected, ["child"])
+})
+
 test("sessionWindow follows OpenCode cursors and detects the last page", async () => {
   const app = harness()
   const urls = []
