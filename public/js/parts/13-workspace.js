@@ -54,7 +54,8 @@ function handleDirMenuKeys(event) {
   if (event.key === "Escape") {
     event.preventDefault()
     event.stopPropagation()
-    $("#dir-input").focus()
+    stopDirEdit()
+    focusPrompt()
   }
 }
 
@@ -68,7 +69,7 @@ function handleDirInputKeys(event) {
     event.preventDefault()
     event.stopPropagation()
     stopDirEdit()
-    $("#session-dir").focus()
+    focusPrompt()
     return
   }
   if (event.key === "ArrowDown") {

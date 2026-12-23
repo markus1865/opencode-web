@@ -102,6 +102,7 @@ function harness(handler = async () => ({})) {
     clearSearch: () => {
       calls.clearSearch += 1
     },
+    focusPrompt: () => $("#input").focus(),
     setTimeout: (callback, delay) => {
       calls.timers.push({ callback, delay })
       return calls.timers.length
@@ -122,6 +123,7 @@ function harness(handler = async () => ({})) {
   }
   context.selectSession = async (sessionID) => {
     calls.selectSession.push(sessionID)
+    state.currentId = sessionID
   }
   const app = {
     context,
@@ -136,6 +138,20 @@ function harness(handler = async () => ({})) {
   }
   return app
 }
+
+test("creating a session focuses its prompt after selection", async () => {
+  const app = harness(async () => ({ id: "session-new" }))
+  assert.equal(await app.run("createSession()"), "session-new")
+  assert.equal(app.state.currentId, "session-new")
+  assert.equal(app.$("#input").focused, true)
+})
+
+test("creating a session does not steal focus after another session is selected", async () => {
+  const app = harness(async () => ({ id: "session-new" }))
+  app.stub("selectSession", async () => { app.state.currentId = "session-other" })
+  await app.run("createSession()")
+  assert.equal(app.$("#input").focused, false)
+})
 
 test("send creates a session first when none is current", async () => {
   const app = harness()

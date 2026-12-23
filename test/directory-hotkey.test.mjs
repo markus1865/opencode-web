@@ -29,9 +29,11 @@ function directoryShortcutHarness() {
     $: (selector) => elements[selector],
     document: { addEventListener: (_type, callback) => { handler = callback } },
     renderWorktrees() {},
+    focusPrompt() { elements["#input"].focus() },
     loadWorktrees() { loads++ },
     openSessionDialog() { deletes++ },
   })
+  elements["#input"] = { focus() { this.focused = true } }
   const workspace = fs.readFileSync(new URL("../public/js/parts/13-workspace.js", import.meta.url), "utf8")
   const wiring = fs.readFileSync(new URL("../public/js/parts/14-wiring.js", import.meta.url), "utf8")
   const start = wiring.indexOf('  document.addEventListener("keydown", (event) => {\n    const mod')
@@ -60,6 +62,9 @@ function directoryShortcutHarness() {
     escapeInput() {
       vm.runInContext('handleDirInputKeys({ key: "Escape", preventDefault() {}, stopPropagation() {} })', context)
     },
+    escapeMenu() {
+      vm.runInContext('handleDirMenuKeys({ key: "Escape", preventDefault() {}, stopPropagation() {} })', context)
+    },
   }
 }
 
@@ -81,7 +86,15 @@ test("Alt+Shift+O opens and focuses the directory menu without losing an unfinis
   assert.equal(app.loads, 1)
   app.escapeInput()
   assert.equal(app.elements["#dir-menu"].hidden, true)
-  assert.equal(app.elements["#session-dir"].focused, true)
+  assert.equal(app.elements["#input"].focused, true)
+})
+
+test("Escape from a directory menu item closes the picker and focuses the prompt", () => {
+  const app = directoryShortcutHarness()
+  app.key("O", { altKey: true, shiftKey: true })
+  app.escapeMenu()
+  assert.equal(app.elements["#dir-menu"].hidden, true)
+  assert.equal(app.elements["#input"].focused, true)
 })
 
 test("directory shortcut requires its modifiers and an active session", () => {

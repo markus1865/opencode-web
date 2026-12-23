@@ -109,6 +109,7 @@ function closeTopOverlay() {
     () => {
       if ($("#palette-wrap").hidden) return false
       closePalette()
+      focusPrompt()
       return true
     },
     () => {
@@ -119,11 +120,13 @@ function closeTopOverlay() {
     () => {
       if ($("#skills-wrap").hidden) return false
       closeSkills()
+      focusPrompt()
       return true
     },
     () => {
       if ($("#stash-wrap").hidden) return false
       closeStash()
+      focusPrompt()
       return true
     },
     () => {
@@ -154,38 +157,44 @@ function closeTopOverlay() {
     () => {
       if ($("#model-menu").hidden) return false
       closeModelMenu()
+      focusPrompt()
       return true
     },
     () => {
       if ($("#effort-menu").hidden) return false
       closeEffortMenu()
+      focusPrompt()
       return true
     },
     () => {
       if ($("#allow-menu").hidden) return false
       closeCopilotPermissionMenu()
+      focusPrompt()
       return true
     },
     () => {
       if ($("#away-mode-menu").hidden) return false
       closeAwayModeMenu()
+      focusPrompt()
       return true
     },
     () => {
       if ($("#agent-menu").hidden) return false
       closeAgentMenu()
+      focusPrompt()
       return true
     },
     () => {
       const menu = $("#backend-menu")
       if (!menu || menu.hidden) return false
       closeBackendMenu()
+      focusPrompt()
       return true
     },
     () => {
       if (!dirEditing) return false
       stopDirEdit()
-      $("#session-dir").focus()
+      focusPrompt()
       return true
     },
     () => {
@@ -408,7 +417,7 @@ function wire() {
   $("#effort-menu").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
       closeEffortMenu()
-      $("#effort-pill").focus()
+      focusPrompt()
     }),
   )
   document.addEventListener("click", (event) => {
@@ -426,7 +435,7 @@ function wire() {
   $("#agent-menu").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
       closeAgentMenu()
-      $("#agent-pill").focus()
+      focusPrompt()
     }),
   )
   document.addEventListener("click", (event) => {
@@ -444,7 +453,7 @@ function wire() {
   $("#allow-menu").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
       closeCopilotPermissionMenu()
-      $("#allow-pill").focus()
+      focusPrompt()
     }),
   )
   document.addEventListener("click", (event) => {
@@ -462,7 +471,7 @@ function wire() {
   $("#away-mode-menu").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
       closeAwayModeMenu()
-      $("#away-mode-pill").focus()
+      focusPrompt()
     }),
   )
   document.addEventListener("click", (event) => {
@@ -760,7 +769,7 @@ function wire() {
   $("#stash-list").addEventListener("keydown", (event) =>
     handleMenuKeys(event, () => {
       closeStash()
-      $("#input").focus()
+      focusPrompt()
     }),
   )
   $("#btw-wrap").addEventListener("click", (event) => {

@@ -248,6 +248,7 @@ async function createSession(directoryOverride = null) {
     if (loaded) loaded.agent = session.agent
   }
   await selectSession(session.id)
+  if (state.currentId === session.id) focusPrompt()
   return session.id
 }
 

@@ -589,7 +589,14 @@ test("the browser sends a prompt to the upstream", { timeout: 90_000, skip: skip
       () => evaluate(`document.querySelector("#model-menu").hidden === false`),
       "the model picker after the /models click",
     )
-    await evaluate(`document.querySelector("#model-menu").hidden = true`)
+    await pressKey("Escape", "Escape", 27)
+    assert.equal(await evaluate(`document.querySelector("#model-menu").hidden`), true)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "input")
+    await pressKey("a", "KeyA", 65, 1)
+    assert.equal(await evaluate(`document.querySelector("#agent-menu").hidden`), false)
+    await pressKey("Escape", "Escape", 27)
+    assert.equal(await evaluate(`document.querySelector("#agent-menu").hidden`), true)
+    assert.equal(await evaluate(`document.activeElement?.id || ""`), "input")
 
     await evaluate(`(() => {
       const search = document.querySelector("#session-search")

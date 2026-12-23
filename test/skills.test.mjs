@@ -28,6 +28,7 @@ function harness(api = async () => ({ data: [] })) {
   const context = vm.createContext({
     state, $, api, URLSearchParams, mentionQuery, skillMention, esc: escapeHtml,
     clearTimeout, setTimeout, autoGrow() {}, renderAttachments() {}, TABS_LIMIT: 9,
+    focusPrompt() { $("#input").focused = true },
   })
   vm.runInContext(source, context)
   return { context, state, $, run: (code) => vm.runInContext(code, context) }
@@ -35,6 +36,17 @@ function harness(api = async () => ({ data: [] })) {
 
 const plain = (value) => JSON.parse(JSON.stringify(value))
 const skill = { id: "release", name: "Git Release", description: "Prepare releases", autoinvoke: false, path: "/project/.opencode/skills/teams/release/SKILL.md" }
+
+test("Escape closes the skill picker and focuses the prompt", () => {
+  const app = harness()
+  app.$("#skills-wrap").hidden = false
+  const event = { key: "Escape", preventDefault() { this.prevented = true }, stopPropagation() { this.stopped = true } }
+  app.context.handleSkillSearchKeys(event)
+  assert.equal(event.prevented, true)
+  assert.equal(event.stopped, true)
+  assert.equal(app.$("#skills-wrap").hidden, true)
+  assert.equal(app.$("#input").focused, true)
+})
 
 test("skill discovery uses the active directory and preserves the backend ID, display name and manual skills", async () => {
   const calls = []

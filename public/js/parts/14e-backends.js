@@ -110,7 +110,7 @@ $("#backend-menu").addEventListener("click", (event) => {
 $("#backend-menu").addEventListener("keydown", (event) =>
   handleMenuKeys(event, () => {
     closeBackendMenu()
-    $("#backend-pill").focus()
+    focusPrompt()
   }),
 )
 document.addEventListener("click", (event) => {

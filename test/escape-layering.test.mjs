@@ -40,6 +40,7 @@ function overlayHarness({ visible = new Set(), narrow = false, sidebarOpen = fal
     closeEffortMenu: close("effort", "#effort-menu"),
     closeAgentMenu: close("agent", "#agent-menu"),
     closePromptMenu: close("prompt", "#prompt-menu"),
+    focusPrompt: close("focus-prompt"),
     stopDirEdit: close("dir"),
     setSidebar: (open) => calls.push(["sidebar", open]),
   })
@@ -68,6 +69,17 @@ test("Escape closes the settings", () => {
   assert.equal(app.closeTop(), true)
   assert.deepEqual(app.calls, ["settings"])
 })
+
+for (const [selector, name] of [
+  ["#palette-wrap", "palette"], ["#skills-wrap", "skills"], ["#stash-wrap", "stash"],
+  ["#model-menu", "model"], ["#effort-menu", "effort"], ["#agent-menu", "agent"],
+]) {
+  test(`Escape closes ${name} and focuses the prompt`, () => {
+    const app = overlayHarness({ visible: new Set([selector]) })
+    assert.equal(app.closeTop(), true)
+    assert.deepEqual(app.calls, [name, "focus-prompt"])
+  })
+}
 
 test("Escape closes the mobile sidebar only when it is open", () => {
   const app = overlayHarness({ narrow: true, sidebarOpen: true })

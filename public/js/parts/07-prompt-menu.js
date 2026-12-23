@@ -632,7 +632,7 @@ function handleSkillSearchKeys(event) {
     event.preventDefault()
     event.stopPropagation()
     closeSkills()
-    $("#input").focus()
+    focusPrompt()
   }
 }
 

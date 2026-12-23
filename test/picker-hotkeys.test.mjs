@@ -28,8 +28,8 @@ function pickerHarness() {
       querySelectorAll() { return this.buttons },
       set innerHTML(html) {
         this.html = html
-        this.buttons = [...html.matchAll(/<button class="([^"]*)" data-(agent|effort|away-mode)="([^"]*)"/g)].map((match) => {
-          const key = match[2] === "away-mode" ? "awayMode" : match[2]
+        this.buttons = [...html.matchAll(/<button class="([^"]*)" data-(agent|effort|away-mode|allow-mode)="([^"]*)"/g)].map((match) => {
+          const key = match[2] === "away-mode" ? "awayMode" : match[2] === "allow-mode" ? "allowMode" : match[2]
           return {
             current: match[1].includes("current"),
             dataset: { [key]: match[3] },
@@ -47,6 +47,7 @@ function pickerHarness() {
     sessions: [{ id: "session-1", agent: "plan", model: { providerID: "provider", id: "model", variant: "medium" } }],
     messages: [],
     awayMode: "off",
+    copilot: { permissionMode: "ask" },
     agents: [{ id: "build", name: "Build" }, { id: "plan", name: "Plan" }],
     modelList: [{ providerID: "provider", id: "model", variants: [{ id: "low" }, { id: "medium" }, { id: "high" }] }],
   }
@@ -60,7 +61,7 @@ function pickerHarness() {
     modelVariants: () => state.modelList[0].variants,
     titleCase: (value) => value,
     api: async (url, options) => { calls.push({ url, body: JSON.parse(options.body) }) },
-    rememberModel() {}, updateHeader() {}, toast() {}, loadAgents() {}, focusPrompt() {},
+    rememberModel() {}, updateHeader() {}, toast() {}, loadAgents() {}, focusPrompt() { $("#input").focus() },
     setModelOverride(sessionID, ref) {
       const session = state.sessions.find((item) => item.id === sessionID)
       if (session) session.model = ref
@@ -113,7 +114,7 @@ for (const [kind, key, selected, target] of [["agent", "a", "plan", "build"], ["
     assert.equal(app.calls.length, 0)
   })
 
-  test(`${kind} picker navigates, confirms with Enter, and restores focus to its pill`, async () => {
+  test(`${kind} picker navigates, confirms with Enter, and focuses the prompt`, async () => {
     const app = pickerHarness()
     app.shortcut(key)
     const buttons = app.$(`#${kind}-menu`).buttons
@@ -129,7 +130,7 @@ for (const [kind, key, selected, target] of [["agent", "a", "plan", "build"], ["
     assert.equal(kind === "agent" ? app.calls[0].body.agent : app.calls[0].body.model.variant, target)
     assert.equal(kind === "agent" ? app.state.sessions[0].agent : app.state.sessions[0].model.variant, target)
     assert.equal(app.$(`#${kind}-menu`).hidden, true)
-    assert.equal(app.document.activeElement, app.$(`#${kind}-pill`))
+    assert.equal(app.document.activeElement, app.$("#input"))
   })
 
   test(`${kind} picker Escape cancels and Enter on the current choice makes no request`, () => {
@@ -140,7 +141,7 @@ for (const [kind, key, selected, target] of [["agent", "a", "plan", "build"], ["
     assert.equal(escape.prevented, true)
     assert.equal(escape.stopped, true)
     assert.equal(app.$(`#${kind}-menu`).hidden, true)
-    assert.equal(app.document.activeElement, app.$(`#${kind}-pill`))
+    assert.equal(app.document.activeElement, app.$("#input"))
     assert.equal(app.calls.length, 0)
     app.shortcut(key)
     app.menuKey(kind, "Enter")
@@ -171,7 +172,7 @@ test("Alt+Y opens the away-mode picker and arrow keys select a mode", () => {
   assert.equal(app.$("#away-mode-pill").textContent, "away: safe")
   assert.equal(app.$("#away-mode-menu").hidden, true)
   assert.equal(app.$("#away-mode-pill")["aria-expanded"], "false")
-  assert.equal(app.document.activeElement, app.$("#away-mode-pill"))
+  assert.equal(app.document.activeElement, app.$("#input"))
   assert.equal(app.calls.length, 0)
 })
 
@@ -201,7 +202,29 @@ test("away mode picker Escape closes and restores focus without changing the mod
   assert.equal(escape.stopped, true)
   assert.equal(app.state.awayMode, "off")
   assert.equal(app.$("#away-mode-menu").hidden, true)
-  assert.equal(app.document.activeElement, app.$("#away-mode-pill"))
+  assert.equal(app.document.activeElement, app.$("#input"))
+})
+
+test("model picker Escape closes and focuses the prompt", () => {
+  const app = pickerHarness()
+  app.run("openModelMenu()")
+  const event = { key: "Escape", preventDefault() { this.prevented = true }, stopPropagation() { this.stopped = true } }
+  app.run("handleModelSearchKeys")(event)
+  assert.equal(event.prevented, true)
+  assert.equal(event.stopped, true)
+  assert.equal(app.$("#model-menu").hidden, true)
+  assert.equal(app.document.activeElement, app.$("#input"))
+})
+
+test("Copilot permission picker Escape closes and focuses the prompt", () => {
+  const app = pickerHarness()
+  app.$("#allow-pill").hidden = false
+  app.run("openCopilotPermissionMenu()")
+  const event = app.menuKey("allow", "Escape")
+  assert.equal(event.prevented, true)
+  assert.equal(event.stopped, true)
+  assert.equal(app.$("#allow-menu").hidden, true)
+  assert.equal(app.document.activeElement, app.$("#input"))
 })
 
 test("picker shortcuts require Alt and an active session; unsupported effort does not open", () => {

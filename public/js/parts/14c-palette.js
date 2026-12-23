@@ -172,6 +172,7 @@ function paletteHandleKeys(event) {
     event.preventDefault()
     event.stopPropagation()
     closePalette()
+    focusPrompt()
   }
 }
 

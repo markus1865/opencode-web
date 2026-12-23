@@ -727,6 +727,7 @@ function paletteHarness(options = {}) {
     insertMention: [],
     insertSkillMention: [],
     closePromptMenu: 0,
+    focusPrompt: 0,
     toasts: [],
   }
   const timers = fakeTimers()
@@ -758,7 +759,7 @@ function paletteHarness(options = {}) {
     closePromptMenu() {
       calls.closePromptMenu += 1
     },
-    focusPrompt() {},
+    focusPrompt() { calls.focusPrompt += 1 },
     toast(message, kind = "") {
       calls.toasts.push({ message, kind })
     },
@@ -1053,10 +1054,12 @@ test("paletteHandleKeys moves, jumps, selects and closes with the expected flags
 
   const escape = keyEvent("Escape")
   app.node("#palette-wrap").hidden = false
+  const focusBeforeEscape = app.calls.focusPrompt
   app.context.paletteHandleKeys(escape)
   assert.equal(escape.prevented, true)
   assert.equal(escape.stopped, true)
   assert.equal(app.node("#palette-wrap").hidden, true)
+  assert.equal(app.calls.focusPrompt, focusBeforeEscape + 1)
 })
 
 test("paletteSelect opens the right action for each row kind", async () => {

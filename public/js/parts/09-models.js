@@ -104,7 +104,7 @@ function handleModelSearchKeys(event) {
     event.preventDefault()
     event.stopPropagation()
     closeModelMenu()
-    $("#model-pill").focus()
+    focusPrompt()
   }
 }
 
